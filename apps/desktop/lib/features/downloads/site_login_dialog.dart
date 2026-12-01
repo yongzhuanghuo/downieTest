@@ -13,6 +13,7 @@ import '../../core/storage/settings_storage.dart';
 import '../../core/storage/site_cookies.dart';
 import '../../core/storage/site_registry.dart';
 import '../../shared/theme/design_tokens.dart';
+import 'webview_anti_debug.dart';
 
 /// 站点登录弹窗（通用）
 ///
@@ -1017,15 +1018,19 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
                           javaScriptCanOpenWindowsAutomatically: true,
                           mediaPlaybackRequiresUserGesture: false,
                         ),
-                        initialUserScripts: widget.site.id == 'douyin'
-                            ? UnmodifiableListView<UserScript>([
-                                UserScript(
-                                  source: _douyinHook,
-                                  injectionTime:
-                                      UserScriptInjectionTime.AT_DOCUMENT_START,
-                                ),
-                              ])
-                            : null,
+                        initialUserScripts: UnmodifiableListView<UserScript>([
+                          UserScript(
+                            source: kWebViewAntiDebugJs,
+                            injectionTime:
+                                UserScriptInjectionTime.AT_DOCUMENT_START,
+                          ),
+                          if (widget.site.id == 'douyin')
+                            UserScript(
+                              source: _douyinHook,
+                              injectionTime:
+                                  UserScriptInjectionTime.AT_DOCUMENT_START,
+                            ),
+                        ]),
                         onWebViewCreated: (controller) {
                           _controller = controller;
                           debugPrint('[登录] webview 已创建');

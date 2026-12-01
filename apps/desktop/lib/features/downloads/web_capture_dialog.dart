@@ -20,6 +20,7 @@ import '../../features/settings/settings_provider.dart';
 import '../../shared/branding/app_brand.dart';
 import '../../shared/routes/navigator_key.dart';
 import '../../shared/theme/design_tokens.dart';
+import 'webview_anti_debug.dart';
 
 const Color _ugeAccent = Color(0xFF0A84FF);
 
@@ -1372,6 +1373,10 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         allowsBackForwardNavigationGestures: true,
       ),
       initialUserScripts: UnmodifiableListView<UserScript>([
+        UserScript(
+          source: kWebViewAntiDebugJs,
+          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        ),
         UserScript(
           source: _captureJs,
           injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
