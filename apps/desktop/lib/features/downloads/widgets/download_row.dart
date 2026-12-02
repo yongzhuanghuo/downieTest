@@ -569,30 +569,10 @@ class DownloadRow extends ConsumerWidget {
     DownloadListNotifier notifier,
     DownloadTask task,
   ) async {
-    final controller = TextEditingController(text: task.title);
     final value = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('重命名'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          style: const TextStyle(fontSize: 13),
-          onSubmitted: (text) => Navigator.of(ctx).pop(text),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
+      builder: (ctx) => _RenameDialog(initialTitle: task.title),
     );
-    controller.dispose();
     if (value != null && value.trim().isNotEmpty) {
       await notifier.rename(task.id, value);
     }
@@ -708,5 +688,54 @@ class DownloadRow extends ConsumerWidget {
       unit++;
     }
     return '${value.toStringAsFixed(unit == 0 ? 0 : 1)}${units[unit]}';
+  }
+}
+
+/// 重命名对话框自己持有输入控制器，避免在退场动画结束前 dispose。
+class _RenameDialog extends StatefulWidget {
+  final String initialTitle;
+
+  const _RenameDialog({required this.initialTitle});
+
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialTitle);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('重命名'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        style: const TextStyle(fontSize: 13),
+        onSubmitted: (text) => Navigator.of(context).pop(text),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('保存'),
+        ),
+      ],
+    );
   }
 }

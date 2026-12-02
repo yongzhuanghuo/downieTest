@@ -515,11 +515,10 @@ class _WindowContent extends StatefulWidget {
 
 class _WindowContentState extends State<_WindowContent> {
   static const double _splitterWidth = 6;
-  static const double _minLeft = 340;
-  static const double _minRight = 440;
-  static const double _maxRight = 760;
+  static const double _minUge = 440;
+  static const double _minDownloads = 340;
 
-  double? _rightWidth;
+  double? _ugeWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -534,29 +533,31 @@ class _WindowContentState extends State<_WindowContent> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final total = constraints.maxWidth;
-                  final maxRight = math.max(
-                    _minRight,
-                    total - _minLeft - _splitterWidth,
-                  );
-                  final right = request == null
-                      ? 0.0
-                      : (_rightWidth ??
-                              (total * 0.52).clamp(_minRight, _maxRight))
-                          .clamp(_minRight, maxRight)
-                          .toDouble();
-                  final left = math.max(
-                    0.0,
-                    total -
-                        right -
-                        (request == null ? 0 : _splitterWidth),
-                  );
-                  return Row(
+                  final hasUge = request != null;
+                  final available = total - (hasUge ? _splitterWidth : 0);
+                  final maxUge = math.max(_minUge, available - _minDownloads);
+                  final ugeWidth = hasUge
+                      ? (_ugeWidth ?? available * 0.6)
+                          .clamp(_minUge, maxUge)
+                          .toDouble()
+                      : 0.0;
+                  return Stack(
                     children: [
-                      SizedBox(width: left, child: widget.child),
+                      // 下载列表固定在右侧；它始终是 Stack 的第一个 child，
+                      // 打开/关闭左侧提取面板不会重建列表状态。
+                      Positioned(
+                        left: hasUge ? ugeWidth + _splitterWidth : 0,
+                        top: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: widget.child,
+                      ),
                       if (request != null) ...[
-                        _buildSplitter(dark, right, maxRight),
-                        SizedBox(
-                          width: right,
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          width: ugeWidth,
+                          bottom: 0,
                           child: WebCaptureDialog(
                             key: ObjectKey(request),
                             url: request.url,
@@ -566,6 +567,13 @@ class _WindowContentState extends State<_WindowContent> {
                             onQueuePage: request.onQueuePage,
                             request: request,
                           ),
+                        ),
+                        Positioned(
+                          left: ugeWidth,
+                          top: 0,
+                          width: _splitterWidth,
+                          bottom: 0,
+                          child: _buildSplitter(dark, ugeWidth, maxUge),
                         ),
                       ],
                     ],
@@ -580,21 +588,20 @@ class _WindowContentState extends State<_WindowContent> {
     );
   }
 
-  Widget _buildSplitter(bool dark, double currentRight, double maxRight) {
+  Widget _buildSplitter(bool dark, double currentUge, double maxUge) {
     return MouseRegion(
       cursor: SystemMouseCursors.resizeColumn,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onHorizontalDragUpdate: (details) {
-          final next = (currentRight - details.delta.dx)
-              .clamp(_minRight, maxRight)
+          final next = (currentUge + details.delta.dx)
+              .clamp(_minUge, maxUge)
               .toDouble();
-          if (next != currentRight) {
-            setState(() => _rightWidth = next);
+          if (next != currentUge) {
+            setState(() => _ugeWidth = next);
           }
         },
         child: Container(
-          width: _splitterWidth,
           color: Colors.transparent,
           alignment: Alignment.center,
           child: Container(

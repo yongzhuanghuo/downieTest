@@ -1016,37 +1016,32 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
             children: [
               _buildToolbar(context, chrome),
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    // 分屏窄于 620 时自动收起边栏，给网页留出空间。
-                    final showSidebar =
-                        _sidebarVisible && constraints.maxWidth >= 620;
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            children: [
-                              if (_showSupportBanner)
-                                _buildSupportBanner(context),
-                              Expanded(child: _buildWebView(web)),
-                            ],
-                          ),
-                        ),
-                        if (showSidebar) ...[
-                          Container(
-                            width: 1,
-                            color: dark
-                                ? AppTokens.divider
-                                : const Color(0xFFD9D9D9),
-                          ),
-                          SizedBox(
-                            width: 300,
-                            child: _buildSidebar(context),
-                          ),
+                child: Row(
+                  children: [
+                    // 预览（网页）:解析区（捕获列表）= 6:4。
+                    Expanded(
+                      flex: 6,
+                      child: Column(
+                        children: [
+                          if (_showSupportBanner)
+                            _buildSupportBanner(context),
+                          Expanded(child: _buildWebView(web)),
                         ],
-                      ],
-                    );
-                  },
+                      ),
+                    ),
+                    if (_sidebarVisible) ...[
+                      Container(
+                        width: 1,
+                        color: dark
+                            ? AppTokens.divider
+                            : const Color(0xFFD9D9D9),
+                      ),
+                      Expanded(
+                        flex: 4,
+                        child: _buildSidebar(context),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
