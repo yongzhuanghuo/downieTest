@@ -18,6 +18,7 @@ class HistoryWindow extends ConsumerWidget {
       title: '历史记录',
       width: 600,
       height: 420,
+      nonModal: true,
       child: const HistoryWindow(),
     );
   }

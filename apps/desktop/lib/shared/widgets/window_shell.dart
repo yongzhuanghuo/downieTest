@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +21,7 @@ import '../../features/downloads/add_urls_panel.dart';
 import '../../features/downloads/download_provider.dart';
 import '../../features/downloads/queue_search_panel.dart';
 import '../../features/downloads/quick_add.dart';
+import '../../features/downloads/web_capture_dialog.dart';
 import '../../features/history/history_window.dart';
 import '../../features/home/home_provider.dart';
 import '../../features/license/license_actions.dart';
@@ -282,7 +284,7 @@ class _WindowShellState extends ConsumerState<WindowShell> {
                 meta: isMac,
                 control: !isMac,
               ): () =>
-                  AddUrlsPanel.show(context),
+                  AddUrlsPanel.show(context, ref: ref),
               SingleActivator(
                 LogicalKeyboardKey.comma,
                 meta: isMac,
@@ -307,13 +309,18 @@ class _WindowShellState extends ConsumerState<WindowShell> {
                 meta: isMac,
                 control: !isMac,
               ): () =>
-                  AddUrlsPanel.show(context),
+                  AddUrlsPanel.show(context, ref: ref),
               SingleActivator(
                 LogicalKeyboardKey.keyQ,
                 meta: isMac,
                 control: !isMac,
               ): () =>
                   windowManager.close(),
+              const SingleActivator(LogicalKeyboardKey.escape): () {
+                // 根路由被对话框盖住时不要误关背后的提取面板。
+                if (ModalRoute.of(context)?.isCurrent == false) return;
+                UgePanelController.instance.requestClose();
+              },
             },
             child: Focus(
               autofocus: true,
@@ -412,7 +419,7 @@ class _WindowShellState extends ConsumerState<WindowShell> {
       )?.showSnackBar(const SnackBar(content: Text('没有识别到可下载的链接')));
       return;
     }
-    await AddUrlsPanel.show(context, initialText: unique.join('\n'));
+    await AddUrlsPanel.show(context, ref: ref, initialText: unique.join('\n'));
   }
 
   Future<String?> _readDropText(DropItem item) async {
@@ -494,21 +501,108 @@ class _WindowShellState extends ConsumerState<WindowShell> {
 
 /// 内容区首屏：下载队列 + 底部状态栏。
 ///
-/// 放在内容区 Navigator 的初始路由里，这样帮助/UGE 等页面压栈时
-/// 只覆盖状态栏和队列，不覆盖顶部标题栏。
-class _WindowContent extends StatelessWidget {
+/// 自定义提取打开时在右侧分出一块面板，左侧下载队列和底部状态栏始终
+/// 可见、可操作；面板关闭后恢复整宽。
+class _WindowContent extends StatefulWidget {
   final String location;
   final Widget child;
 
   const _WindowContent({required this.location, required this.child});
 
   @override
+  State<_WindowContent> createState() => _WindowContentState();
+}
+
+class _WindowContentState extends State<_WindowContent> {
+  static const double _splitterWidth = 6;
+  static const double _minLeft = 340;
+  static const double _minRight = 440;
+  static const double _maxRight = 760;
+
+  double? _rightWidth;
+
+  @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Expanded(child: child),
-        WindowStatusBar(location: location),
-      ],
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return AnimatedBuilder(
+      animation: UgePanelController.instance,
+      builder: (context, _) {
+        final request = UgePanelController.instance.current;
+        return Column(
+          children: [
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final total = constraints.maxWidth;
+                  final maxRight = math.max(
+                    _minRight,
+                    total - _minLeft - _splitterWidth,
+                  );
+                  final right = request == null
+                      ? 0.0
+                      : (_rightWidth ??
+                              (total * 0.52).clamp(_minRight, _maxRight))
+                          .clamp(_minRight, maxRight)
+                          .toDouble();
+                  final left = math.max(
+                    0.0,
+                    total -
+                        right -
+                        (request == null ? 0 : _splitterWidth),
+                  );
+                  return Row(
+                    children: [
+                      SizedBox(width: left, child: widget.child),
+                      if (request != null) ...[
+                        _buildSplitter(dark, right, maxRight),
+                        SizedBox(
+                          width: right,
+                          child: WebCaptureDialog(
+                            key: ObjectKey(request),
+                            url: request.url,
+                            environment: request.environment,
+                            auto: request.auto,
+                            onAdd: request.onAdd,
+                            onQueuePage: request.onQueuePage,
+                            request: request,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+            WindowStatusBar(location: widget.location),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSplitter(bool dark, double currentRight, double maxRight) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragUpdate: (details) {
+          final next = (currentRight - details.delta.dx)
+              .clamp(_minRight, maxRight)
+              .toDouble();
+          if (next != currentRight) {
+            setState(() => _rightWidth = next);
+          }
+        },
+        child: Container(
+          width: _splitterWidth,
+          color: Colors.transparent,
+          alignment: Alignment.center,
+          child: Container(
+            width: 1,
+            color: dark ? AppTokens.divider : AppTokens.dividerLight,
+          ),
+        ),
+      ),
     );
   }
 }

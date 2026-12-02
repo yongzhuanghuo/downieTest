@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/design_tokens.dart';
 
@@ -6,6 +9,9 @@ import '../theme/design_tokens.dart';
 ///
 /// Downie 的设置/历史/帮助是独立窗口；Flutter 第一版用无遮罩浮层模拟，
 /// 保留标题栏、关闭按钮和窗口阴影。
+///
+/// [nonModal] 为 true 时插入根 Overlay 而不是走 [showGeneralDialog]：
+/// 没有全屏 ModalBarrier，下面的下载列表仍然可见、可点击。
 Future<T?> showWindowPanel<T>({
   required BuildContext context,
   required String title,
@@ -15,21 +21,63 @@ Future<T?> showWindowPanel<T>({
   Color barrierColor = Colors.transparent,
   bool barrierDismissible = false,
   bool showTitleBar = true,
+  bool nonModal = false,
 }) {
+  if (nonModal) {
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final completer = Completer<T?>();
+    late final OverlayEntry entry;
+    var closed = false;
+    void close() {
+      if (closed) return;
+      closed = true;
+      entry.remove();
+      if (!completer.isCompleted) completer.complete(null);
+    }
+
+    entry = OverlayEntry(
+      builder: (_) => WindowPanelScope(
+        close: close,
+        child: Focus(
+          autofocus: true,
+          child: CallbackShortcuts(
+            bindings: <ShortcutActivator, VoidCallback>{
+              const SingleActivator(LogicalKeyboardKey.escape): close,
+            },
+            child: Center(
+              child: WindowPanel(
+                title: title,
+                width: width,
+                height: height,
+                showTitleBar: showTitleBar,
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(entry);
+    return completer.future;
+  }
+
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: title.isEmpty ? '关闭' : title,
     barrierColor: barrierColor,
     transitionDuration: const Duration(milliseconds: 120),
-    pageBuilder: (context, animation, secondaryAnimation) {
-      return Center(
-        child: WindowPanel(
-          title: title,
-          width: width,
-          height: height,
-          showTitleBar: showTitleBar,
-          child: child,
+    pageBuilder: (dialogContext, animation, secondaryAnimation) {
+      return WindowPanelScope(
+        close: () => Navigator.of(dialogContext).maybePop(),
+        child: Center(
+          child: WindowPanel(
+            title: title,
+            width: width,
+            height: height,
+            showTitleBar: showTitleBar,
+            child: child,
+          ),
         ),
       );
     },
@@ -40,6 +88,34 @@ Future<T?> showWindowPanel<T>({
       );
     },
   );
+}
+
+/// 让浮层内容能关闭自己：模态模式走 Navigator，非模态模式移除 OverlayEntry。
+class WindowPanelScope extends InheritedWidget {
+  final VoidCallback close;
+
+  const WindowPanelScope({
+    super.key,
+    required this.close,
+    required super.child,
+  });
+
+  static WindowPanelScope? maybeOf(BuildContext context) {
+    return context.getInheritedWidgetOfExactType<WindowPanelScope>();
+  }
+
+  static void closePanel(BuildContext context) {
+    final scope = maybeOf(context);
+    if (scope != null) {
+      scope.close();
+      return;
+    }
+    Navigator.of(context).maybePop();
+  }
+
+  @override
+  bool updateShouldNotify(WindowPanelScope oldWidget) =>
+      oldWidget.close != close;
 }
 
 class WindowPanel extends StatelessWidget {
@@ -104,7 +180,8 @@ class WindowPanel extends StatelessWidget {
                           ),
                         ),
                         IconButton(
-                          onPressed: () => Navigator.of(context).maybePop(),
+                          onPressed: () =>
+                              WindowPanelScope.closePanel(context),
                           tooltip: '关闭',
                           icon: Icon(Icons.close, size: 14, color: secondary),
                           padding: EdgeInsets.zero,
@@ -127,7 +204,8 @@ class WindowPanel extends StatelessWidget {
                     top: 6,
                     right: 6,
                     child: IconButton(
-                      onPressed: () => Navigator.of(context).maybePop(),
+                      onPressed: () =>
+                          WindowPanelScope.closePanel(context),
                       tooltip: '关闭',
                       icon: Icon(Icons.close, size: 15, color: secondary),
                       padding: EdgeInsets.zero,

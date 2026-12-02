@@ -22,6 +22,7 @@ class AboutWindow extends ConsumerStatefulWidget {
       width: 575,
       height: 490,
       showTitleBar: false,
+      nonModal: true,
       child: const AboutWindow(),
     );
   }
@@ -55,7 +56,7 @@ class _AboutWindowState extends ConsumerState<AboutWindow> {
 
   void _openSupport() {
     final ctx = rootNavigatorKey.currentContext;
-    Navigator.of(context).maybePop();
+    WindowPanelScope.closePanel(context);
     if (ctx != null) SupportDialog.show(ctx);
   }
 

@@ -20,7 +20,21 @@ import '../license/license_window.dart';
 import '../settings/settings_provider.dart';
 import 'download_provider.dart';
 import 'duplicate_prompt.dart';
+import 'quick_add.dart';
 import 'web_capture_dialog.dart';
+
+/// 关闭「添加链接」后交给调用方去打开的自定义提取请求。
+class _UgeExtractRequest {
+  const _UgeExtractRequest(
+    this.url,
+    this.downloadSubtitles,
+    this.downloadCover,
+  );
+
+  final String url;
+  final bool downloadSubtitles;
+  final bool downloadCover;
+}
 
 /// Downie 风格「添加链接」浮层：粘贴/用户自定义视频提取 → 解析 → 直接入队。
 class AddUrlsPanel extends ConsumerStatefulWidget {
@@ -28,8 +42,12 @@ class AddUrlsPanel extends ConsumerStatefulWidget {
 
   const AddUrlsPanel({super.key, this.initialText});
 
-  static Future<bool?> show(BuildContext context, {String? initialText}) {
-    return showWindowPanel<bool>(
+  static Future<bool?> show(
+    BuildContext context, {
+    required WidgetRef ref,
+    String? initialText,
+  }) async {
+    final result = await showWindowPanel<Object>(
       context: context,
       title: '添加链接',
       width: 540,
@@ -37,6 +55,26 @@ class AddUrlsPanel extends ConsumerStatefulWidget {
       barrierColor: Colors.black.withValues(alpha: 0.45),
       child: AddUrlsPanel(initialText: initialText),
     );
+    if (result is! _UgeExtractRequest) return result is bool ? result : null;
+
+    // 等模态遮罩淡出，避免提取面板打开后被 root barrier 挡住。
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (!context.mounted) return false;
+    await WebCaptureDialog.show(
+      context,
+      result.url,
+      onAdd: (media) => enqueueCapturedMediaFromUge(
+        context,
+        ref,
+        media,
+        downloadSubtitles: result.downloadSubtitles,
+        downloadCover: result.downloadCover,
+      ),
+      onQueuePage: (url) async {
+        await quickAddText(context, ref, url);
+      },
+    );
+    return true;
   }
 
   @override
@@ -320,57 +358,14 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
         await _startInfo(_infoFor(media));
         return;
       }
-      var added = false;
-      await WebCaptureDialog.show(
-        context,
-        url,
-        onAdd: (media) async {
-          final error = await _enqueueInfo(_infoFor(media));
-          if (error == null) added = true;
-          return error;
-        },
-        onQueuePage: _queuePageFromUge,
+      Navigator.of(context).pop(
+        _UgeExtractRequest(url, _downloadSubtitles, _downloadCover),
       );
-      if (!mounted) return;
-      if (added) {
-        Navigator.of(context).pop(true);
-        return;
-      }
-      setState(() => _busy = false);
     } catch (e) {
       if (mounted) {
         setState(() {
           _busy = false;
           _error = '用户自定义视频提取失败：$e';
-        });
-      }
-    }
-  }
-
-  Future<void> _queuePageFromUge(String url) async {
-    if (!mounted) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref.read(parseProvider.notifier).parse(url);
-      if (!mounted) return;
-      final parse = ref.read(parseProvider);
-      final info = parse.videoInfo;
-      if (parse.isError || info == null) {
-        setState(() {
-          _busy = false;
-          _error = parse.error ?? '解析失败';
-        });
-        return;
-      }
-      await _startInfo(info);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = '解析失败：$e';
         });
       }
     }

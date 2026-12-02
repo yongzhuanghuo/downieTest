@@ -30,6 +30,7 @@ class PreferencesWindow extends ConsumerStatefulWidget {
       title: '全部设置',
       width: 660,
       height: 400,
+      nonModal: true,
       child: const PreferencesWindow(),
     );
   }

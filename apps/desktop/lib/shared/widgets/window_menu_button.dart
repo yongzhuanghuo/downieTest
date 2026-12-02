@@ -325,7 +325,7 @@ class _WindowMenuButtonState extends ConsumerState<WindowMenuButton> {
     try {
       final content = await File(path).readAsString();
       if (!mounted) return;
-      await AddUrlsPanel.show(context, initialText: content);
+      await AddUrlsPanel.show(context, ref: ref, initialText: content);
     } catch (e) {
       debugPrint('[导入] 读取文件失败: $e');
       _hint('读取文件失败：$e');

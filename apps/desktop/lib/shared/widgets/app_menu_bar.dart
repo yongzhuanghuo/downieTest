@@ -122,7 +122,7 @@ class AppMenuBar extends ConsumerWidget {
               LogicalKeyboardKey.keyO,
               meta: true,
             ),
-            onSelected: _openUrls,
+            onSelected: () => _openUrls(ref),
           ),
           PlatformMenuItem(
             label: '从粘贴板添加',
@@ -294,9 +294,9 @@ class AppMenuBar extends ConsumerWidget {
     if (ctx != null) AboutWindow.show(ctx);
   }
 
-  void _openUrls() {
+  void _openUrls(WidgetRef ref) {
     final ctx = _ctx;
-    if (ctx != null) AddUrlsPanel.show(ctx);
+    if (ctx != null) AddUrlsPanel.show(ctx, ref: ref);
   }
 
   Future<void> _openLoginBrowser() async {
@@ -356,7 +356,7 @@ class AppMenuBar extends ConsumerWidget {
     try {
       final content = await File(path).readAsString();
       if (ctx.mounted) {
-        await AddUrlsPanel.show(ctx, initialText: content);
+        await AddUrlsPanel.show(ctx, ref: ref, initialText: content);
       }
     } catch (e) {
       debugPrint('[菜单] 导入失败: $e');

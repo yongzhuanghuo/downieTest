@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../core/platform/webview2.dart';
 import '../../core/platform/window_close_coordinator.dart';
@@ -17,8 +16,6 @@ import '../../core/sites/search_engines.dart';
 import '../../core/storage/settings_storage.dart';
 import '../../features/help/help_window.dart';
 import '../../features/settings/settings_provider.dart';
-import '../../shared/branding/app_brand.dart';
-import '../../shared/routes/navigator_key.dart';
 import '../../shared/theme/design_tokens.dart';
 import 'webview_anti_debug.dart';
 
@@ -49,6 +46,76 @@ class CapturedMedia {
 /// 点击行内「+」/「添加全部」时的入队回调。
 /// 返回 null 表示成功，返回字符串表示错误信息。
 typedef UgeEnqueue = Future<String?> Function(CapturedMedia media);
+
+/// 一次自定义提取会话。面板关闭时通过 [completer] 把结果交还调用方。
+class UgePanelRequest {
+  UgePanelRequest({
+    required this.url,
+    this.auto = false,
+    this.onAdd,
+    this.onQueuePage,
+    this.environment,
+  });
+
+  final String url;
+  final bool auto;
+  final UgeEnqueue? onAdd;
+  final Future<void> Function(String url)? onQueuePage;
+  final WebViewEnvironment? environment;
+  final Completer<List<CapturedMedia>?> completer = Completer();
+  VoidCallback? closeHandler;
+  bool isClosed = false;
+}
+
+/// 进程级单例：同一时间只保留一个自定义提取面板。
+class UgePanelController extends ChangeNotifier {
+  UgePanelController._();
+
+  static final UgePanelController instance = UgePanelController._();
+
+  UgePanelRequest? _current;
+
+  UgePanelRequest? get current => _current;
+  bool get isOpen => _current != null;
+
+  Future<List<CapturedMedia>?> open(UgePanelRequest request) {
+    final previous = _current;
+    if (previous != null && !previous.isClosed) {
+      previous.closeHandler = null;
+      _finish(previous, null);
+    }
+    _current = request;
+    notifyListeners();
+    return request.completer.future;
+  }
+
+  void close(UgePanelRequest request, List<CapturedMedia>? pending) {
+    if (request.isClosed) return;
+    _finish(request, pending);
+    if (identical(_current, request)) {
+      _current = null;
+      notifyListeners();
+    }
+  }
+
+  /// Escape / Cmd+W：优先交给面板自己的关闭逻辑。
+  void requestClose() {
+    final request = _current;
+    if (request == null) return;
+    final handler = request.closeHandler;
+    if (handler != null) {
+      handler();
+    } else {
+      close(request, null);
+    }
+  }
+
+  void _finish(UgePanelRequest request, List<CapturedMedia>? pending) {
+    if (request.isClosed) return;
+    request.isClosed = true;
+    if (!request.completer.isCompleted) request.completer.complete(pending);
+  }
+}
 
 enum _SidebarMode { links, images, subtitles }
 
@@ -108,6 +175,9 @@ class WebCaptureDialog extends ConsumerStatefulWidget {
 
   final WebViewEnvironment? environment;
 
+  /// 由 [UgePanelController] 传入；为空表示按旧方式直接压路由（仅兼容旧调用）。
+  final UgePanelRequest? request;
+
   const WebCaptureDialog({
     super.key,
     this.url = '',
@@ -115,6 +185,7 @@ class WebCaptureDialog extends ConsumerStatefulWidget {
     this.auto = false,
     this.onAdd,
     this.onQueuePage,
+    this.request,
   });
 
   /// 打开完整 UGE 窗口；返回关闭时已选择但未直接入队的媒体。
@@ -139,20 +210,13 @@ class WebCaptureDialog extends ConsumerStatefulWidget {
       }
     }
     if (!context.mounted) return null;
-    return pushContentRoute<List<CapturedMedia>>(
-      context,
-      PageRouteBuilder<List<CapturedMedia>>(
-        opaque: true,
-        barrierDismissible: false,
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, __, ___) => WebCaptureDialog(
-          url: url,
-          environment: env,
-          auto: auto,
-          onAdd: onAdd,
-          onQueuePage: onQueuePage,
-        ),
+    return UgePanelController.instance.open(
+      UgePanelRequest(
+        url: url,
+        environment: env,
+        auto: auto,
+        onAdd: onAdd,
+        onQueuePage: onQueuePage,
       ),
     );
   }
@@ -183,6 +247,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   bool _closing = false;
   bool _loading = false;
   double _progress = 0;
+
   bool _canBack = false;
   bool _canForward = false;
   bool _muted = false;
@@ -195,7 +260,6 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   String _uaMode = Platform.isMacOS ? 'safari' : 'chrome';
   String _pageUrl = '';
   String _title = '';
-  bool _disposed = false;
 
   _SidebarMode _mode = _SidebarMode.links;
   final Map<String, _CapturedItem> _links = <String, _CapturedItem>{};
@@ -378,12 +442,16 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         (_) => _tickAuto(),
       );
     }
-    unawaited(_configureWindow());
+    final request = widget.request;
+    if (request != null) {
+      request.closeHandler = _close;
+      WindowCloseCoordinator.instance.push(this, _handleCloseRequest);
+    }
   }
 
   @override
   void dispose() {
-    _disposed = true;
+    widget.request?.closeHandler = null;
     _autoTimer?.cancel();
     _closePopover();
     _searchController.removeListener(_onSearchChanged);
@@ -392,31 +460,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     _addressFocus.dispose();
     _searchController.dispose();
     WindowCloseCoordinator.instance.pop(this);
-    unawaited(_restoreWindow());
     super.dispose();
-  }
-
-  Future<void> _configureWindow() async {
-    try {
-      await windowManager.setMinimumSize(const Size(1010, 500));
-      await windowManager.setTitle('用户自定义视频提取');
-      WindowCloseCoordinator.instance.push(this, _handleCloseRequest);
-      if (_disposed) {
-        WindowCloseCoordinator.instance.pop(this);
-        await _restoreWindow();
-      }
-    } catch (e) {
-      debugPrint('[UGE] 窗口设置失败: $e');
-    }
-  }
-
-  Future<void> _restoreWindow() async {
-    try {
-      await windowManager.setMinimumSize(const Size(800, 600));
-      await windowManager.setTitle(AppBrand.name);
-    } catch (e) {
-      debugPrint('[UGE] 恢复窗口失败: $e');
-    }
   }
 
   void _handleCloseRequest() {
@@ -425,15 +469,18 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     }
   }
 
-  Future<void> _close() async {
+  void _close() {
     if (_closing || !mounted) return;
     _closing = true;
     _closePopover();
-    // 先关闭 UGE 路由，dispose 里再解除 preventClose；
-    // 否则正在处理的窗口关闭事件会把整个主窗口关掉。
-    Navigator.of(context).pop<List<CapturedMedia>>(
-      List<CapturedMedia>.of(_pending),
-    );
+    final pending = List<CapturedMedia>.of(_pending);
+    final request = widget.request;
+    if (request != null) {
+      // 面板从 WindowShell 移除后 dispose 会解除 preventClose。
+      UgePanelController.instance.close(request, pending);
+    } else {
+      Navigator.of(context).pop<List<CapturedMedia>>(pending);
+    }
   }
 
   void _onSearchChanged() {
@@ -912,7 +959,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           _autoTimer?.cancel();
           unawaited(() async {
             await _addItem(best);
-            if (mounted) await _close();
+            if (mounted) _close();
           }());
           return;
         }
@@ -969,30 +1016,37 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
             children: [
               _buildToolbar(context, chrome),
               Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        children: [
-                          if (_showSupportBanner)
-                            _buildSupportBanner(context),
-                          Expanded(child: _buildWebView(web)),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    // 分屏窄于 620 时自动收起边栏，给网页留出空间。
+                    final showSidebar =
+                        _sidebarVisible && constraints.maxWidth >= 620;
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            children: [
+                              if (_showSupportBanner)
+                                _buildSupportBanner(context),
+                              Expanded(child: _buildWebView(web)),
+                            ],
+                          ),
+                        ),
+                        if (showSidebar) ...[
+                          Container(
+                            width: 1,
+                            color: dark
+                                ? AppTokens.divider
+                                : const Color(0xFFD9D9D9),
+                          ),
+                          SizedBox(
+                            width: 300,
+                            child: _buildSidebar(context),
+                          ),
                         ],
-                      ),
-                    ),
-                    if (_sidebarVisible) ...[
-                      Container(
-                        width: 1,
-                        color: dark
-                            ? AppTokens.divider
-                            : const Color(0xFFD9D9D9),
-                      ),
-                      SizedBox(
-                        width: 300,
-                        child: _buildSidebar(context),
-                      ),
-                    ],
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ),
             ],
@@ -1014,7 +1068,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       ),
       child: Row(
         children: [
-          SizedBox(width: Platform.isMacOS ? 92 : 12),
+          SizedBox(width: Platform.isMacOS && widget.request == null ? 92 : 12),
           _buildNavCluster(dark),
           const SizedBox(width: 10),
           Expanded(
@@ -1353,7 +1407,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     final cb = widget.onQueuePage;
     final url = _pageUrl;
     if (cb == null || url.isEmpty || url == 'about:blank') return;
-    await _close();
+    _close();
     await cb(url);
   }
 

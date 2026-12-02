@@ -15,6 +15,7 @@ class QueueSearchPanel extends ConsumerStatefulWidget {
       title: '搜索下载',
       width: 420,
       height: 220,
+      nonModal: true,
       child: const QueueSearchPanel(),
     );
   }
@@ -92,7 +93,7 @@ class _QueueSearchPanelState extends ConsumerState<QueueSearchPanel> {
               ),
               const SizedBox(width: AppSpacing.xs),
               FilledButton(
-                onPressed: () => Navigator.of(context).maybePop(),
+                onPressed: () => WindowPanelScope.closePanel(context),
                 child: const Text('完成'),
               ),
             ],

@@ -45,7 +45,7 @@ Future<QuickAddResult> quickAddFromClipboard(
   final data = await Clipboard.getData('text/plain');
   final text = data?.text?.trim() ?? '';
   if (text.isEmpty) {
-    if (context.mounted) await AddUrlsPanel.show(context);
+    if (context.mounted) await AddUrlsPanel.show(context, ref: ref);
     return QuickAddResult.needsInput;
   }
   return quickAddText(context, ref, text);
@@ -97,7 +97,7 @@ Future<QuickAddResult> quickAddText(
   final target = wholeHttpUrl(text) ?? firstVideoUrl(text);
   if (target == null) {
     if (context.mounted) {
-      await AddUrlsPanel.show(context, initialText: text);
+      await AddUrlsPanel.show(context, ref: ref, initialText: text);
     }
     return QuickAddResult.needsInput;
   }
@@ -244,12 +244,16 @@ Future<String?> enqueueCapturedMediaFromUge(
   WidgetRef ref,
   CapturedMedia media, {
   QuickAddOptions? options,
+  bool? downloadSubtitles,
+  bool? downloadCover,
 }) async {
   final result = await enqueueCapturedMedia(
     context,
     ref,
     media,
     options: options,
+    downloadSubtitles: downloadSubtitles,
+    downloadCover: downloadCover,
   );
   switch (result) {
     case QuickAddResult.added:
@@ -269,6 +273,8 @@ Future<QuickAddResult> enqueueCapturedMedia(
   WidgetRef ref,
   CapturedMedia media, {
   QuickAddOptions? options,
+  bool? downloadSubtitles,
+  bool? downloadCover,
 }) async {
   final pageHost = Uri.tryParse(media.pageUrl)?.host ?? '';
   final mediaHost = Uri.tryParse(media.url)?.host ?? pageHost;
@@ -297,7 +303,14 @@ Future<QuickAddResult> enqueueCapturedMedia(
       ),
     ],
   );
-  return _enqueueInfo(context, ref, info, options: options);
+  return _enqueueInfo(
+    context,
+    ref,
+    info,
+    options: options,
+    downloadSubtitles: downloadSubtitles,
+    downloadCover: downloadCover,
+  );
 }
 
 Future<QuickAddResult> _enqueueInfo(
@@ -306,6 +319,8 @@ Future<QuickAddResult> _enqueueInfo(
   VideoInfo info, {
   QuickAddOptions? options,
   String? placeholderId,
+  bool? downloadSubtitles,
+  bool? downloadCover,
 }) async {
   if (!ref.read(canDownloadProvider)) {
     await LicenseWindow.show(context);
@@ -342,8 +357,9 @@ Future<QuickAddResult> _enqueueInfo(
         videoInfo: info,
         format: format,
         placeholderId: placeholderId,
-        downloadSubtitles: settings.defaultDownloadSubtitles,
-        downloadCover: settings.defaultDownloadCover,
+        downloadSubtitles:
+            downloadSubtitles ?? settings.defaultDownloadSubtitles,
+        downloadCover: downloadCover ?? settings.defaultDownloadCover,
         titleOverride: options?.title,
         destinationDir: options?.destinationDir,
         postprocessing: options?.postprocessing,
