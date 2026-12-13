@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,8 +8,11 @@ import '../theme/design_tokens.dart';
 /// Downie 的设置/历史/帮助是独立窗口；Flutter 第一版用无遮罩浮层模拟，
 /// 保留标题栏、关闭按钮和窗口阴影。
 ///
-/// [nonModal] 为 true 时插入根 Overlay 而不是走 [showGeneralDialog]：
-/// 没有全屏 ModalBarrier，下面的下载列表仍然可见、可点击。
+/// [nonModal] 为 true 时压到根 Navigator 的路由栈上：
+/// 没有可拦截点击的 ModalBarrier，下面的下载列表仍然可见、可点击。
+///
+/// 不能用裸 OverlayEntry：`Overlay.rearrange` 会把非 Navigator 管理的
+/// 条目挪到最上层，之后从面板里弹出的下拉菜单/对话框都会被面板盖住。
 Future<T?> showWindowPanel<T>({
   required BuildContext context,
   required String title,
@@ -24,41 +25,31 @@ Future<T?> showWindowPanel<T>({
   bool nonModal = false,
 }) {
   if (nonModal) {
-    final overlay = Overlay.of(context, rootOverlay: true);
-    final completer = Completer<T?>();
-    late final OverlayEntry entry;
-    var closed = false;
-    void close() {
-      if (closed) return;
-      closed = true;
-      entry.remove();
-      if (!completer.isCompleted) completer.complete(null);
-    }
-
-    entry = OverlayEntry(
-      builder: (_) => WindowPanelScope(
-        close: close,
-        child: Focus(
-          autofocus: true,
-          child: CallbackShortcuts(
-            bindings: <ShortcutActivator, VoidCallback>{
-              const SingleActivator(LogicalKeyboardKey.escape): close,
-            },
-            child: Center(
-              child: WindowPanel(
-                title: title,
-                width: width,
-                height: height,
-                showTitleBar: showTitleBar,
-                child: child,
+    return Navigator.of(context, rootNavigator: true).push<T>(
+      _NonModalPanelRoute<T>(
+        builder: (routeContext) => WindowPanelScope(
+          close: () => Navigator.of(routeContext).maybePop(),
+          child: Focus(
+            autofocus: true,
+            child: CallbackShortcuts(
+              bindings: <ShortcutActivator, VoidCallback>{
+                const SingleActivator(LogicalKeyboardKey.escape): () =>
+                    Navigator.of(routeContext).maybePop(),
+              },
+              child: Center(
+                child: WindowPanel(
+                  title: title,
+                  width: width,
+                  height: height,
+                  showTitleBar: showTitleBar,
+                  child: child,
+                ),
               ),
             ),
           ),
         ),
       ),
     );
-    overlay.insert(entry);
-    return completer.future;
   }
 
   return showGeneralDialog<T>(
@@ -90,7 +81,52 @@ Future<T?> showWindowPanel<T>({
   );
 }
 
-/// 让浮层内容能关闭自己：模态模式走 Navigator，非模态模式移除 OverlayEntry。
+/// 非模态浮层的路由：保留 Navigator 的层级管理（后弹出的菜单/对话框
+/// 自然在浮层之上），但不生成 ModalBarrier，面板外的点击照常落到下载列表。
+class _NonModalPanelRoute<T> extends PopupRoute<T> {
+  _NonModalPanelRoute({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 120);
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  Widget buildModalBarrier() => const SizedBox.shrink();
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return builder(context);
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+      child: child,
+    );
+  }
+}
+
+/// 让浮层内容能关闭自己：模态模式走 Navigator，非模态模式移除路由。
 class WindowPanelScope extends InheritedWidget {
   final VoidCallback close;
 

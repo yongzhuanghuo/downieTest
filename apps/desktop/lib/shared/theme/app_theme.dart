@@ -64,6 +64,9 @@ class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
+      // DropdownButton 之类默认画在 canvasColor 上；不跟 panel 一致时
+      // 下拉菜单会和窗口底色混在一起，看起来像没有卡片背景。
+      canvasColor: panel,
       scaffoldBackgroundColor: window,
       fontFamily: AppTextStyles.fontFamily,
       visualDensity: VisualDensity.compact,

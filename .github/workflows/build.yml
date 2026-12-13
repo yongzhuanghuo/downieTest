@@ -258,6 +258,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: 安装 unzip（flutter-action 解压 SDK 依赖）
+        # 2026-12 起 windows-latest 不再自带 unzip，setup.sh 会以 127 失败
+        shell: pwsh
+        run: choco install unzip -y --no-progress
+
       - name: 安装 Flutter
         uses: subosito/flutter-action@v2
         with:
