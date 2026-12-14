@@ -23,6 +23,17 @@ void main() {
     expect(detectMediaKind('https://x/a.ts'), isNull);
     expect(detectMediaKind('https://x/a.m4s'), isNull);
     expect(detectMediaKind('https://x/a.jpg'), isNull);
+    expect(detectMediaKind('https://x/a.mp3'), 'audio');
+    expect(detectMediaKind('https://x/a.m4a?token=1'), 'audio');
+    expect(detectMediaKind('https://x/a.flac'), 'audio');
+  });
+
+  test('media extension keeps audio suffixes', () {
+    expect(mediaExtensionForUrl('https://x/a.mp3', 'audio'), 'mp3');
+    expect(mediaExtensionForUrl('https://x/a.m4a?t=1', 'audio'), 'm4a');
+    expect(mediaExtensionForUrl('https://x/index.m3u8', 'hls'), 'mp4');
+    expect(mediaExtensionForUrl('https://x/a.flv', 'direct'), 'flv');
+    expect(mediaExtensionForUrl('https://x/stream?id=1', 'direct'), 'mp4');
   });
 
   test('generic plugin is registered but does not match URLs', () {

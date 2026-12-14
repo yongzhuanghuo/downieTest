@@ -13,12 +13,13 @@ import '../../storage/settings_storage.dart';
 import '../site_plugin.dart';
 
 /// 判断嗅探到的 URL 属于哪种媒体类型。
-/// 返回 `hls` / `dash` / `direct`；不是媒体返回 null。
+/// 返回 `hls` / `dash` / `direct` / `audio`；不是媒体返回 null。
 String? detectMediaKind(String url) {
   final lower = url.toLowerCase();
   final path = lower.split('?').first.split('#').first;
   // HLS/DASH 分片不单独作为下载目标，优先让用户选 manifest
   if (path.endsWith('.m4s') || path.endsWith('.ts')) return null;
+  // 视频的独立音轨（抖音/TikTok 分轨）不单独下载，合并交给下载器。
   if (lower.contains('/media-audio-') ||
       lower.contains('mime_type=audio') ||
       lower.contains('mimetype=audio')) {
@@ -26,6 +27,18 @@ String? detectMediaKind(String url) {
   }
   if (path.endsWith('.m3u8') || lower.contains('.m3u8')) return 'hls';
   if (path.endsWith('.mpd') || lower.contains('.mpd')) return 'dash';
+  // 纯音频站点/音频文件（Downie 也支持这类页面）。
+  const audioExtensions = <String>[
+    '.mp3',
+    '.m4a',
+    '.aac',
+    '.flac',
+    '.wav',
+    '.ogg',
+    '.opus',
+    '.wma',
+  ];
+  if (audioExtensions.any(path.endsWith)) return 'audio';
   if (path.endsWith('.mp4') ||
       path.endsWith('.m4v') ||
       path.endsWith('.flv') ||
@@ -37,6 +50,32 @@ String? detectMediaKind(String url) {
     return 'direct';
   }
   return null;
+}
+
+/// 下载输出文件的扩展名：音频保留原始后缀，HLS/DASH 统一 mp4。
+String mediaExtensionForUrl(String url, String kind) {
+  if (kind == 'hls' || kind == 'dash') return 'mp4';
+  final path = Uri.tryParse(url)?.path.toLowerCase() ?? '';
+  const known = <String>[
+    '.mp3',
+    '.m4a',
+    '.aac',
+    '.flac',
+    '.wav',
+    '.ogg',
+    '.opus',
+    '.wma',
+    '.mp4',
+    '.m4v',
+    '.flv',
+    '.webm',
+    '.mov',
+    '.mkv',
+  ];
+  for (final ext in known) {
+    if (path.endsWith(ext)) return ext.substring(1);
+  }
+  return 'mp4';
 }
 
 /// 通用用户自定义视频提取下载插件。

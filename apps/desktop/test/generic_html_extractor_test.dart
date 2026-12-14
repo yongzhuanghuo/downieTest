@@ -63,6 +63,24 @@ void main() {
     ]);
   });
 
+  test('extracts audio files from JSON-LD', () {
+    const html = '''
+<html><head></head><body>
+<script type="application/ld+json">
+{"@type":"MusicRecording","contentUrl":"https://cdn.example.com/music/77211.mp3",
+ "thumbnailUrl":"https://cdn.example.com/cover.jpg","duration":"PT1M46S"}
+</script>
+<audio src="/media/preview.m4a"></audio>
+</body></html>
+''';
+    final urls = GenericHtmlExtractor.extractMediaUrls(
+      html,
+      'https://example.com/detail/77211',
+    );
+    expect(urls, contains('https://cdn.example.com/music/77211.mp3'));
+    expect(urls, contains('https://example.com/media/preview.m4a'));
+  });
+
   test('ignores non-media pages', () {
     final urls = GenericHtmlExtractor.extractMediaUrls(
       '<html><body>hello</body></html>',

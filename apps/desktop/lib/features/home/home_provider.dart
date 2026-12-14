@@ -96,7 +96,7 @@ class ParseNotifier extends StateNotifier<ParseState> {
             }),
             label: '直链 ${directKind.toUpperCase()}',
             height: 0,
-            ext: 'mp4',
+            ext: mediaExtensionForUrl(target, directKind),
           ),
         ],
       );

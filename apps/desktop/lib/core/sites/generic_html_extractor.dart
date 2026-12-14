@@ -70,7 +70,7 @@ class GenericHtmlExtractor {
           }),
           label: '网页提取 ${kind.toUpperCase()}',
           height: 0,
-          ext: kind == 'hls' || kind == 'dash' ? 'mp4' : 'mp4',
+          ext: mediaExtensionForUrl(mediaUrl, kind),
         ));
       }
       if (formats.isEmpty) return null;
@@ -159,9 +159,9 @@ class GenericHtmlExtractor {
       if (content != null) add(content);
     }
 
-    // 普通 src 与懒加载 data-src。
+    // 普通 src 与懒加载 data-src（含纯音频站点）。
     for (final match in RegExp(
-      r'''<(?:video|source)\b[^>]*\b(?:src|data-src|data-video-src|data-url)\s*=\s*["']([^"']+)''',
+      r'''<(?:video|source|audio)\b[^>]*\b(?:src|data-src|data-video-src|data-url)\s*=\s*["']([^"']+)''',
       caseSensitive: false,
     ).allMatches(html)) {
       add(match.group(1)!);

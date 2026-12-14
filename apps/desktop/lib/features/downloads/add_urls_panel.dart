@@ -394,7 +394,7 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
           }),
           label: '用户自定义视频提取 ${media.kind.toUpperCase()}',
           height: 0,
-          ext: 'mp4',
+          ext: mediaExtensionForUrl(media.url, media.kind),
         ),
       ],
     );

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform/automation_request.dart';
 import '../../core/sites/format_selector.dart';
+import '../../core/sites/plugins/generic_web_plugin.dart';
 import '../../core/storage/adult_filter.dart';
 import '../../data/models/download_task.dart';
 import '../../data/models/format_option.dart';
@@ -299,7 +300,7 @@ Future<QuickAddResult> enqueueCapturedMedia(
         }),
         label: '用户自定义提取 ${media.kind.toUpperCase()}',
         height: 0,
-        ext: 'mp4',
+        ext: mediaExtensionForUrl(media.url, media.kind),
       ),
     ],
   );

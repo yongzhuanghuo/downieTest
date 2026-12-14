@@ -309,9 +309,10 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         lower.indexOf('/media-video-') >= 0 ||
         lower.indexOf('/video/mp4') >= 0 ||
         lower.indexOf('format=mp4') >= 0;
+      const audio = /\.(mp3|m4a|aac|flac|wav|ogg|opus|wma)(\?|#|$)/.test(lower);
       const segment = lower.indexOf('.m4s') >= 0 ||
         lower.indexOf('.ts') >= 0 || lower.indexOf('/segment') >= 0;
-      if (!manifest && !direct) return;
+      if (!manifest && !direct && !audio) return;
       if (!manifest && segment) return;
       if (seen.has(url)) return;
       seen.add(url);
@@ -384,7 +385,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   }
   function scanDom() {
     try {
-      document.querySelectorAll('video, source').forEach(function(el) {
+      document.querySelectorAll('video, source, audio').forEach(function(el) {
         report(el.currentSrc || el.src || el.getAttribute('src'));
       });
       const meta = document.querySelector(
@@ -409,7 +410,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   setInterval(scanImages, 2200);
   setInterval(function() {
     try {
-      document.querySelectorAll('video').forEach(function(v) {
+      document.querySelectorAll('video, audio').forEach(function(v) {
         if (v.paused) v.play().catch(function(){});
       });
     } catch (e) {}
@@ -632,9 +633,9 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     final host = uri?.host ?? '';
     final ext = _extOf(url);
     final String title;
-    if (kind == 'direct') {
+    if (kind == 'direct' || kind == 'audio') {
       final name = _fileName(url);
-      title = name.isEmpty ? '视频文件' : name;
+      title = name.isEmpty ? (kind == 'audio' ? '音频文件' : '视频文件') : name;
     } else if (kind == 'hls') {
       title = 'HLS Stream';
     } else {
@@ -650,7 +651,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     if (!mounted) return;
     setState(() => _links[url] = item);
     debugPrint('[UGE] 捕获 $kind ${ext.isEmpty ? '' : '.$ext'} $url');
-    if (kind == 'direct') unawaited(_loadSize(item));
+    if (kind == 'direct' || kind == 'audio') unawaited(_loadSize(item));
   }
 
   void _onAsset(String raw) {
@@ -977,7 +978,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   }
 
   _CapturedItem? _bestCandidate() {
-    for (final kind in const ['hls', 'dash', 'direct']) {
+    for (final kind in const ['hls', 'dash', 'direct', 'audio']) {
       for (final item in _links.values) {
         if (item.kind == kind) return item;
       }
@@ -1621,6 +1622,9 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           break;
         case 'dash':
           parts.add('DASH');
+          break;
+        case 'audio':
+          parts.add('音频');
           break;
         default:
           parts.add('直接下载器');
