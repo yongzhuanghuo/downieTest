@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import '../../core/engine/douyin_parser.dart';
 import '../../core/engine/ytdlp_runner.dart';
+import '../../core/sites/custom_integration.dart';
 import '../../core/sites/generic_html_extractor.dart';
 import '../../core/sites/plugin_registry.dart';
 import '../../core/sites/plugins/generic_web_plugin.dart';
@@ -13,6 +14,7 @@ import '../../core/storage/adult_filter.dart';
 import '../../core/storage/settings_storage.dart';
 import '../../data/models/format_option.dart';
 import '../../data/models/video_info.dart';
+import '../downloads/custom_integration_runner.dart';
 import '../downloads/site_login_prompt.dart';
 
 /// 解析状态
@@ -163,6 +165,22 @@ class ParseNotifier extends StateNotifier<ParseState> {
         );
         return;
       }
+    }
+
+    // 用户自定义集成：URL 正则命中后在 WebView 里执行页面脚本，
+    // 脚本用 window.downie.reportDownload 上报媒体地址（对标 Downie）。
+    final integration = CustomIntegrationsStore.instance.match(target);
+    if (integration != null) {
+      debugPrint('[解析] 自定义集成命中: ${integration.name} $target');
+      final info = await runCustomIntegration(
+        integration: integration,
+        url: target,
+      );
+      if (info != null && info.formats.isNotEmpty) {
+        state = ParseState(status: ParseStatus.success, videoInfo: info);
+        return;
+      }
+      debugPrint('[解析] 自定义集成未返回媒体，回退通用流程');
     }
 
     // 通用 HTML 提取：在 yt-dlp 之前找 og:video / video / JSON-LD / m3u8。

@@ -254,3 +254,50 @@
 | GET | `/admin/api/licenses/export` | 导出 CSV |
 
 > 数据库**不改表**，复用 `licenses` + `device_bindings`。跟踪只按激活状态（unused/activated/revoked），不加「销售/渠道」字段。
+
+### 阶段 23：对标 Downie 4 的优化清单（2026-12-14）🔧 进行中
+
+**证据来源**：REA 打开 `/Applications/Downie 4.app`（Downie 4.13.6，build 5305；主二进制 SHA-256 `16a6c9bb…`；artifact 盘点 evidence `ev_d27cd29e…`）。深度反编译 provider（Ghidra/Hopper/IDA/Kuna）未配置，所以以下为**功能级**对照，结论来自 app bundle 资源、帮助文档、偏好设置和 `DownieCore` 符号字符串，不是函数级反编译。
+
+**Downie 的关键差异**：
+
+- `DownieCore` 里约 **791 个 `*Downloader`/`*Extractor` 类**（含站点变体）——长尾站点靠站点专用解析。
+- **Custom Integrations**：偏好 `XUCustomIntegrations` 每条是 `urlRegex + JS 代码 + UA + postLoadDelay`；JS 在页面上下文执行，调用 `window.downie.reportDownload({url,title,preview})` / `reportDone()`；有在线注册表和无代码模式。这是它不发版也能支持新站点的机制。
+- UGE 的 UA/静音/书签/兼容模式/HLS 合并我们已有；缺**提取历史**。
+- 音频按**标签**选（不是语言），Quality Selection 同时列 renditions 和音轨；支持“仅下载字幕”、按标签多字幕。
+- 网站数据管理、`Open With`、直播录制、Geo Bypass、Safari 扩展、浏览器扩展右键/多标签/传 Cookie/按后处理发送。
+
+**我们当前覆盖**（`docs/site-coverage.md`）：原生插件 9 / yt-dlp 299 / 通用检测 472。近期新增 freedrama 插件与音频直链支持，方向正确；下面按“性价比”排序。
+
+#### P0：长尾站点与数据管理
+
+1. **自定义集成（轻量版）✅ 已完成（2.0.60）**
+   - `lib/core/sites/custom_integration.dart`：`id / name / enabled / urlRegex / userAgent / postLoadDelayMs / js`，存应用数据目录 `custom_integrations.json`；上报结果 → `GenericWeb` VideoInfo；支持导入/导出 JSON（剪贴板）。
+   - `lib/features/downloads/custom_integration_runner.dart`：WebView 加载页面 + `window.downie.reportDownload/reportDone` 桥，执行脚本、收集媒体、超时/重试/取消；平台视图用 `showGeneralDialog` 避免 macOS 点击偏移。
+   - `home_provider._doParse`：插件之后、通用 HTML/yt-dlp 之前命中；无结果自动回退。设置页新增「自定义集成」列表/编辑器（含 JSON-LD 示例）。
+   - 已验证：本地页面脚本上报 MP3 → 解析成功（日志 `[自定义集成] 上报 …`）。
+   - 后续：UGE 成功提取后「保存为集成」模板、在线集成市场。
+2. **UGE 提取历史**：记录最近 N 个提取页面与选中媒体（本地 Hive/SQLite），UGE 侧栏或书签菜单可一键重开；提供清空。复用 `web_capture_dialog.dart` 的 `_CapturedItem` / 书签弹层。
+3. **按站点管理网站数据**：设置里列出 `cookies/<site>.txt`（站点、大小、修改时间），支持单个删除/清空；复用 `site_cookies.dart`、`site_registry.dart`。
+
+#### P1：下载体验补齐
+
+4. **每任务音轨/字幕选择 + 仅字幕**
+   - `video_info.dart` 增加 `audioTracks`/`subtitleTracks`（id/标签/自动生成），`ytdlp_runner.dart` 解析时填充；`quality_picker_dialog.dart` 同时展示音轨；`download_task.dart` 持久化选择并传入 `-f video+audio` / `--sub-langs`。SQLite 需要迁移。
+   - 下载行菜单增加「仅下载字幕」：`ytdlp_runner.dart` 用 `--skip-download --write-subs`，任务完成后不产生视频文件。
+5. **浏览器扩展对齐**（`browser_bridge.dart` + 扩展 JS）：右键链接、当前页/所有标签页、按后处理发送、可选传 Cookie（默认关闭，显式开关）；Safari 仍用书签脚本。
+6. **小体验**：`Open With`（Windows `start`/`rundll32`、macOS `open -a`）、Windows 快速预览、文件名占位符补 `{playlist} {uploader} {height} {quality}`（`file_naming.dart` + 设置说明+预览）。
+
+#### P2：进阶能力（先不排期）
+
+7. **直播录制**：`hls_downloader.dart` 目前拒绝无 `ENDLIST` 的清单；可显式走 yt-dlp 录制，增加“录制中/停止录制”、磁盘空间保护。
+8. **Geo Bypass / 按站点代理**：在 `system_proxy.dart` + 设置里增加 `站点 → 代理` 映射，按 host 选择；比 Downie 的转发中间层简单。
+9. **Safari 扩展**：需要 macOS 原生 Web Extension target 与用户手动启用，成本高；继续保留书签脚本方案。
+10. **AppleScript 字典**：Downie 暴露 `open all URLs` / `start queue`；我们现在有 `downie6://` 协议和 `automation_queue.dart`，如需 AppleScript 再加 sdef。
+
+**不建议**：为了“复刻 791 个下载器”逐个铺量。优先做自定义集成 + 高价值站点插件 + UGE 历史；通用检测覆盖的 472 个站点先用自定义集成兜底。
+
+**验收方式**：
+
+- 单元/组件：自定义集成 URL 匹配、JS 结果解析、音轨/字幕选择、文件名占位符、网站数据列表；`flutter test --no-pub` 全绿。
+- 真机：vjbgm 音乐页、freedrama 剧集、YouTube 多音轨/多字幕、B 站登录态各跑一遍；确认自定义集成在 WAF/登录页失败时能回退 UGE 或给出明确错误。

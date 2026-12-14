@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/engine/ytdlp_runner.dart';
 import '../../core/ffmpeg/ffmpeg_runner.dart';
+import '../../core/sites/custom_integration.dart';
 import '../../core/platform/binary_locator.dart';
 import '../../core/server/browser_bridge.dart';
 import '../../core/storage/settings_storage.dart';
@@ -55,6 +57,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
     _PrefItem('搜索引擎', Icons.search, 9, true, Colors.blueAccent),
     _PrefItem('家长控制与隐私', Icons.lock_outline, 10, true, Colors.amber),
     _PrefItem('高级', Icons.build_outlined, 11, true, Colors.blueGrey),
+    _PrefItem('自定义集成', Icons.code, 12, true, Colors.deepPurple),
   ];
 
   static const _titles = {
@@ -70,6 +73,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
     9: '搜索引擎',
     10: '家长控制与隐私',
     11: '高级',
+    12: '自定义集成',
   };
 
   @override
@@ -90,9 +94,9 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
               children: [
                 _row(_items.sublist(0, 5)),
                 const _GridDivider(),
-                _row(_items.sublist(5, 8)),
+                _row(_items.sublist(5, 9)),
                 const _GridDivider(),
-                _row(_items.sublist(8, 12)),
+                _row(_items.sublist(9, 13)),
               ],
             ),
           ),
@@ -983,6 +987,8 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
         );
       case 11:
         return const _AdvancedPane();
+      case 12:
+        return const _CustomIntegrationsPane();
       default:
         return Center(
           child: Column(
@@ -1650,6 +1656,505 @@ class _AdvancedPaneState extends ConsumerState<_AdvancedPane> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
+      ],
+    );
+  }
+}
+
+final customIntegrationsProvider =
+    AsyncNotifierProvider<CustomIntegrationsNotifier, List<CustomIntegration>>(
+  CustomIntegrationsNotifier.new,
+);
+
+class CustomIntegrationsNotifier extends AsyncNotifier<List<CustomIntegration>> {
+  @override
+  Future<List<CustomIntegration>> build() async {
+    final store = CustomIntegrationsStore.instance;
+    if (!store.isLoaded) await store.load();
+    return store.items;
+  }
+
+  Future<void> _save(List<CustomIntegration> next) async {
+    await CustomIntegrationsStore.instance.save(next);
+    state = AsyncData(next);
+  }
+
+  Future<void> upsert(CustomIntegration item) async {
+    final current = state.valueOrNull ?? const <CustomIntegration>[];
+    final next = List<CustomIntegration>.of(current);
+    final index = next.indexWhere((existing) => existing.id == item.id);
+    if (index >= 0) {
+      next[index] = item;
+    } else {
+      next.add(item);
+    }
+    await _save(next);
+  }
+
+  Future<void> remove(String id) async {
+    final current = state.valueOrNull ?? const <CustomIntegration>[];
+    await _save(current.where((item) => item.id != id).toList());
+  }
+
+  Future<void> setEnabled(String id, bool enabled) async {
+    final current = state.valueOrNull ?? const <CustomIntegration>[];
+    await _save([
+      for (final item in current)
+        if (item.id == id) item.copyWith(enabled: enabled) else item,
+    ]);
+  }
+
+  Future<void> appendImported(List<CustomIntegration> imported) async {
+    final current = state.valueOrNull ?? const <CustomIntegration>[];
+    final ids = current.map((item) => item.id).toSet();
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    await _save([
+      ...current,
+      for (var i = 0; i < imported.length; i++)
+        ids.contains(imported[i].id)
+            ? imported[i].copyWith(id: '${imported[i].id}-$stamp-$i')
+            : imported[i],
+    ]);
+  }
+}
+
+/// 用户自定义集成：URL 正则 + 页面脚本，运行时在 WebView 里上报媒体地址。
+class _CustomIntegrationsPane extends ConsumerWidget {
+  const _CustomIntegrationsPane();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final secondary =
+        dark ? AppTokens.textSecondary : AppTokens.textSecondaryLight;
+    final async = ref.watch(customIntegrationsProvider);
+    return async.when(
+      loading: () => const Center(
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+      error: (error, _) => Center(
+        child: Text('自定义集成加载失败：$error',
+            style: theme.textTheme.bodySmall),
+      ),
+      data: (items) {
+        final notifier = ref.read(customIntegrationsProvider.notifier);
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '给未内置支持的站点写一条“URL 正则 + 页面脚本”。'
+                    '命中后会在内置浏览器执行脚本，脚本调用下面接口上报媒体：',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    "window.downie.reportDownload({url, title, preview});\n"
+                    "window.downie.reportDone();",
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontFamily: 'Menlo',
+                      color: secondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      FilledButton(
+                        onPressed: () => _edit(context, ref, null),
+                        child: const Text('新建'),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () => _import(context, ref),
+                        child: const Text('从剪贴板导入'),
+                      ),
+                      TextButton(
+                        onPressed: () => _export(context, items),
+                        child: const Text('导出到剪贴板'),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${items.length} 条',
+                        style: theme.textTheme.labelSmall,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: items.isEmpty
+                  ? Center(
+                      child: Text(
+                        '还没有自定义集成',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) =>
+                          const Divider(height: 1, indent: 16, endIndent: 16),
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        return ListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.only(
+                            left: 16,
+                            right: 6,
+                          ),
+                          onTap: () => _edit(context, ref, item),
+                          title: Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: item.enabled
+                                  ? null
+                                  : secondary,
+                            ),
+                          ),
+                          subtitle: Text(
+                            item.urlRegex,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: secondary,
+                              fontFamily: 'Menlo',
+                            ),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Switch(
+                                value: item.enabled,
+                                onChanged: (value) =>
+                                    notifier.setEnabled(item.id, value),
+                              ),
+                              IconButton(
+                                tooltip: '删除',
+                                onPressed: () => _delete(
+                                  context,
+                                  notifier,
+                                  item,
+                                ),
+                                icon: const Icon(Icons.delete_outline,
+                                    size: 16),
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 28,
+                                  height: 28,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+              child: Text(
+                '脚本只在内置浏览器里运行，用于上报媒体地址；导入他人脚本前请确认来源。',
+                style: theme.textTheme.labelSmall,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _edit(
+    BuildContext context,
+    WidgetRef ref,
+    CustomIntegration? initial,
+  ) async {
+    final result = await showDialog<CustomIntegration>(
+      context: context,
+      builder: (_) => _CustomIntegrationEditor(initial: initial),
+    );
+    if (result == null) return;
+    await ref.read(customIntegrationsProvider.notifier).upsert(result);
+  }
+
+  Future<void> _delete(
+    BuildContext context,
+    CustomIntegrationsNotifier notifier,
+    CustomIntegration item,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除自定义集成'),
+        content: Text('确定删除「${item.name}」吗？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await notifier.remove(item.id);
+  }
+
+  Future<void> _export(
+    BuildContext context,
+    List<CustomIntegration> items,
+  ) async {
+    if (items.isEmpty) return;
+    final json = CustomIntegrationsStore.encodeItems(items);
+    await Clipboard.setData(ClipboardData(text: json));
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('已复制 ${items.length} 条集成到剪贴板')),
+      );
+    }
+  }
+
+  Future<void> _import(BuildContext context, WidgetRef ref) async {
+    final data = await Clipboard.getData('text/plain');
+    final raw = data?.text?.trim() ?? '';
+    final imported = CustomIntegrationsStore.decodeItems(raw);
+    if (imported.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('剪贴板里没有可用的集成 JSON')),
+        );
+      }
+      return;
+    }
+    await ref
+        .read(customIntegrationsProvider.notifier)
+        .appendImported(imported);
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('已导入 ${imported.length} 条集成')),
+      );
+    }
+  }
+}
+
+class _CustomIntegrationEditor extends StatefulWidget {
+  final CustomIntegration? initial;
+
+  const _CustomIntegrationEditor({this.initial});
+
+  @override
+  State<_CustomIntegrationEditor> createState() =>
+      _CustomIntegrationEditorState();
+}
+
+class _CustomIntegrationEditorState extends State<_CustomIntegrationEditor> {
+  static const String _jsonLdExample = r'''
+const nodes = [];
+document.querySelectorAll('script[type="application/ld+json"]').forEach((s) => {
+  try {
+    const value = JSON.parse(s.textContent || 'null');
+    if (Array.isArray(value)) nodes.push(...value);
+    else if (value) nodes.push(value);
+  } catch (e) {}
+});
+const media = nodes.map((n) => n && n.contentUrl).find(Boolean);
+if (media) {
+  window.downie.reportDownload({url: media, title: document.title});
+  window.downie.reportDone();
+}
+''';
+
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _regex;
+  late final TextEditingController _ua;
+  late final TextEditingController _delay;
+  late final TextEditingController _js;
+  late bool _enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    final item = widget.initial;
+    _name = TextEditingController(text: item?.name ?? '');
+    _regex = TextEditingController(text: item?.urlRegex ?? '');
+    _ua = TextEditingController(text: item?.userAgent ?? '');
+    _delay = TextEditingController(
+      text: (item?.postLoadDelayMs ?? 0) > 0
+          ? '${item!.postLoadDelayMs}'
+          : '',
+    );
+    _js = TextEditingController(text: item?.js ?? '');
+    _enabled = item?.enabled ?? true;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _regex.dispose();
+    _ua.dispose();
+    _delay.dispose();
+    _js.dispose();
+    super.dispose();
+  }
+
+  String? _validateRegex(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return '请填写 URL 正则';
+    try {
+      RegExp(text);
+    } catch (e) {
+      return '正则无效：$e';
+    }
+    return null;
+  }
+
+  void _save() {
+    if (_formKey.currentState?.validate() != true) return;
+    final js = _js.text.trim();
+    if (js.isEmpty) return;
+    final now = DateTime.now();
+    final item = CustomIntegration(
+      id: widget.initial?.id ?? now.microsecondsSinceEpoch.toString(),
+      name: _name.text.trim(),
+      urlRegex: _regex.text.trim(),
+      userAgent: _ua.text.trim(),
+      postLoadDelayMs: int.tryParse(_delay.text.trim()) ?? 0,
+      js: js,
+      enabled: _enabled,
+      updatedAt: now.millisecondsSinceEpoch,
+    );
+    Navigator.of(context).pop(item);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: Text(widget.initial == null ? '新建自定义集成' : '编辑自定义集成'),
+      content: SizedBox(
+        width: 620,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextFormField(
+                  controller: _name,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: const InputDecoration(
+                    labelText: '名称',
+                    hintText: '例如：vjbgm 音乐',
+                  ),
+                  validator: (value) =>
+                      (value?.trim().isEmpty ?? true) ? '请填写名称' : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _regex,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: const InputDecoration(
+                    labelText: 'URL 正则',
+                    hintText: r'例如：^https?://(www\.)?vjbgm\.com/detail/',
+                  ),
+                  validator: _validateRegex,
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _ua,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: const InputDecoration(
+                          labelText: 'User-Agent（可选）',
+                          hintText: '留空使用默认 Safari/Chrome UA',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 150,
+                      child: TextFormField(
+                        controller: _delay,
+                        style: const TextStyle(fontSize: 13),
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: '页面加载后延迟',
+                          suffixText: 'ms',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _js,
+                  minLines: 9,
+                  maxLines: 14,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontFamily: 'Menlo',
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: '页面脚本（JavaScript）',
+                    hintText:
+                        "const u = document.querySelector('meta[property=\"og:video\"]')?.content;\n"
+                        "if (u) window.downie.reportDownload({url: u, title: document.title});\n"
+                        "window.downie.reportDone();",
+                  ),
+                ),
+                Row(
+                  children: [
+                    Text(
+                      '可用接口：window.downie.reportDownload({url, title, preview})；'
+                      '结束时调用 reportDone()。',
+                      style: theme.textTheme.labelSmall,
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () {
+                        _js.text = _jsonLdExample;
+                      },
+                      child: const Text('插入 JSON-LD 示例'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('启用'),
+                  value: _enabled,
+                  onChanged: (value) => setState(() => _enabled = value),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(onPressed: _save, child: const Text('保存')),
       ],
     );
   }
