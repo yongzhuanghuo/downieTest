@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/platform/file_reveal.dart';
 import '../../core/storage/downloads_dao.dart';
 import '../../data/models/download_task.dart';
 
@@ -213,7 +214,7 @@ class HistoryPage extends ConsumerWidget {
                   IconButton(
                     icon: const Icon(Icons.public),
                     tooltip: '打开原始链接',
-                    onPressed: () => _openOriginal(t.url),
+                    onPressed: () => _openOriginal(t.pageUrl),
                   ),
                 IconButton(
                   icon: const Icon(Icons.delete_outline),
@@ -253,14 +254,8 @@ class HistoryPage extends ConsumerWidget {
   }
 
   Future<void> _openFile(String path) async {
-    // 打开文件所在目录（不选中文件，避免 explorer /select 路径解析问题）
-    final dir = File(path).parent.path;
     try {
-      if (Platform.isMacOS) {
-        await Process.run('open', [dir]);
-      } else if (Platform.isWindows) {
-        await Process.run('explorer', [dir]);
-      }
+      await revealInFileManager(path);
     } catch (e) {
       debugPrint('[打开目录] 失败: $e');
     }

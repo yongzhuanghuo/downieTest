@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/platform/file_reveal.dart';
 import '../../data/models/download_task.dart';
 import '../../shared/theme/design_tokens.dart';
 import '../../shared/widgets/window_panel.dart';
@@ -213,14 +214,7 @@ class _HistoryRow extends ConsumerWidget {
 
   Future<void> _openContainingFolder(String path) async {
     try {
-      if (Platform.isMacOS) {
-        await Process.run('open', ['-R', path]);
-      } else if (Platform.isWindows) {
-        await Process.run(
-          'explorer',
-          ['/select,${path.replaceAll('/', '\\')}'],
-        );
-      }
+      await revealInFileManager(path);
     } catch (e) {
       debugPrint('[历史] 打开目录失败: $e');
     }

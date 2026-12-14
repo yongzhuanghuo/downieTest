@@ -1,5 +1,6 @@
 import 'plugins/bilibili_plugin.dart';
 import 'plugins/douyin_plugin.dart';
+import 'plugins/freedrama_plugin.dart';
 import 'plugins/generic_web_plugin.dart';
 import 'plugins/kuaishou_plugin.dart';
 import 'plugins/tiktok_plugin.dart';
@@ -23,6 +24,7 @@ class PluginRegistry {
     KuaishouPlugin(),
     WeiboPlugin(),
     XiaohongshuPlugin(),
+    FreedramaPlugin(),
     GenericWebPlugin(),
     // 后续：YouTubePlugin / InstagramPlugin / XPlugin
   ]);

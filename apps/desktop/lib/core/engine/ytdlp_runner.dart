@@ -477,7 +477,11 @@ class YtDlpRunner {
       '--ffmpeg-location', actualFfmpegPath,
       // 自定义提取的 HLS/DASH：强制用原生分片下载器，--concurrent-fragments 才生效。
       // 默认的 ffmpeg HLS 下载是单连接顺序拉流，会慢一个数量级。
-      if (forceNativeFragments) ...['--downloader', 'dash,m3u8:native'],
+      // 同时不允许静默跳过失败分片：yt-dlp 默认 skip_unavailable_fragments，
+      // 加上 --no-warnings 后用户只能拿到一个变短但显示成功的文件
+      // （freedrama 的 BYTERANGE 清单在 Windows 上就踩到过）。
+      if (forceNativeFragments)
+        ...['--downloader', 'dash,m3u8:native', '--no-skip-unavailable-fragments'],
       if (referer != null && referer.trim().isNotEmpty) ...[
         '--referer',
         referer.trim(),

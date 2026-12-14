@@ -163,9 +163,6 @@ class HlsDownloader {
       if (!isVod) {
         throw const HlsUnsupportedException('直播 HLS 交给 yt-dlp');
       }
-      if (manifest.contains('#EXT-X-BYTERANGE')) {
-        throw const HlsUnsupportedException('带 BYTERANGE 的 HLS 交给 yt-dlp');
-      }
       if (RegExp(r'#EXT-X-MEDIA:[^\n]*TYPE=AUDIO').hasMatch(manifest)) {
         throw const HlsUnsupportedException('独立音轨 HLS 交给 yt-dlp');
       }
@@ -249,6 +246,8 @@ class HlsDownloader {
             file,
             headers,
             shouldCancel,
+            rangeStart: segment.rangeStart,
+            rangeEnd: segment.rangeEnd,
           );
           downloadedBytes += bytes;
           doneSegments++;
@@ -259,7 +258,9 @@ class HlsDownloader {
       final workerCount = math.min(connectionCount, totalSegments);
       try {
         await Future.wait(List.generate(workerCount, (_) => worker()));
-      } on HlsCancelledException {
+      } on HlsDownloadException {
+        // 取消 / 不支持（如服务器忽略 Range）/ TLS：保留类型，交给调用方决定
+        // 是回退 yt-dlp 还是直接报错。
         rethrow;
       } catch (e) {
         throw HlsDownloadException('分片下载中断: $e');
@@ -371,14 +372,24 @@ class HlsDownloader {
   }
 
   /// 下载分片到文件，带重试；返回字节数。
+  ///
+  /// [rangeStart]/[rangeEnd] 非空时按 `#EXT-X-BYTERANGE` 请求字节区间：
+  /// 服务器必须返回 206 且长度与区间一致，否则抛 [HlsUnsupportedException]
+  /// 交给 yt-dlp 兜底，绝不把不完整的数据当成功。
   static Future<int> _downloadFile(
     HttpClient client,
     Uri uri,
     File file,
     Map<String, String> headers,
-    bool Function()? shouldCancel,
-    {int maxAttempts = 5}
-  ) async {
+    bool Function()? shouldCancel, {
+    int maxAttempts = 5,
+    int? rangeStart,
+    int? rangeEnd,
+  }) async {
+    final hasRange = rangeStart != null && rangeEnd != null;
+    final expectedBytes = rangeStart != null && rangeEnd != null
+        ? rangeEnd - rangeStart + 1
+        : null;
     Object? lastError;
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       if (shouldCancel?.call() ?? false) {
@@ -389,7 +400,19 @@ class HlsDownloader {
         final req = await client.getUrl(uri);
         _applyHeaders(req, headers);
         req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+        if (hasRange) {
+          req.headers.set(
+            HttpHeaders.rangeHeader,
+            'bytes=$rangeStart-$rangeEnd',
+          );
+        }
         final resp = await req.close().timeout(const Duration(seconds: 30));
+        if (hasRange && resp.statusCode == HttpStatus.ok) {
+          await resp.drain<void>();
+          throw const HlsUnsupportedException(
+            '服务器忽略 Range，无法按 BYTERANGE 下载',
+          );
+        }
         if (resp.statusCode != 200 && resp.statusCode != 206) {
           await resp.drain<void>();
           throw HlsDownloadException('分片 HTTP ${resp.statusCode}');
@@ -402,12 +425,24 @@ class HlsDownloader {
           }
           sink.add(part);
           bytes += part.length;
+          if (expectedBytes != null && bytes > expectedBytes) {
+            throw HlsDownloadException(
+              'BYTERANGE 返回的数据超过预期（$expectedBytes 字节）',
+            );
+          }
         }
         await sink.flush();
         await sink.close();
         sink = null;
+        if (expectedBytes != null && bytes != expectedBytes) {
+          throw HlsDownloadException(
+            'BYTERANGE 长度不匹配：期望 $expectedBytes，实际 $bytes',
+          );
+        }
         return bytes;
       } on HlsCancelledException {
+        rethrow;
+      } on HlsUnsupportedException {
         rethrow;
       } on HandshakeException catch (e) {
         // 重试也过不了 TLS 握手；交给上层决定是否改直连。
@@ -479,6 +514,10 @@ class HlsDownloader {
     Uri? initUri;
     _KeySpec? currentKey;
     double? pendingDuration;
+    int? pendingRangeLength;
+    int? pendingRangeOffset;
+    // HLS 规范：省略 @offset 时，range 紧接同一 URI 上一个 range 的末尾。
+    final nextOffsetByUri = <String, int>{};
     var index = 0;
 
     for (final raw in manifest.split('\n')) {
@@ -505,20 +544,44 @@ class HlsDownloader {
         final comma = line.indexOf(',');
         final text = comma < 0 ? line.substring(8) : line.substring(8, comma);
         pendingDuration = double.tryParse(text.trim()) ?? 0;
+      } else if (line.startsWith('#EXT-X-BYTERANGE:')) {
+        final value = line.substring(17).trim();
+        final at = value.indexOf('@');
+        final lengthText = at < 0 ? value : value.substring(0, at);
+        final length = int.tryParse(lengthText.trim());
+        if (length == null || length <= 0) {
+          throw HlsDownloadException('无效的 BYTERANGE: $value');
+        }
+        pendingRangeLength = length;
+        pendingRangeOffset =
+            at < 0 ? null : int.tryParse(value.substring(at + 1).trim());
       } else if (line.startsWith('#')) {
         continue;
       } else {
         if (pendingDuration == null) continue;
         final segmentUri = base.resolve(line);
+        final uriKey = segmentUri.toString();
+        int? rangeStart;
+        int? rangeEnd;
+        final rangeLength = pendingRangeLength;
+        if (rangeLength != null) {
+          rangeStart = pendingRangeOffset ?? nextOffsetByUri[uriKey] ?? 0;
+          rangeEnd = rangeStart + rangeLength - 1;
+          nextOffsetByUri[uriKey] = rangeEnd + 1;
+        }
         segments.add(_Segment(
           uri: segmentUri,
           duration: pendingDuration,
           key: currentKey,
           sequence: mediaSequence + index,
           extension: _segmentExtension(segmentUri),
+          rangeStart: rangeStart,
+          rangeEnd: rangeEnd,
         ));
         index++;
         pendingDuration = null;
+        pendingRangeLength = null;
+        pendingRangeOffset = null;
       }
     }
     return _ParsedPlaylist(
@@ -619,6 +682,8 @@ class _Segment {
   final _KeySpec? key;
   final int sequence;
   final String extension;
+  final int? rangeStart;
+  final int? rangeEnd;
 
   const _Segment({
     required this.uri,
@@ -626,6 +691,8 @@ class _Segment {
     required this.key,
     required this.sequence,
     required this.extension,
+    this.rangeStart,
+    this.rangeEnd,
   });
 }
 

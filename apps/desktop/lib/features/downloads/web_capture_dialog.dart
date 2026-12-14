@@ -299,6 +299,9 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       if (lower.indexOf('/media-audio-') >= 0 ||
           lower.indexOf('mime_type=audio') >= 0 ||
           lower.indexOf('mimetype=audio') >= 0) return;
+      // 站点用 Service Worker 伪造的虚拟清单（如 freedrama 的 /__ladder/1.m3u8），
+      // 离开页面就 404，不能当可下载地址。
+      if (lower.indexOf('/__ladder/') >= 0) return;
       const manifest = lower.indexOf('.m3u8') >= 0 || lower.indexOf('.mpd') >= 0;
       const direct = /\.(mp4|m4v|flv)(\?|#|$)/.test(lower) ||
         lower.indexOf('mime_type=video') >= 0 ||
@@ -621,6 +624,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   }
 
   void _onMedia(String url) {
+    if (url.toLowerCase().contains('/__ladder/')) return;
     final kind = detectMediaKind(url);
     if (kind == null) return;
     if (_links.containsKey(url)) return;

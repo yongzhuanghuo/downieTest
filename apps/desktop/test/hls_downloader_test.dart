@@ -1,0 +1,109 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:downie_test/core/engine/hls_downloader.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _media = 'ABCDEFGHIJKLMNOP'; // 16 字节，按 5 + 7 + 4 切三段
+
+const _playlist = '''
+#EXTM3U
+#EXT-X-VERSION:4
+#EXT-X-TARGETDURATION:10
+#EXT-X-MEDIA-SEQUENCE:0
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXTINF:5.000000,
+#EXT-X-BYTERANGE:5@0
+video.ts
+#EXTINF:5.000000,
+#EXT-X-BYTERANGE:7@5
+video.ts
+#EXTINF:5.000000,
+#EXT-X-BYTERANGE:4
+video.ts
+#EXT-X-ENDLIST
+''';
+
+void main() {
+  late HttpServer server;
+  late String baseUrl;
+  var honourRange = true;
+
+  setUp(() async {
+    honourRange = true;
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    baseUrl = 'http://127.0.0.1:${server.port}';
+    server.listen((request) async {
+      final response = request.response;
+      if (request.uri.path == '/index.m3u8') {
+        response.headers.contentType = ContentType('application', 'vnd.apple.mpegurl');
+        response.write(_playlist);
+        await response.close();
+        return;
+      }
+      if (request.uri.path == '/video.ts') {
+        final range = request.headers.value(HttpHeaders.rangeHeader);
+        final full = Uint8List.fromList(_media.codeUnits);
+        if (honourRange && range != null) {
+          final match = RegExp(r'bytes=(\d+)-(\d+)').firstMatch(range);
+          final start = int.parse(match!.group(1)!);
+          final end = int.parse(match.group(2)!);
+          final slice = full.sublist(start, end + 1);
+          response.statusCode = HttpStatus.partialContent;
+          response.headers.set(
+            HttpHeaders.contentRangeHeader,
+            'bytes $start-$end/${full.length}',
+          );
+          response.add(slice);
+        } else {
+          response.statusCode = HttpStatus.ok;
+          response.add(full);
+        }
+        await response.close();
+        return;
+      }
+      response.statusCode = HttpStatus.notFound;
+      await response.close();
+    });
+  });
+
+  tearDown(() async {
+    await server.close(force: true);
+  });
+
+  test('BYTERANGE 清单按 Range 下载分段并生成本地清单', () async {
+    final result = await HlsDownloader.download(
+      url: '$baseUrl/index.m3u8',
+      connections: 3,
+    );
+    try {
+      expect(result.segments, 3);
+      expect(result.bytes, 16);
+
+      final dir = result.tempDir.path;
+      expect(await File('$dir/seg_0.ts').readAsString(), 'ABCDE');
+      expect(await File('$dir/seg_1.ts').readAsString(), 'FGHIJKL');
+      expect(await File('$dir/seg_2.ts').readAsString(), 'MNOP');
+
+      final local = await File(result.playlistPath).readAsString();
+      expect(local, contains('#EXTINF:5.000000'));
+      expect(local, contains('seg_0.ts'));
+      expect(local, contains('seg_1.ts'));
+      expect(local, contains('seg_2.ts'));
+      expect(local, contains('#EXT-X-ENDLIST'));
+    } finally {
+      await result.cleanup();
+    }
+  });
+
+  test('服务器忽略 Range 时抛 HlsUnsupportedException 交给 yt-dlp', () async {
+    honourRange = false;
+    expect(
+      () => HlsDownloader.download(
+        url: '$baseUrl/index.m3u8',
+        connections: 2,
+      ),
+      throwsA(isA<HlsUnsupportedException>()),
+    );
+  });
+}

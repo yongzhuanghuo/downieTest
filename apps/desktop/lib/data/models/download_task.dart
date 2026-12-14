@@ -264,6 +264,31 @@ class DownloadTask {
     );
   }
 
+  // ==================== 打开/复制链接 ====================
+
+  /// 原网页地址。
+  ///
+  /// 自定义提取任务的 [url] 存的是媒体直链（避免同一页面多个直链被当成重复
+  /// 任务），原网页地址在 formatId JSON 的 `referer` 里；其他任务直接用 [url]。
+  String get pageUrl {
+    final id = formatId.trim();
+    if (id.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(id);
+        if (decoded is Map) {
+          final referer = decoded['referer']?.toString() ?? '';
+          final uri = Uri.tryParse(referer);
+          if (uri != null &&
+              (uri.scheme == 'http' || uri.scheme == 'https') &&
+              uri.host.isNotEmpty) {
+            return referer;
+          }
+        }
+      } catch (_) {}
+    }
+    return url;
+  }
+
   // ==================== 是否状态 ====================
 
   bool get isPending => status == DownloadStatus.pending;

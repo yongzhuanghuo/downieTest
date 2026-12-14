@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../help/support_dialog.dart';
 
+import '../../../core/platform/file_reveal.dart';
 import '../../../data/models/download_task.dart';
 import '../../../shared/branding/app_brand.dart';
 import '../../../shared/theme/design_tokens.dart';
@@ -302,7 +303,7 @@ class DownloadRow extends ConsumerWidget {
         onSelected: (value) async {
           switch (value) {
             case 'copy':
-              await Clipboard.setData(ClipboardData(text: task.url));
+              await Clipboard.setData(ClipboardData(text: task.pageUrl));
               break;
             case 'copy-download':
               await Clipboard.setData(
@@ -312,7 +313,7 @@ class DownloadRow extends ConsumerWidget {
             case 'open-browser':
               try {
                 await launchUrl(
-                  Uri.parse(task.url),
+                  Uri.parse(task.pageUrl),
                   mode: LaunchMode.externalApplication,
                 );
               } catch (e) {
@@ -665,14 +666,7 @@ class DownloadRow extends ConsumerWidget {
 
   Future<void> _openContainingFolder(String path) async {
     try {
-      if (Platform.isMacOS) {
-        await Process.run('open', ['-R', path]);
-      } else if (Platform.isWindows) {
-        await Process.run(
-          'explorer',
-          ['/select,${path.replaceAll('/', '\\')}'],
-        );
-      }
+      await revealInFileManager(path);
     } catch (e) {
       debugPrint('[下载行] 打开目录失败: $e');
     }

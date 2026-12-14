@@ -11,6 +11,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../core/engine/ytdlp_runner.dart';
 import '../../core/ffmpeg/ffmpeg_runner.dart';
+import '../../core/platform/file_reveal.dart';
 import '../../core/platform/notifications.dart';
 import '../../core/sites/plugin_registry.dart';
 import '../../core/sites/site_plugin.dart';
@@ -1063,13 +1064,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
   /// 在文件管理器中显示文件（macOS=Finder, Windows=资源管理器）
   Future<void> _revealFile(String path) async {
     try {
-      if (Platform.isMacOS) {
-        await Process.run('open', ['-R', path]);
-      } else if (Platform.isWindows) {
-        await Process.run('explorer', [
-          '/select,${path.replaceAll('/', '\\')}',
-        ]);
-      }
+      await revealInFileManager(path);
     } catch (e) {
       debugPrint('[DownloadList] 打开文件夹失败: $e');
     }

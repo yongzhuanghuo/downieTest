@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:downie_test/data/models/download_task.dart';
 import 'package:downie_test/data/models/format_option.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -210,5 +212,28 @@ void main() {
     expect(task.formatId, 'b');
     expect(task.formatLabel, '4K');
     expect(task.height, 2160);
+  });
+
+  test('pageUrl prefers the referer from captured media formatId', () {
+    final task = _task().copyWith(
+      formatId: jsonEncode({
+        'url': 'https://cdn.example.com/a.mp4',
+        'referer': 'https://site.example/show/1',
+      }),
+    );
+    expect(task.pageUrl, 'https://site.example/show/1');
+  });
+
+  test('pageUrl falls back to url for normal or malformed tasks', () {
+    expect(_task().pageUrl, 'https://example.com/v');
+    expect(_task().copyWith(formatId: '{bad').pageUrl, 'https://example.com/v');
+    expect(
+      _task()
+          .copyWith(
+            formatId: jsonEncode({'url': 'x', 'referer': 'not-a-url'}),
+          )
+          .pageUrl,
+      'https://example.com/v',
+    );
   });
 }
