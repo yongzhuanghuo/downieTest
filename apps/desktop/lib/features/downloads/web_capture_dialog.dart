@@ -518,7 +518,9 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           userAgent: ua,
           javaScriptEnabled: true,
           javaScriptCanOpenWindowsAutomatically: _popupsEnabled,
-          supportMultipleWindows: true,
+          // 关闭“允许弹出窗口”时让 window.open 返回 null，站点会退化到
+          // 当前窗口打开登录页（freedrama 等 OAuth 流程自带这个 fallback）。
+          supportMultipleWindows: _popupsEnabled,
           mediaPlaybackRequiresUserGesture: false,
         ),
       );
@@ -1422,7 +1424,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         javaScriptEnabled: true,
         userAgent: _currentUa(),
         javaScriptCanOpenWindowsAutomatically: _popupsEnabled,
-        supportMultipleWindows: true,
+        supportMultipleWindows: _popupsEnabled,
         mediaPlaybackRequiresUserGesture: false,
         allowsBackForwardNavigationGestures: true,
       ),
@@ -1457,9 +1459,15 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       onCreateWindow: (controller, action) async {
         if (!_popupsEnabled) return false;
         final url = action.request.url;
-        if (url != null) {
-          await controller.loadUrl(urlRequest: URLRequest(url: url));
+        final value = url?.toString() ?? '';
+        // OAuth 登录常见 window.open('about:blank') + 写入表单的写法：
+        // 把 about:blank 载入主窗口会清空当前页面，登录反而必挂；忽略它，
+        // 让页面的登录逻辑继续在原窗口跑（或在选项里关闭弹窗走 fallback）。
+        if (url == null || value == 'about:blank' || value.startsWith('about:')) {
+          debugPrint('[UGE] 忽略 about:blank 登录弹窗');
+          return false;
         }
+        await controller.loadUrl(urlRequest: URLRequest(url: url));
         return false;
       },
       onLoadStart: (controller, url) {
@@ -1915,6 +1923,14 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                   _popupsEnabled,
                   dark,
                   (value) => setLocal(() => _popupsEnabled = value),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, bottom: 4),
+                  child: Text(
+                    'Google/Telegram 登录页打不开时，关闭「允许弹出窗口」并应用，'
+                    '登录页会在当前窗口打开。',
+                    style: TextStyle(fontSize: 10, color: secondary),
+                  ),
                 ),
                 _toggleRow(
                   '兼容模式',

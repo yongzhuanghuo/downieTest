@@ -203,13 +203,9 @@ class FreedramaPlugin extends SitePlugin {
           fallbackToYtDlp: false,
         );
       }
-      final lock = episode['lock']?.toString() ?? 'free';
-      if (lock != 'none' && lock != 'free') {
-        throw const SitePluginException(
-          '该集需要登录或金币解锁，暂时无法直接解析；可先在站点解锁后再用自定义提取',
-          fallbackToYtDlp: false,
-        );
-      }
+      // lock=free 是免费集；lock=none 在站点前端被当作 VIP（需要登录 +
+      // 金币/会员解锁），但已购买的账号仍然能拿到 playback，所以不在这里
+      // 提前拦截，交给 playback 接口按账号权限判断。
       final episodeId = episode['id']?.toString() ?? '';
       if (episodeId.isEmpty) {
         throw const SitePluginException(
@@ -393,6 +389,20 @@ class FreedramaPlugin extends SitePlugin {
         )
         .timeout(const Duration(seconds: 20));
     if (response.statusCode != 200) {
+      String? errorCode;
+      try {
+        final decoded = jsonDecode(
+          utf8.decode(response.bodyBytes, allowMalformed: true),
+        );
+        if (decoded is Map) errorCode = decoded['error']?.toString();
+      } catch (_) {}
+      if (response.statusCode == 403 && errorCode == 'not_entitled') {
+        throw const SitePluginException(
+          '该集需要登录并解锁（VIP/金币/会员）。登录后仍需在站点解锁；'
+          '也可以解锁后用「用户自定义视频提取」下载',
+          fallbackToYtDlp: false,
+        );
+      }
       throw SitePluginException(
         'Freedrama 接口 HTTP ${response.statusCode}',
         fallbackToYtDlp: false,
