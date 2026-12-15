@@ -35,7 +35,7 @@ import urllib.request
 from pathlib import Path
 
 SABR_REPO = "coletdjnz/yt-dlp-dev"
-SABR_SHA = "b7685f01f1c9b61c9b1293bf86ac4400d3748f0f"
+SABR_SHA = "886098f1a983c3224469f9a56cfb92d7cb4fab99"
 TARBALL_URL = f"https://codeload.github.com/{SABR_REPO}/tar.gz/{SABR_SHA}"
 
 
