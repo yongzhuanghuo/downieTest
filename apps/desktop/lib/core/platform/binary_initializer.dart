@@ -93,14 +93,11 @@ class BinaryInitializer {
           : '';
       if (current == buildId) return;
 
-      final target = File('${binDir.path}/${BinaryLocator.ytDlpFileName}');
-      if (target.existsSync()) {
-        await target.delete();
-      }
       try {
         await _extractBinary(
           BinaryLocator.ytDlpFileName,
           assetName: BinaryLocator.ytDlpAssetName,
+          force: true,
         );
         debugPrint(
           '[BinaryInit] yt-dlp 已更新：${BinaryLocator.ytDlpAssetName}（$buildId）',
@@ -109,7 +106,7 @@ class BinaryInitializer {
         debugPrint(
           '[BinaryInit] ${BinaryLocator.ytDlpAssetName} 不可用，回退官方 yt-dlp：$e',
         );
-        await _extractBinary(BinaryLocator.ytDlpFileName);
+        await _extractBinary(BinaryLocator.ytDlpFileName, force: true);
       }
       await marker.writeAsString(buildId);
     } catch (e) {
@@ -121,28 +118,35 @@ class BinaryInitializer {
   /// 按当前架构同步 node：universal 包里 `node_arm64` / `node_x86_64`
   /// 共用同一个运行时文件名 `node`。构建标识变化时强制重新提取。
   static Future<void> _syncNodeBuild() async {
+    // 开发态 / 未注入 YTDLP_BUILD 的构建：assets 不含二进制。此时直接跳过，
+    // 否则提取失败会把打包版已提取的 node 删掉，YouTube n-sig 求解直接失效。
+    if (BinaryLocator.ytDlpBuildId.isEmpty) return;
     try {
       final binDir = await BinaryLocator.getBinDirectory();
       final assetName = BinaryLocator.nodeAssetName;
       final marker = File('${binDir.path}/.node-build');
       final buildId = '$assetName:${BinaryLocator.ytDlpBuildId}';
-      if (marker.existsSync() && marker.readAsStringSync().trim() == buildId) {
+      final target = File('${binDir.path}/${BinaryLocator.nodeFileName}');
+      final targetOk = target.existsSync() && target.statSync().size > 1024;
+      if (targetOk &&
+          marker.existsSync() &&
+          marker.readAsStringSync().trim() == buildId) {
         return;
       }
 
-      final target = File('${binDir.path}/${BinaryLocator.nodeFileName}');
-      if (target.existsSync()) {
-        await target.delete();
-      }
       try {
-        await _extractBinary(BinaryLocator.nodeFileName, assetName: assetName);
+        await _extractBinary(
+          BinaryLocator.nodeFileName,
+          assetName: assetName,
+          force: true,
+        );
       } catch (e) {
         debugPrint('[BinaryInit] $assetName 不可用，回退 node：$e');
-        await _extractBinary(BinaryLocator.nodeFileName);
+        await _extractBinary(BinaryLocator.nodeFileName, force: true);
       }
       await marker.writeAsString(buildId);
     } catch (e) {
-      // 开发态 assets 为空时就是这里；不阻断启动，后续走系统 PATH
+      // 同步失败不阻断启动，后续走系统 PATH
       debugPrint('[BinaryInit] 同步 node 失败：$e');
     }
   }
@@ -157,18 +161,21 @@ class BinaryInitializer {
   }
 
   /// 从 assets 提取单个二进制（失败抛异常，由上层捕获）
+  ///
+  /// [force] 为 true 时覆盖已有文件；加载 asset 成功后才删除旧文件，
+  /// 提取失败时保留原二进制，避免把可用版本删没。
   static Future<void> _extractBinary(
     String fileName, {
     String? assetName,
+    bool force = false,
   }) async {
     final binDir = await BinaryLocator.getBinDirectory();
     final targetPath = '${binDir.path}/$fileName';
     final targetFile = File(targetPath);
 
-    if (targetFile.existsSync()) {
+    if (!force && targetFile.existsSync()) {
       // 对空文件/占位文件重新提取（之前启动可能只写了 0 字节）
       if (targetFile.statSync().size > 1024) return;
-      await targetFile.delete();
     }
 
     final platformDir = _getPlatformDir();
@@ -178,6 +185,9 @@ class BinaryInitializer {
     final bytes = data.buffer.asUint8List();
     if (bytes.isEmpty) {
       throw Exception('asset $assetPath 为空');
+    }
+    if (targetFile.existsSync()) {
+      await targetFile.delete();
     }
     await targetFile.writeAsBytes(bytes);
 

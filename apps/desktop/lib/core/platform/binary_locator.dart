@@ -141,7 +141,13 @@ class BinaryLocator {
     final flag = path.endsWith(ffmpegFileName) ? '-version' : '--version';
     final key = '$path $flag';
     final cached = _probeCache[key];
-    if (cached != null) return cached;
+    if (cached != null) {
+      if (!cached) return false;
+      // 缓存为 true 时也确认文件还在：二进制被同步/清理删除后，
+      // 否则会继续返回已不存在的路径（如 node 丢失导致 YouTube n-sig 失败）。
+      if (await File(path).exists()) return true;
+      _probeCache.remove(key);
+    }
     try {
       final result = await Process.run(path, [
         flag,

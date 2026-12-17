@@ -699,6 +699,9 @@ class YtDlpRunner {
     if (!_isYouTubeUrl(url)) return const [];
     final nodePath = await BinaryLocator.getNodePath();
     final hasNode = await File(nodePath).exists();
+    if (!hasNode) {
+      debugPrint('[YtDlp] ⚠️ 未找到 node，YouTube n-sig 求解可能失败');
+    }
     return buildYouTubeArgs(url, nodePath: hasNode ? nodePath : null);
   }
 
