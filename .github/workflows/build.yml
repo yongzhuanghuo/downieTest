@@ -291,7 +291,8 @@ jobs:
           }
           New-Item -ItemType Directory -Force -Path assets/bin/windows, assets/bin/macos | Out-Null
           Get-FileWithRetry "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" "assets/bin/windows/yt-dlp.exe"
-          Get-FileWithRetry "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" "ffmpeg.zip"
+          # gyan.dev 直连偶发 503（2026-12-17 连续两次构建失败），改用作者 GitHub 镜像固定版本
+          Get-FileWithRetry "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip" "ffmpeg.zip"
           Expand-Archive -Path "ffmpeg.zip" -DestinationPath "ffmpeg_tmp"
           Get-ChildItem -Recurse -Filter "ffmpeg.exe" "ffmpeg_tmp" | Select-Object -First 1 | Copy-Item -Destination "assets/bin/windows/ffmpeg.exe"
 
