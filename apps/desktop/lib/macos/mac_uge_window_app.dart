@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/sites/custom_integration.dart';
@@ -47,11 +49,26 @@ Future<void> runMacChildWindow(List<String> args) async {
     debugPrint('[子窗口] 自定义集成加载失败: $e');
   }
 
+  WebViewEnvironment? environment;
+  if (Platform.isWindows) {
+    try {
+      final dir = await SettingsStorage.getStorageDir();
+      environment = await WebViewEnvironment.create(
+        settings: WebViewEnvironmentSettings(
+          userDataFolder: '${dir.path}\\WebView2',
+        ),
+      );
+    } catch (e) {
+      debugPrint('[子窗口] WebView2 环境创建失败: $e');
+    }
+  }
+
   runApp(
     ProviderScope(
       child: MacUgeWindowApp(
         url: (data['url'] as String?) ?? '',
         auto: (data['auto'] as bool?) ?? false,
+        environment: environment,
       ),
     ),
   );
@@ -60,8 +77,14 @@ Future<void> runMacChildWindow(List<String> args) async {
 class MacUgeWindowApp extends StatefulWidget {
   final String url;
   final bool auto;
+  final WebViewEnvironment? environment;
 
-  const MacUgeWindowApp({super.key, required this.url, required this.auto});
+  const MacUgeWindowApp({
+    super.key,
+    required this.url,
+    required this.auto,
+    this.environment,
+  });
 
   @override
   State<MacUgeWindowApp> createState() => _MacUgeWindowAppState();
@@ -88,6 +111,7 @@ class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
         pageBuilder: (_, __, ___) => WebCaptureDialog(
           url: widget.url,
           auto: widget.auto,
+          environment: widget.environment,
           onAdd: _addToMain,
           onQueuePage: _queuePageInMain,
         ),

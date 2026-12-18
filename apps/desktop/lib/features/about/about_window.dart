@@ -1,13 +1,12 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../macos/theme/mac_theme.dart';
 import '../../macos/widgets/mac_window_panel.dart';
 import '../../shared/branding/app_brand.dart';
 import '../../shared/routes/navigator_key.dart';
-import '../../shared/theme/design_tokens.dart';
 import '../../shared/widgets/window_panel.dart';
 import '../help/support_dialog.dart';
 import '../license/license_provider.dart';
@@ -19,18 +18,7 @@ class AboutWindow extends ConsumerStatefulWidget {
   const AboutWindow({super.key});
 
   static Future<void> show(BuildContext context) {
-    if (Platform.isMacOS) {
-      return showMacWindowPanel<void>(
-        context: context,
-        title: '关于',
-        width: 575,
-        height: 490,
-        showTitleBar: false,
-        nonModal: true,
-        child: const AboutWindow(),
-      );
-    }
-    return showWindowPanel<void>(
+    return showMacWindowPanel<void>(
       context: context,
       title: '关于',
       width: 575,
@@ -98,12 +86,9 @@ class _AboutWindowState extends ConsumerState<AboutWindow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final primary =
-        dark ? AppTokens.textPrimary : AppTokens.textPrimaryLight;
-    final secondary =
-        dark ? AppTokens.textSecondary : AppTokens.textSecondaryLight;
+    final palette = MacPalette.of(context);
+    final primary = palette.textPrimary;
+    final secondary = palette.textSecondary;
 
     final isPro = ref.watch(isProProvider);
     final license = ref.watch(activatedLicenseProvider);

@@ -18,18 +18,14 @@ import 'features/license/license_provider.dart';
 import 'macos/mac_uge_window_app.dart';
 import 'shared/branding/app_brand.dart';
 
-/// 窗口配置常量
-const Size _defaultWindowSize = Size(1200, 750);
-const Size _minWindowSize = Size(800, 600);
-
-/// macOS 对齐 Downie 4 的紧凑主窗口；Windows 保持原来的宽窗口。
-const Size _macWindowSize = Size(600, 500);
-const Size _macMinWindowSize = Size(560, 340);
+/// 窗口配置常量：macOS / Windows 统一使用紧凑主窗口。
+const Size _defaultWindowSize = Size(600, 500);
+const Size _minWindowSize = Size(560, 340);
 
 void main(List<String> args) async {
-  // macOS 独立子窗口：原生侧用同一个入口再起一个引擎，参数形如
-  // ["multi_window", windowId, payload]。不能走单实例逻辑或初始化主窗口。
-  if (Platform.isMacOS && args.length >= 3 && args.first == 'multi_window') {
+  // 独立子窗口（macOS / Windows）：原生侧用同一个入口再起一个引擎，
+  // 参数形如 ["multi_window", windowId, payload]。不能走单实例逻辑或初始化主窗口。
+  if (args.length >= 3 && args.first == 'multi_window') {
     await runMacChildWindow(args);
     return;
   }
@@ -64,10 +60,9 @@ void main(List<String> args) async {
 Future<void> _initWindowManager() async {
   await windowManager.ensureInitialized();
 
-  final isMac = Platform.isMacOS;
   final windowOptions = WindowOptions(
-    size: isMac ? _macWindowSize : _defaultWindowSize,
-    minimumSize: isMac ? _macMinWindowSize : _minWindowSize,
+    size: _defaultWindowSize,
+    minimumSize: _minWindowSize,
     center: true,
     title: AppBrand.name,
     titleBarStyle: TitleBarStyle.hidden,

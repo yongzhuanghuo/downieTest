@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../shared/branding/app_brand.dart';
+import '../../shared/widgets/window_caption_buttons.dart';
+import '../../shared/widgets/window_menu_button.dart';
 import '../theme/mac_theme.dart';
 
 /// Downie 式透明标题栏：左边给系统红黄绿留位，标题紧跟在后面。
@@ -67,6 +71,7 @@ class _MacTitleBarState extends State<MacTitleBar> with WindowListener {
   @override
   Widget build(BuildContext context) {
     final palette = MacPalette.of(context);
+    final isWindows = Platform.isWindows;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onPanStart: (_) => windowManager.startDragging(),
@@ -75,7 +80,7 @@ class _MacTitleBarState extends State<MacTitleBar> with WindowListener {
         height: MacMetrics.titleBarHeight,
         child: Row(
           children: [
-            const SizedBox(width: MacMetrics.titleInset),
+            SizedBox(width: isWindows ? 12 : MacMetrics.titleInset),
             Expanded(
               child: Text(
                 AppBrand.name,
@@ -84,7 +89,17 @@ class _MacTitleBarState extends State<MacTitleBar> with WindowListener {
                 style: MacText.windowTitle(palette.textPrimary),
               ),
             ),
-            const SizedBox(width: 12),
+            if (isWindows) ...[
+              const WindowMenuButton(),
+              const SizedBox(width: 2),
+              WindowCaptionButtons(
+                color: palette.textSecondary,
+                hoverColor: palette.hover,
+                closeHoverColor: palette.error,
+                height: MacMetrics.titleBarHeight,
+              ),
+            ] else
+              const SizedBox(width: 12),
           ],
         ),
       ),

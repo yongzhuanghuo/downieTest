@@ -27,16 +27,15 @@ class HelpWindow extends StatefulWidget {
   });
 
   static Future<void> show(BuildContext context) {
-    if (Platform.isMacOS) {
+    if (Platform.isMacOS || Platform.isWindows) {
+      // macOS / Windows 都在独立子窗口里打开，与主窗口互不嵌套。
       return MacWindowBridge.instance.openHelp();
     }
-    // Windows 没有单独的帮助窗口：用窗口内浮层模拟 macOS 的独立窗口，
-    // 不再整页替换下载列表。
     return showWindowPanel<void>(
       context: context,
       title: '帮助',
-      width: 780,
-      height: 540,
+      width: 920,
+      height: 620,
       nonModal: true,
       child: Builder(
         builder: (panelContext) => HelpWindow(

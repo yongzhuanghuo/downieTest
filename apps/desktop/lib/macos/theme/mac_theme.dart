@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 /// macOS 专用外观基准，按 Downie 4.13.8 主窗口测量。
 ///
-/// 只在 `lib/macos/` 里使用；Windows 继续用 `design_tokens.dart`。
+/// macOS / Windows 共用；Windows 缺失的字体自动回退到系统字体。
 class MacMetrics {
   MacMetrics._();
 
@@ -92,7 +92,12 @@ class MacText {
   MacText._();
 
   static const String _font = '.SF Pro Text';
-  static const List<String> _fallback = ['PingFang SC', 'Helvetica Neue'];
+  static const List<String> _fallback = [
+    'PingFang SC',
+    'Helvetica Neue',
+    'Microsoft YaHei UI',
+    'Segoe UI',
+  ];
 
   static TextStyle style({
     required double size,
@@ -153,7 +158,12 @@ class MacThemeData {
       useMaterial3: true,
       colorScheme: scheme,
       fontFamily: '.SF Pro Text',
-      fontFamilyFallback: const ['PingFang SC', 'Helvetica Neue'],
+      fontFamilyFallback: const [
+        'PingFang SC',
+        'Helvetica Neue',
+        'Microsoft YaHei UI',
+        'Segoe UI',
+      ],
       scaffoldBackgroundColor: Colors.transparent,
       canvasColor: p.panel,
       cardColor: p.panel,

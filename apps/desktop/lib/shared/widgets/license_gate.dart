@@ -6,14 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../features/license/license_provider.dart';
-import '../../features/license/trial_window.dart';
 import '../../macos/pages/mac_trial_lock_screen.dart';
-import '../theme/design_tokens.dart';
+import '../../macos/theme/mac_theme.dart';
+import 'window_caption_buttons.dart';
 
 /// 试用到期后的根级闸门：替换主界面，而不是叠一个可关闭的提示。
 ///
-/// macOS 显示整窗 Downie 式锁屏，并把窗口调整到 756×360；Windows 沿用
-/// 原来的试用窗口，只去掉跳过入口。激活成功后恢复原窗口尺寸。
+/// macOS / Windows 统一显示整窗锁屏，并把窗口调整到 756×360；
+/// Windows 在顶部补窗口拖动区与最小化/最大化/关闭按钮。激活成功后恢复原窗口尺寸。
 class LicenseGate extends ConsumerStatefulWidget {
   final Widget child;
 
@@ -74,39 +74,45 @@ class _LicenseGateState extends ConsumerState<LicenseGate> {
       return widget.child;
     }
 
-    if (Platform.isMacOS) {
-      _lockMacWindow();
-      return const MacTrialLockScreen();
-    }
-    return _WindowsTrialLock();
+    _lockMacWindow();
+    if (Platform.isMacOS) return const MacTrialLockScreen();
+    return const Stack(
+      children: [
+        Positioned.fill(child: MacTrialLockScreen()),
+        Positioned(top: 0, left: 0, right: 0, height: 28, child: _TrialChrome()),
+      ],
+    );
   }
 }
 
-class _WindowsTrialLock extends StatelessWidget {
+class _TrialChrome extends StatelessWidget {
+  const _TrialChrome();
+
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return ColoredBox(
-      color: dark ? AppTokens.window : AppTokens.windowLight,
-      child: Center(
-        child: Container(
-          width: 758,
-          height: 466,
-          decoration: BoxDecoration(
-            color: dark ? AppTokens.panel : AppTokens.panelLight,
-            borderRadius: BorderRadius.circular(AppRadius.window),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x44000000),
-                blurRadius: 30,
-                offset: Offset(0, 12),
-              ),
-            ],
+    final palette = MacPalette.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: (_) => windowManager.startDragging(),
+            onDoubleTap: () async {
+              if (await windowManager.isMaximized()) {
+                await windowManager.unmaximize();
+              } else {
+                await windowManager.maximize();
+              }
+            },
+            child: const SizedBox.expand(),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: const TrialWindow(blocking: true),
         ),
-      ),
+        WindowCaptionButtons(
+          color: palette.textSecondary,
+          hoverColor: palette.hover,
+          closeHoverColor: palette.error,
+        ),
+      ],
     );
   }
 }

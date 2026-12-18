@@ -219,6 +219,16 @@ class WebCaptureDialog extends ConsumerStatefulWidget {
     UgeEnqueue? onAdd,
     Future<void> Function(String url)? onQueuePage,
   }) async {
+    if (Platform.isMacOS || Platform.isWindows) {
+      final result = await MacWindowBridge.instance.openUge(
+        url: url,
+        auto: auto,
+        onAdd: onAdd,
+        onQueuePage: onQueuePage,
+      );
+      if (result != null || Platform.isMacOS) return result;
+      debugPrint('[UGE] 独立窗口创建失败，回退到主窗口面板');
+    }
     WebViewEnvironment? env;
     if (Platform.isWindows) {
       try {
@@ -233,14 +243,6 @@ class WebCaptureDialog extends ConsumerStatefulWidget {
       }
     }
     if (!context.mounted) return null;
-    if (Platform.isMacOS) {
-      return MacWindowBridge.instance.openUge(
-        url: url,
-        auto: auto,
-        onAdd: onAdd,
-        onQueuePage: onQueuePage,
-      );
-    }
     return UgePanelController.instance.open(
       UgePanelRequest(
         url: url,
@@ -1319,9 +1321,9 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           color: fg,
           onTap: () => setState(() => _sidebarVisible = !_sidebarVisible),
         ),
-        // 独立窗口有左上角红黄绿按钮，不再重复放一个右上角 X；
-        // Windows 和旧的嵌入模式保留。
-        if (!(Platform.isMacOS && widget.request == null)) ...[
+        // 独立窗口由系统标题栏/交通灯关闭，不再重复放右上角 X；
+        // 仅主窗口内的嵌入面板保留关闭按钮。
+        if (widget.request != null) ...[
           const SizedBox(width: 6),
           _ActionButton(
             icon: Icons.close,

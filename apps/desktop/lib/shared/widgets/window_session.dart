@@ -47,9 +47,7 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   Timer? _licenseCheckTimer;
 
   void initWindowSession() {
-    if (Platform.isMacOS) {
-      _linkChannel.setMethodCallHandler(_onLinkCall);
-      unawaited(_linkChannel.invokeMethod<void>('ready').catchError((_) {}));
+    if (Platform.isMacOS || Platform.isWindows) {
       MacWindowBridge.instance.registerHandler('help.support', (_) async {
         final ctx = rootNavigatorKey.currentContext;
         if (ctx != null) {
@@ -58,6 +56,10 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         }
         return null;
       });
+    }
+    if (Platform.isMacOS) {
+      _linkChannel.setMethodCallHandler(_onLinkCall);
+      unawaited(_linkChannel.invokeMethod<void>('ready').catchError((_) {}));
       _registerMenuBarHandlers();
     }
     if (Platform.isWindows) {
@@ -516,7 +518,7 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     _licenseCheckTimer?.cancel();
     _linkChannel.setMethodCallHandler(null);
     _instanceSub?.cancel();
-    if (Platform.isMacOS) {
+    if (Platform.isMacOS || Platform.isWindows) {
       for (final name in const [
         'help.support',
         'menubar.snapshot',

@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -228,7 +227,5 @@ class DownloadPill extends StatelessWidget {
 
 Widget _fmtMenuText(String text) => Text(
   text,
-  style: Platform.isMacOS
-      ? const TextStyle(color: Color(0xFFF5F5F7), fontSize: 13)
-      : null,
+  style: const TextStyle(color: Color(0xFFF5F5F7), fontSize: 13),
 );

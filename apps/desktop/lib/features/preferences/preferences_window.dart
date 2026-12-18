@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -18,7 +17,6 @@ import '../../core/sites/site_coverage.dart';
 import '../../macos/theme/mac_theme.dart';
 import '../../macos/widgets/mac_window_panel.dart';
 import '../../shared/theme/design_tokens.dart';
-import '../../shared/widgets/window_panel.dart';
 import '../downloads/download_provider.dart';
 import '../history/history_page.dart';
 import '../license/license_window.dart';
@@ -32,22 +30,11 @@ class PreferencesWindow extends ConsumerStatefulWidget {
   const PreferencesWindow({super.key, this.sidebar = false});
 
   static Future<void> show(BuildContext context) async {
-    if (Platform.isMacOS) {
-      await showMacFullWindow<void>(
-        context: context,
-        title: '偏好设置',
-        size: const Size(940, 630),
-        child: const PreferencesWindow(sidebar: true),
-      );
-      return;
-    }
-    await showWindowPanel<void>(
+    await showMacFullWindow<void>(
       context: context,
-      title: '全部设置',
-      width: 660,
-      height: 400,
-      nonModal: true,
-      child: const PreferencesWindow(),
+      title: '偏好设置',
+      size: const Size(940, 630),
+      child: const PreferencesWindow(sidebar: true),
     );
   }
 

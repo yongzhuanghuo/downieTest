@@ -1,0 +1,434 @@
+#include "child_window.h"
+
+#include <flutter/encodable_value.h>
+#include <flutter/method_call.h>
+#include <flutter/method_result.h>
+#include <flutter_inappwebview_windows/flutter_inappwebview_windows_plugin_c_api.h>
+#include <url_launcher_windows/url_launcher_windows.h>
+
+#include <algorithm>
+#include <optional>
+#include <utility>
+
+namespace {
+
+const flutter::EncodableValue* FindValue(const flutter::EncodableMap& map,
+                                         const char* key) {
+  auto it = map.find(flutter::EncodableValue(key));
+  return it == map.end() ? nullptr : &it->second;
+}
+
+std::string GetString(const flutter::EncodableMap& map,
+                      const char* key,
+                      const std::string& fallback = std::string()) {
+  const auto* value = FindValue(map, key);
+  if (value == nullptr) return fallback;
+  if (const auto* text = std::get_if<std::string>(value)) return *text;
+  return fallback;
+}
+
+double GetDouble(const flutter::EncodableMap& map,
+                 const char* key,
+                 double fallback) {
+  const auto* value = FindValue(map, key);
+  if (value == nullptr) return fallback;
+  if (const auto* number = std::get_if<double>(value)) return *number;
+  if (const auto* number32 = std::get_if<int32_t>(value)) return *number32;
+  if (const auto* number64 = std::get_if<int64_t>(value)) {
+    return static_cast<double>(*number64);
+  }
+  return fallback;
+}
+
+std::wstring Utf8ToWide(const std::string& input) {
+  if (input.empty()) return std::wstring();
+  const int size = MultiByteToWideChar(CP_UTF8, 0, input.c_str(),
+                                       static_cast<int>(input.size()),
+                                       nullptr, 0);
+  if (size <= 0) return std::wstring();
+  std::wstring output(static_cast<size_t>(size), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, input.c_str(),
+                      static_cast<int>(input.size()), output.data(), size);
+  return output;
+}
+
+/// 把主引擎的异步结果原样回传给子引擎。
+class RelayMethodResult
+    : public flutter::MethodResult<flutter::EncodableValue> {
+ public:
+  explicit RelayMethodResult(
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> target)
+      : target_(std::move(target)) {}
+
+ protected:
+  void SuccessInternal(const flutter::EncodableValue* result) override {
+    if (!target_) return;
+    if (result != nullptr) {
+      target_->Success(*result);
+    } else {
+      target_->Success();
+    }
+    target_.reset();
+  }
+
+  void ErrorInternal(const std::string& error_code,
+                     const std::string& error_message,
+                     const flutter::EncodableValue* error_details) override {
+    if (!target_) return;
+    if (error_details != nullptr) {
+      target_->Error(error_code, error_message, *error_details);
+    } else {
+      target_->Error(error_code, error_message);
+    }
+    target_.reset();
+  }
+
+  void NotImplementedInternal() override {
+    if (!target_) return;
+    target_->NotImplemented();
+    target_.reset();
+  }
+
+ private:
+  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> target_;
+};
+
+}  // namespace
+
+ChildWindow::ChildWindow(ChildWindowManager* manager,
+                         std::string window_id,
+                         std::string session_id,
+                         std::string type,
+                         std::string payload)
+    : manager_(manager),
+      window_id_(std::move(window_id)),
+      session_id_(std::move(session_id)),
+      type_(std::move(type)),
+      payload_(std::move(payload)) {}
+
+ChildWindow::~ChildWindow() = default;
+
+bool ChildWindow::OnCreate() {
+  if (!Win32Window::OnCreate()) {
+    return false;
+  }
+  RECT frame = GetClientArea();
+  flutter::DartProject project(L"data");
+  project.set_dart_entrypoint_arguments(
+      std::vector<std::string>{"multi_window", window_id_, payload_});
+  controller_ = std::make_unique<flutter::FlutterViewController>(
+      frame.right - frame.left, frame.bottom - frame.top, project);
+  if (!controller_->engine() || !controller_->view()) {
+    controller_.reset();
+    return false;
+  }
+  RegisterChildPlugins();
+  SetChildContent(controller_->view()->GetNativeWindow());
+
+  bridge_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          controller_->engine()->messenger(), "downie6/window_bridge",
+          &flutter::StandardMethodCodec::GetInstance());
+  bridge_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) { HandleChildCall(call, std::move(result)); });
+
+  controller_->engine()->SetNextFrameCallback([hwnd = GetHandle()]() {
+    if (hwnd != nullptr && IsWindow(hwnd)) {
+      ShowWindow(hwnd, SW_SHOWNORMAL);
+      SetForegroundWindow(hwnd);
+    }
+  });
+  controller_->ForceRedraw();
+  created_ = true;
+  return true;
+}
+
+void ChildWindow::OnDestroy() {
+  // Win32Window::Create() 开头会调用一次 Destroy()，此时窗口还没创建，
+  // 不能通知主窗口「已关闭」，否则刚创建的子窗口会被立刻清理掉。
+  destroying_ = true;
+  if (bridge_channel_) {
+    bridge_channel_->SetMethodCallHandler(nullptr);
+    bridge_channel_.reset();
+  }
+  if (controller_) {
+    controller_.reset();
+  }
+  if (created_ && !destroy_notified_) {
+    destroy_notified_ = true;
+    if (manager_ != nullptr) {
+      manager_->OnChildDestroyed(window_id_, session_id_);
+    }
+  }
+  Win32Window::OnDestroy();
+}
+
+void ChildWindow::RegisterChildPlugins() {
+  auto* engine = controller_->engine();
+  if (type_ == "uge") {
+    FlutterInappwebviewWindowsPluginCApiRegisterWithRegistrar(
+        engine->GetRegistrarForPlugin(
+            "FlutterInappwebviewWindowsPluginCApi"));
+  }
+  if (type_ == "uge" || type_ == "help") {
+    UrlLauncherWindowsRegisterWithRegistrar(
+        engine->GetRegistrarForPlugin("UrlLauncherWindows"));
+  }
+}
+
+void ChildWindow::Focus() {
+  HWND hwnd = GetHandle();
+  if (hwnd == nullptr) return;
+  if (IsIconic(hwnd)) {
+    ShowWindow(hwnd, SW_RESTORE);
+  }
+  ShowWindow(hwnd, SW_SHOW);
+  SetForegroundWindow(hwnd);
+  BringWindowToTop(hwnd);
+  SetFocus(hwnd);
+}
+
+void ChildWindow::HandleChildCall(
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (call.method_name() == "closeSelf") {
+    HWND hwnd = GetHandle();
+    if (hwnd != nullptr) {
+      PostMessage(hwnd, WM_CLOSE, 0, 0);
+    }
+    result->Success();
+    return;
+  }
+  if (call.method_name() == "callMain") {
+    const auto* arguments = call.arguments();
+    const auto* args = arguments == nullptr
+                           ? nullptr
+                           : std::get_if<flutter::EncodableMap>(arguments);
+    if (args == nullptr) {
+      result->Error("BAD_CALL", "无效调用");
+      return;
+    }
+    const std::string method = GetString(*args, "method");
+    if (method.empty()) {
+      result->Error("BAD_CALL", "缺少调用方法");
+      return;
+    }
+    flutter::EncodableValue payload;
+    if (const auto* value = FindValue(*args, "payload")) {
+      payload = *value;
+    }
+    if (manager_ == nullptr) {
+      result->Error("NO_BRIDGE", "主窗口不可用");
+      return;
+    }
+    manager_->ForwardToMain(session_id_, method, payload, std::move(result));
+    return;
+  }
+  result->NotImplemented();
+}
+
+LRESULT ChildWindow::MessageHandler(HWND hwnd,
+                                    UINT const message,
+                                    WPARAM const wparam,
+                                    LPARAM const lparam) noexcept {
+  if (controller_ && !destroying_) {
+    std::optional<LRESULT> result =
+        controller_->HandleTopLevelWindowProc(hwnd, message, wparam, lparam);
+    if (result) {
+      return *result;
+    }
+  }
+  if (message == WM_FONTCHANGE && controller_ && !destroying_ &&
+      controller_->engine()) {
+    controller_->engine()->ReloadSystemFonts();
+  }
+  return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
+}
+
+ChildWindowManager& ChildWindowManager::GetInstance() {
+  static ChildWindowManager instance;
+  return instance;
+}
+
+void ChildWindowManager::Initialize(flutter::BinaryMessenger* main_messenger,
+                                    HWND main_window) {
+  main_window_ = main_window;
+  shutting_down_ = false;
+  main_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          main_messenger, "downie6/windows",
+          &flutter::StandardMethodCodec::GetInstance());
+  main_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) { HandleMainCall(call, std::move(result)); });
+}
+
+void ChildWindowManager::Shutdown() {
+  shutting_down_ = true;
+  if (main_channel_) {
+    main_channel_->SetMethodCallHandler(nullptr);
+    main_channel_.reset();
+  }
+  auto windows = std::move(windows_);
+  windows_.clear();
+  pending_removals_.clear();
+  for (auto& entry : windows) {
+    if (entry.second) {
+      entry.second->Destroy();
+    }
+  }
+  main_window_ = nullptr;
+}
+
+void ChildWindowManager::CleanupClosedWindows() {
+  auto ids = std::move(pending_removals_);
+  pending_removals_.clear();
+  for (const auto& id : ids) {
+    windows_.erase(id);
+  }
+}
+
+void ChildWindowManager::ForwardToMain(
+    const std::string& session_id,
+    const std::string& method,
+    const flutter::EncodableValue& payload,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (!main_channel_) {
+    result->Error("NO_BRIDGE", "主窗口不可用");
+    return;
+  }
+  flutter::EncodableMap args;
+  args[flutter::EncodableValue("sessionId")] =
+      flutter::EncodableValue(session_id);
+  args[flutter::EncodableValue("method")] = flutter::EncodableValue(method);
+  args[flutter::EncodableValue("payload")] = payload;
+  main_channel_->InvokeMethod(
+      "windowCall", std::make_unique<flutter::EncodableValue>(std::move(args)),
+      std::make_unique<RelayMethodResult>(std::move(result)));
+}
+
+void ChildWindowManager::OnChildDestroyed(const std::string& window_id,
+                                          const std::string& session_id) {
+  if (shutting_down_) return;
+  pending_removals_.push_back(window_id);
+  if (main_window_ != nullptr) {
+    PostMessage(main_window_, kChildWindowClosedMessage, 0, 0);
+  }
+  if (main_channel_) {
+    flutter::EncodableMap args;
+    args[flutter::EncodableValue("windowId")] =
+        flutter::EncodableValue(window_id);
+    args[flutter::EncodableValue("sessionId")] =
+        flutter::EncodableValue(session_id);
+    main_channel_->InvokeMethod(
+        "onWindowClosed",
+        std::make_unique<flutter::EncodableValue>(std::move(args)));
+  }
+}
+
+void ChildWindowManager::HandleMainCall(
+    const flutter::MethodCall<flutter::EncodableValue>& call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (call.method_name() == "createWindow") {
+    const auto* arguments = call.arguments();
+    const auto* args = arguments == nullptr
+                           ? nullptr
+                           : std::get_if<flutter::EncodableMap>(arguments);
+    if (args == nullptr) {
+      result->Error("BAD_ARGS", "创建窗口参数无效");
+      return;
+    }
+    std::string error;
+    const std::string window_id = CreateChildWindow(*args, &error);
+    if (window_id.empty()) {
+      result->Error("CREATE_FAILED",
+                    error.empty() ? "创建子窗口失败" : error);
+      return;
+    }
+    result->Success(flutter::EncodableValue(window_id));
+    return;
+  }
+  if (call.method_name() == "focusWindow") {
+    const auto* arguments = call.arguments();
+    const auto* args = arguments == nullptr
+                           ? nullptr
+                           : std::get_if<flutter::EncodableMap>(arguments);
+    const std::string session_id =
+        args == nullptr ? std::string() : GetString(*args, "sessionId");
+    const bool focused = !session_id.empty() && FocusWindow(session_id);
+    result->Success(flutter::EncodableValue(focused));
+    return;
+  }
+  result->NotImplemented();
+}
+
+std::string ChildWindowManager::CreateChildWindow(
+    const flutter::EncodableMap& args, std::string* error) {
+  const std::string session_id = GetString(args, "sessionId");
+  const std::string type = GetString(args, "type");
+  const std::string title_utf8 = GetString(args, "title");
+  const std::string payload = GetString(args, "payload", "{}");
+  const double width = std::max(240.0, GetDouble(args, "width", 1010.0));
+  const double height = std::max(200.0, GetDouble(args, "height", 584.0));
+
+  std::wstring title = Utf8ToWide(title_utf8);
+  if (title.empty()) {
+    title = Utf8ToWide(type == "help" ? "帮助" : "用户自定义视频提取");
+  }
+
+  HMONITOR monitor =
+      (main_window_ != nullptr && IsWindow(main_window_))
+          ? MonitorFromWindow(main_window_, MONITOR_DEFAULTTONEAREST)
+          : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+  MONITORINFO monitor_info{};
+  monitor_info.cbSize = sizeof(MONITORINFO);
+  if (!GetMonitorInfo(monitor, &monitor_info)) {
+    monitor_info.rcWork = RECT{0, 0, 1280, 800};
+  }
+  const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  const double scale = dpi > 0 ? static_cast<double>(dpi) / 96.0 : 1.0;
+  const double pixel_width = width * scale;
+  const double pixel_height = height * scale;
+  const double work_width =
+      static_cast<double>(monitor_info.rcWork.right - monitor_info.rcWork.left);
+  const double work_height =
+      static_cast<double>(monitor_info.rcWork.bottom - monitor_info.rcWork.top);
+  const double pixel_x =
+      monitor_info.rcWork.left + std::max(0.0, (work_width - pixel_width) / 2);
+  const double pixel_y =
+      monitor_info.rcWork.top + std::max(0.0, (work_height - pixel_height) / 2);
+
+  Win32Window::Point origin(
+      static_cast<unsigned int>(std::max(0.0, pixel_x / scale)),
+      static_cast<unsigned int>(std::max(0.0, pixel_y / scale)));
+  Win32Window::Size size(static_cast<unsigned int>(width),
+                         static_cast<unsigned int>(height));
+
+  const std::string window_id = GenerateWindowId();
+  auto child = std::make_unique<ChildWindow>(this, window_id, session_id, type,
+                                             payload);
+  if (!child->Create(title, origin, size)) {
+    if (error != nullptr) *error = "创建 Flutter 子窗口失败";
+    return std::string();
+  }
+  windows_[window_id] = std::move(child);
+  return window_id;
+}
+
+bool ChildWindowManager::FocusWindow(const std::string& session_id) {
+  for (auto& entry : windows_) {
+    if (entry.second && entry.second->session_id() == session_id) {
+      entry.second->Focus();
+      return true;
+    }
+  }
+  return false;
+}
+
+std::string ChildWindowManager::GenerateWindowId() {
+  return "win-" + std::to_string(GetTickCount64()) + "-" +
+         std::to_string(next_id_++);
+}

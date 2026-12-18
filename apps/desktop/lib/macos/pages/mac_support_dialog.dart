@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import '../../features/help/support_report.dart';
 import '../../features/license/license_provider.dart';
 import '../../shared/branding/app_brand.dart';
 import '../../shared/routes/navigator_key.dart';
+import '../../shared/widgets/window_caption_buttons.dart';
 import '../theme/mac_theme.dart';
 
 /// Downie 4 式支持窗口：791×567 的整窗弹框，先选支持类型，再填表单。
@@ -167,9 +169,56 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
   @override
   Widget build(BuildContext context) {
     final p = MacPalette.of(context);
-    return Material(
+    final content = Material(
       color: p.panel,
       child: _sent ? _buildSent(p) : _form ? _buildForm(p) : _buildChooser(p),
+    );
+    if (!Platform.isWindows) return content;
+    void close() => Navigator.of(context).maybePop();
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.escape): close,
+        const SingleActivator(LogicalKeyboardKey.keyW, control: true): close,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Material(
+          color: p.panel,
+          child: Column(
+            children: [
+              Container(
+                height: 28,
+                color: p.panel,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanStart: (_) => windowManager.startDragging(),
+                        onDoubleTap: () async {
+                          if (await windowManager.isMaximized()) {
+                            await windowManager.unmaximize();
+                          } else {
+                            await windowManager.maximize();
+                          }
+                        },
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                    WindowCaptionButtons(
+                      onClose: close,
+                      color: p.textSecondary,
+                      hoverColor: p.hover,
+                      closeHoverColor: p.error,
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(child: content),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

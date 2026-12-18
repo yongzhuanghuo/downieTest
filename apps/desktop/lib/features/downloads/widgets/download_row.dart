@@ -32,9 +32,7 @@ class DownloadRow extends ConsumerWidget {
 
   static Widget _menuText(String text) => Text(
     text,
-    style: Platform.isMacOS
-        ? const TextStyle(color: Color(0xFFF5F5F7), fontSize: 13)
-        : null,
+    style: const TextStyle(color: Color(0xFFF5F5F7), fontSize: 13),
   );
 
   @override

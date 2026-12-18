@@ -8,7 +8,6 @@ import 'package:window_manager/window_manager.dart';
 import '../../core/platform/window_close_coordinator.dart';
 import '../../macos/pages/mac_support_dialog.dart';
 import '../../shared/branding/app_brand.dart';
-import '../../shared/routes/navigator_key.dart';
 import '../../shared/widgets/restore_glyph.dart';
 import '../license/license_provider.dart';
 import 'help_window.dart';
@@ -39,28 +38,12 @@ class SupportDialog extends StatefulWidget {
     String account = '',
     String? taskId,
   }) {
-    if (Platform.isMacOS) {
-      return MacSupportFlow.show(
-        context,
-        reportUrl: reportUrl,
-        initialMessage: initialMessage,
-        account: account,
-        taskId: taskId,
-      );
-    }
-    return pushContentRoute<void>(
+    return MacSupportFlow.show(
       context,
-      PageRouteBuilder<void>(
-        opaque: true,
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, __, ___) => SupportDialog(
-          reportUrl: reportUrl,
-          initialMessage: initialMessage,
-          account: account,
-          taskId: taskId,
-        ),
-      ),
+      reportUrl: reportUrl,
+      initialMessage: initialMessage,
+      account: account,
+      taskId: taskId,
     );
   }
 

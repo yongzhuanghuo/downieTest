@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../features/downloads/web_capture_dialog.dart';
 
-/// 主窗口与独立子窗口之间的桥。
+/// 主窗口与独立子窗口之间的桥（macOS / Windows 共用）。
 ///
 /// 子窗口运行在单独的 Flutter 引擎里；结果通过原生层转发回主引擎，
 /// 再调用主窗口里原本的入队/排队回调。
@@ -66,6 +66,8 @@ class MacWindowBridge {
     try {
       await _channel.invokeMethod<String>('createWindow', {
         'sessionId': sessionId,
+        'type': 'uge',
+        'title': '用户自定义视频提取',
         'width': 1010.0,
         'height': 584.0,
         'payload': jsonEncode({
@@ -97,6 +99,7 @@ class MacWindowBridge {
     try {
       await _channel.invokeMethod<String>('createWindow', {
         'sessionId': 'help',
+        'type': 'help',
         'title': '帮助',
         'fullSize': false,
         'width': 920.0,
@@ -154,6 +157,7 @@ class MacWindowBridge {
       case 'onWindowClosed':
         if (sessionId == 'help') _helpOpen = false;
         if (session != null) session.complete(const []);
+        if (sessionId != null) _sessions.remove(sessionId);
         onWindowsChanged?.call();
         return null;
     }

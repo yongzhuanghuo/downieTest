@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/platform/window_close_coordinator.dart';
+import '../../shared/widgets/window_caption_buttons.dart';
 import '../../shared/widgets/window_panel.dart';
 import '../theme/mac_theme.dart';
 
@@ -302,10 +305,13 @@ class _MacFullWindowPageState extends State<_MacFullWindowPage> {
   @override
   Widget build(BuildContext context) {
     final p = MacPalette.of(context);
+    final isWindows = Platform.isWindows;
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.escape): _close,
         const SingleActivator(LogicalKeyboardKey.keyW, meta: true): _close,
+        if (isWindows)
+          const SingleActivator(LogicalKeyboardKey.keyW, control: true): _close,
       },
       child: Focus(
         autofocus: true,
@@ -327,7 +333,7 @@ class _MacFullWindowPageState extends State<_MacFullWindowPage> {
                   height: MacMetrics.titleBarHeight,
                   child: Row(
                     children: [
-                      const SizedBox(width: MacMetrics.titleInset),
+                      SizedBox(width: isWindows ? 12 : MacMetrics.titleInset),
                       Expanded(
                         child: Text(
                           widget.title,
@@ -336,7 +342,17 @@ class _MacFullWindowPageState extends State<_MacFullWindowPage> {
                           style: MacText.windowTitle(p.textPrimary),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      if (isWindows) ...[
+                        WindowCaptionButtons(
+                          onClose: _close,
+                          color: p.textSecondary,
+                          hoverColor: p.hover,
+                          closeHoverColor: p.error,
+                          height: MacMetrics.titleBarHeight,
+                        ),
+                        const SizedBox(width: 2),
+                      ] else
+                        const SizedBox(width: 12),
                     ],
                   ),
                 ),
