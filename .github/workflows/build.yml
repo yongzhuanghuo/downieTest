@@ -266,7 +266,10 @@ jobs:
       - name: 安装 Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          # 3.50 的 ANGLE 在「主引擎渲染期间创建第二个引擎」时会触发
+          # StateManager11 跨引擎竞态崩溃（flutter#197347），3.51 才修复；
+          # 多窗口场景先固定 3.47.9，稳定版修复后再升级。
+          flutter-version: '3.47.9'
 
       - name: 安装 Python（构建 SABR yt-dlp）
         uses: actions/setup-python@v5
