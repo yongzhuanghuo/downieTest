@@ -131,12 +131,16 @@ class HlsDownloader {
     try {
       final base = Uri.parse(url);
       var manifestUri = base;
-      var manifest = await _fetchText(
+      final firstManifest = await _fetchText(
         client,
         manifestUri,
         headers,
         shouldCancel,
       );
+      var manifest = firstManifest.body;
+      // 清单可能 302 到另一台机器/端口（如 IP 源站跳转到加速节点），
+      // 相对分片地址必须按跳转后的最终地址解析，否则会请求到旧源站。
+      manifestUri = firstManifest.finalUri;
 
       // master playlist：选最高码率变体。
       if (manifest.contains('#EXT-X-STREAM-INF')) {
@@ -146,12 +150,14 @@ class HlsDownloader {
         }
         variants.sort((a, b) => b.bandwidth.compareTo(a.bandwidth));
         manifestUri = variants.first.uri;
-        manifest = await _fetchText(
+        final variant = await _fetchText(
           client,
           manifestUri,
           headers,
           shouldCancel,
         );
+        manifest = variant.body;
+        manifestUri = variant.finalUri;
         if (manifest.contains('#EXT-X-STREAM-INF')) {
           throw const HlsUnsupportedException('多层 master 清单暂不支持');
         }
@@ -279,6 +285,9 @@ class HlsDownloader {
       }
       for (var i = 0; i < totalSegments; i++) {
         final segment = parsed.segments[i];
+        if (segment.discontinuityBefore) {
+          playlist.writeln('#EXT-X-DISCONTINUITY');
+        }
         final key = segment.key;
         if (key != null) {
           final name = keyFiles['${key.uri}|${key.ivHex ?? ''}']!;
@@ -313,8 +322,8 @@ class HlsDownloader {
     }
   }
 
-  /// 取清单文本。
-  static Future<String> _fetchText(
+  /// 取清单文本，同时返回跟随重定向后的最终地址。
+  static Future<({String body, Uri finalUri})> _fetchText(
     HttpClient client,
     Uri uri,
     Map<String, String> headers,
@@ -333,7 +342,18 @@ class HlsDownloader {
         await resp.drain<void>();
         throw const HlsCancelledException();
       }
-      return utf8.decodeStream(resp.timeout(const Duration(seconds: 60)));
+      var finalUri = uri;
+      for (final redirect in resp.redirects) {
+        try {
+          finalUri = finalUri.resolveUri(redirect.location);
+        } catch (_) {
+          // 忽略无法解析的 Location，至少保留上一跳地址。
+        }
+      }
+      final body = await utf8.decodeStream(
+        resp.timeout(const Duration(seconds: 60)),
+      );
+      return (body: body, finalUri: finalUri);
     } on HandshakeException catch (e) {
       throw HlsTlsException('清单 ${uri.host} TLS 握手失败: $e');
     }
@@ -516,6 +536,7 @@ class HlsDownloader {
     double? pendingDuration;
     int? pendingRangeLength;
     int? pendingRangeOffset;
+    var pendingDiscontinuity = false;
     // HLS 规范：省略 @offset 时，range 紧接同一 URI 上一个 range 的末尾。
     final nextOffsetByUri = <String, int>{};
     var index = 0;
@@ -544,6 +565,8 @@ class HlsDownloader {
         final comma = line.indexOf(',');
         final text = comma < 0 ? line.substring(8) : line.substring(8, comma);
         pendingDuration = double.tryParse(text.trim()) ?? 0;
+      } else if (line == '#EXT-X-DISCONTINUITY') {
+        pendingDiscontinuity = true;
       } else if (line.startsWith('#EXT-X-BYTERANGE:')) {
         final value = line.substring(17).trim();
         final at = value.indexOf('@');
@@ -577,11 +600,13 @@ class HlsDownloader {
           extension: _segmentExtension(segmentUri),
           rangeStart: rangeStart,
           rangeEnd: rangeEnd,
+          discontinuityBefore: pendingDiscontinuity,
         ));
         index++;
         pendingDuration = null;
         pendingRangeLength = null;
         pendingRangeOffset = null;
+        pendingDiscontinuity = false;
       }
     }
     return _ParsedPlaylist(
@@ -684,6 +709,7 @@ class _Segment {
   final String extension;
   final int? rangeStart;
   final int? rangeEnd;
+  final bool discontinuityBefore;
 
   const _Segment({
     required this.uri,
@@ -693,6 +719,7 @@ class _Segment {
     required this.extension,
     this.rangeStart,
     this.rangeEnd,
+    this.discontinuityBefore = false,
   });
 }
 

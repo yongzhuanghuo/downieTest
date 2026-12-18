@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../../core/platform/window_close_coordinator.dart';
 import '../../macos/mac_window_bridge.dart';
 import '../../shared/branding/app_brand.dart';
-import '../../shared/routes/navigator_key.dart';
+import '../../shared/widgets/window_panel.dart';
 import 'help_content.dart';
 import 'support_dialog.dart';
 
@@ -30,13 +30,22 @@ class HelpWindow extends StatefulWidget {
     if (Platform.isMacOS) {
       return MacWindowBridge.instance.openHelp();
     }
-    return pushContentRoute<void>(
-      context,
-      PageRouteBuilder<void>(
-        opaque: true,
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, __, ___) => const HelpWindow(),
+    // Windows 没有单独的帮助窗口：用窗口内浮层模拟 macOS 的独立窗口，
+    // 不再整页替换下载列表。
+    return showWindowPanel<void>(
+      context: context,
+      title: '帮助',
+      width: 780,
+      height: 540,
+      nonModal: true,
+      child: Builder(
+        builder: (panelContext) => HelpWindow(
+          showCloseButton: false,
+          onSupport: () {
+            WindowPanelScope.closePanel(panelContext);
+            SupportDialog.show(context);
+          },
+        ),
       ),
     );
   }

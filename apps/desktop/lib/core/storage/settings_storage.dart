@@ -135,6 +135,9 @@ class AppSettings {
   /// 字幕模式：0=全部匹配，1=只取第一个匹配
   final int subtitleMode;
 
+  /// 记住「跳过字幕」：不再询问字幕语言，也不下载字幕
+  final bool skipSubtitlePrompt;
+
   /// 保留字幕原始格式（关闭时统一转成 SRT，与 Downie 默认一致）
   final bool keepSubtitleFormat;
 
@@ -214,6 +217,7 @@ class AppSettings {
     this.appleMediaKind = 0,
     this.includeAutoSubtitles = true,
     this.subtitleMode = 0,
+    this.skipSubtitlePrompt = false,
     this.keepSubtitleFormat = false,
     this.preferredAudioTrack = '',
     this.forceReencode = false,
@@ -271,6 +275,7 @@ class AppSettings {
     appleMediaKind: 0,
     includeAutoSubtitles: true,
     subtitleMode: 0,
+    skipSubtitlePrompt: false,
     keepSubtitleFormat: false,
     preferredAudioTrack: '',
     forceReencode: false,
@@ -328,6 +333,7 @@ class AppSettings {
     int? appleMediaKind,
     bool? includeAutoSubtitles,
     int? subtitleMode,
+    bool? skipSubtitlePrompt,
     bool? keepSubtitleFormat,
     String? preferredAudioTrack,
     bool? forceReencode,
@@ -398,6 +404,7 @@ class AppSettings {
       includeAutoSubtitles:
           includeAutoSubtitles ?? this.includeAutoSubtitles,
       subtitleMode: subtitleMode ?? this.subtitleMode,
+      skipSubtitlePrompt: skipSubtitlePrompt ?? this.skipSubtitlePrompt,
       keepSubtitleFormat:
           keepSubtitleFormat ?? this.keepSubtitleFormat,
       preferredAudioTrack:
@@ -526,6 +533,8 @@ class SettingsStorage {
         includeAutoSubtitles:
             (raw['includeAutoSubtitles'] as bool?) ?? true,
         subtitleMode: (raw['subtitleMode'] as num?)?.toInt() ?? 0,
+        skipSubtitlePrompt:
+            (raw['skipSubtitlePrompt'] as bool?) ?? false,
         keepSubtitleFormat:
             (raw['keepSubtitleFormat'] as bool?) ?? false,
         preferredAudioTrack:
@@ -634,6 +643,7 @@ class SettingsStorage {
       'appleMediaKind': settings.appleMediaKind,
       'includeAutoSubtitles': settings.includeAutoSubtitles,
       'subtitleMode': settings.subtitleMode,
+      'skipSubtitlePrompt': settings.skipSubtitlePrompt,
       'keepSubtitleFormat': settings.keepSubtitleFormat,
       'preferredAudioTrack': settings.preferredAudioTrack,
       'forceReencode': settings.forceReencode,

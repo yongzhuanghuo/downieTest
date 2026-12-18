@@ -15,6 +15,7 @@ const _playlist = '''
 #EXTINF:5.000000,
 #EXT-X-BYTERANGE:5@0
 video.ts
+#EXT-X-DISCONTINUITY
 #EXTINF:5.000000,
 #EXT-X-BYTERANGE:7@5
 video.ts
@@ -38,6 +39,39 @@ void main() {
       if (request.uri.path == '/index.m3u8') {
         response.headers.contentType = ContentType('application', 'vnd.apple.mpegurl');
         response.write(_playlist);
+        await response.close();
+        return;
+      }
+      if (request.uri.path == '/redirect.m3u8') {
+        response.statusCode = HttpStatus.found;
+        response.headers.set(HttpHeaders.locationHeader, '/cdn/index.m3u8');
+        await response.close();
+        return;
+      }
+      if (request.uri.path == '/cdn/index.m3u8') {
+        response.headers.contentType =
+            ContentType('application', 'vnd.apple.mpegurl');
+        response.write('''
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:5
+#EXT-X-MEDIA-SEQUENCE:0
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXTINF:5.000000,
+media.ts
+#EXT-X-ENDLIST
+''');
+        await response.close();
+        return;
+      }
+      if (request.uri.path == '/cdn/media.ts') {
+        response.write('REALTS');
+        await response.close();
+        return;
+      }
+      if (request.uri.path == '/media.ts') {
+        // 重定向前的旧目录返回伪分片，模拟 kkys 的 :21302 源站。
+        response.write('OK\n');
         await response.close();
         return;
       }
@@ -87,10 +121,27 @@ void main() {
 
       final local = await File(result.playlistPath).readAsString();
       expect(local, contains('#EXTINF:5.000000'));
+      expect(local, contains('#EXT-X-DISCONTINUITY'));
       expect(local, contains('seg_0.ts'));
       expect(local, contains('seg_1.ts'));
       expect(local, contains('seg_2.ts'));
       expect(local, contains('#EXT-X-ENDLIST'));
+    } finally {
+      await result.cleanup();
+    }
+  });
+
+  test('清单重定向后按最终地址解析相对分片', () async {
+    final result = await HlsDownloader.download(
+      url: '$baseUrl/redirect.m3u8',
+      connections: 2,
+    );
+    try {
+      expect(result.bytes, 6);
+      expect(
+        await File('${result.tempDir.path}/seg_0.ts').readAsString(),
+        'REALTS',
+      );
     } finally {
       await result.cleanup();
     }

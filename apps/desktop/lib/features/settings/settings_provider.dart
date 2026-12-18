@@ -233,6 +233,42 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
     state = next;
   }
 
+  Future<void> setSkipSubtitlePrompt(bool value) async {
+    final next = state.copyWith(skipSubtitlePrompt: value);
+    await SettingsStorage.instance.save(next);
+    state = next;
+  }
+
+  /// 记住选中的字幕语言：下次有同语言字幕时自动选择，不再弹框。
+  Future<void> rememberSubtitleLanguage(String code) async {
+    final normalized = code.trim();
+    if (normalized.isEmpty) return;
+    final existing = state.subtitleLangs
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .where((e) => e.toLowerCase() != normalized.toLowerCase())
+        .toList();
+    final next = state.copyWith(
+      subtitleLangs: [normalized, ...existing].join(','),
+      skipSubtitlePrompt: false,
+      defaultDownloadSubtitles: true,
+    );
+    await SettingsStorage.instance.save(next);
+    state = next;
+  }
+
+  /// 记住「跳过字幕」：之后遇到有字幕的视频直接跳过，不再弹框。
+  Future<void> rememberNoSubtitles() async {
+    final next = state.copyWith(
+      subtitleLangs: '',
+      skipSubtitlePrompt: true,
+      defaultDownloadSubtitles: false,
+    );
+    await SettingsStorage.instance.save(next);
+    state = next;
+  }
+
   Future<void> setKeepSubtitleFormat(bool value) async {
     final next = state.copyWith(keepSubtitleFormat: value);
     await SettingsStorage.instance.save(next);

@@ -15,6 +15,14 @@ class MacWindowBridge {
 
   static final MacWindowBridge instance = MacWindowBridge._();
   static const _channel = MethodChannel('downie6/windows');
+  static const _menuBarChannel = MethodChannel('downie6/menubar');
+
+  /// 关闭菜单栏图标弹出的 NSPopover。
+  Future<void> closeMenuBarPopover() async {
+    try {
+      await _menuBarChannel.invokeMethod<void>('closePopover');
+    } catch (_) {}
+  }
 
   final Map<String, _UgeSession> _sessions = {};
   final Map<String, Future<dynamic> Function(dynamic payload)> _handlers =
@@ -118,9 +126,8 @@ class MacWindowBridge {
         }
         if (session == null) return null;
         if (method == 'uge.add' && payload is Map) {
-          final media = CapturedMedia.fromJson(
-            Map<String, dynamic>.from(payload),
-          );
+          final media = parseUgeAddMediaPayload(payload);
+          if (media == null) return '用户自定义视频提取地址为空';
           return await session.onAdd?.call(media);
         }
         if (method == 'uge.queuePage' && payload is Map) {
@@ -164,6 +171,19 @@ class _UgeSession {
   void complete(List<CapturedMedia> pending) {
     if (!completer.isCompleted) completer.complete(pending);
   }
+}
+
+/// 解析子窗口 `uge.add` 的 payload。
+///
+/// 子窗口发来的是 `{'media': {...}}`；兼容旧版直接传媒体对象。
+/// 空地址视为无效，返回 null。
+CapturedMedia? parseUgeAddMediaPayload(Object? payload) {
+  if (payload is! Map) return null;
+  final map = Map<String, dynamic>.from(payload);
+  final nested = map['media'];
+  final mediaMap = nested is Map ? Map<String, dynamic>.from(nested) : map;
+  final media = CapturedMedia.fromJson(mediaMap);
+  return media.url.isEmpty ? null : media;
 }
 
 

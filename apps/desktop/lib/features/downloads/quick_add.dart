@@ -20,6 +20,7 @@ import 'add_urls_panel.dart';
 import 'download_provider.dart';
 import 'duplicate_prompt.dart';
 import 'quality_picker_dialog.dart';
+import 'subtitle_selection_dialog.dart';
 import 'unsupported_link_dialog.dart';
 import 'web_capture_dialog.dart';
 
@@ -94,6 +95,8 @@ Future<QuickAddResult> quickAddText(
   WidgetRef ref,
   String text, {
   QuickAddOptions? options,
+  VoidCallback? onParseFailed,
+  VoidCallback? onPrompt,
 }) async {
   final target = wholeHttpUrl(text) ?? firstVideoUrl(text);
   if (target == null) {
@@ -139,9 +142,15 @@ Future<QuickAddResult> quickAddText(
         DownloadStatus.failed,
         error: parse.error ?? '无法解析该链接',
       );
+      onParseFailed?.call();
       // 与 Downie 一样：不打开「添加链接」，直接给不支持的链接提示；
-      // 失败行保留在队列里，可从行菜单「报告链接…」联系支持。
-      return _handleUnsupported(context, ref, target);
+      // 选自定义提取时移除失败行，其余情况保留在队列里供「报告链接…」。
+      return _handleUnsupported(
+        context,
+        ref,
+        target,
+        placeholderId: placeholderId,
+      );
     }
     final result = await _enqueueInfo(
       context,
@@ -149,6 +158,7 @@ Future<QuickAddResult> quickAddText(
       info,
       options: options,
       placeholderId: placeholderId,
+      onPrompt: onPrompt,
     );
     if (result != QuickAddResult.added) {
       await downloads.remove(placeholderId);
@@ -188,8 +198,9 @@ String placeholderTitleForUrl(String url) {
 Future<QuickAddResult> _handleUnsupported(
   BuildContext context,
   WidgetRef ref,
-  String target,
-) async {
+  String target, {
+  String? placeholderId,
+}) async {
   final settings = ref.read(settingsProvider);
   UnsupportedResult? result;
   if (settings.autoUgeUnsupported) {
@@ -207,6 +218,11 @@ Future<QuickAddResult> _handleUnsupported(
 
   switch (result.action) {
     case UnsupportedAction.extract:
+      // Downie 进入用户自定义提取后会移除原始链接的失败卡片，
+      // 避免错误行一直留在队列里。
+      if (placeholderId != null) {
+        await ref.read(downloadListProvider.notifier).remove(placeholderId);
+      }
       var added = false;
       await WebCaptureDialog.show(
         context,
@@ -322,6 +338,7 @@ Future<QuickAddResult> _enqueueInfo(
   String? placeholderId,
   bool? downloadSubtitles,
   bool? downloadCover,
+  VoidCallback? onPrompt,
 }) async {
   if (!ref.read(canDownloadProvider)) {
     await LicenseWindow.show(context);
@@ -339,6 +356,7 @@ Future<QuickAddResult> _enqueueInfo(
   if (!settings.automatedMode &&
       settings.qualityPreference == 1 &&
       videoFormats.length > 1) {
+    onPrompt?.call();
     format = await QualityPickerDialog.show(context, info);
   } else {
     format = selectFormatForDownload(
@@ -354,12 +372,21 @@ Future<QuickAddResult> _enqueueInfo(
     );
     return QuickAddResult.failed;
   }
+  if (!context.mounted) return QuickAddResult.failed;
+  final subtitleChoice = await chooseSubtitlesForVideo(
+    context,
+    ref,
+    info,
+    requestedSubtitles: downloadSubtitles,
+    onWillPrompt: onPrompt,
+  );
+  if (!context.mounted) return QuickAddResult.failed;
   final added = await ref.read(downloadListProvider.notifier).startDownload(
         videoInfo: info,
         format: format,
         placeholderId: placeholderId,
-        downloadSubtitles:
-            downloadSubtitles ?? settings.defaultDownloadSubtitles,
+        downloadSubtitles: subtitleChoice.downloadSubtitles,
+        subtitleLangs: subtitleChoice.subtitleLangs,
         downloadCover: downloadCover ?? settings.defaultDownloadCover,
         titleOverride: options?.title,
         destinationDir: options?.destinationDir,

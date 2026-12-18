@@ -5,11 +5,12 @@ import 'package:flutter/material.dart';
 import '../../features/downloads/web_capture_dialog.dart';
 import '../theme/design_tokens.dart';
 
-/// 主内容区：页面 + 底部条；自定义提取打开时在左侧让出面板。
+/// 主内容区：页面 + 底部条；自定义提取打开时以浮层对话框覆盖在页面之上。
 ///
-/// 外观由调用方传入的 [statusBar] 决定，Windows 和 macOS 外壳共用同一套
-/// 分栏和页面保活逻辑。
-class WindowContentFrame extends StatefulWidget {
+/// Windows 没有像 macOS 那样为自定义提取单独开一个原生窗口，
+/// 用窗口内浮层模拟 Downie 的独立提取窗口；外观由调用方传入的
+/// [statusBar] 决定，Windows 和 macOS 外壳共用。
+class WindowContentFrame extends StatelessWidget {
   final Widget child;
   final Widget statusBar;
 
@@ -20,19 +21,9 @@ class WindowContentFrame extends StatefulWidget {
   });
 
   @override
-  State<WindowContentFrame> createState() => _WindowContentFrameState();
-}
-
-class _WindowContentFrameState extends State<WindowContentFrame> {
-  static const double _splitterWidth = 6;
-  static const double _minUge = 440;
-  static const double _minDownloads = 340;
-
-  double? _ugeWidth;
-
-  @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final divider = dark ? AppTokens.divider : AppTokens.dividerLight;
     return AnimatedBuilder(
       animation: UgePanelController.instance,
       builder: (context, _) {
@@ -42,48 +33,61 @@ class _WindowContentFrameState extends State<WindowContentFrame> {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final total = constraints.maxWidth;
-                  final hasUge = request != null;
-                  final available = total - (hasUge ? _splitterWidth : 0);
-                  final maxUge = math.max(_minUge, available - _minDownloads);
-                  final ugeWidth = hasUge
-                      ? (_ugeWidth ?? available * 0.6)
-                          .clamp(_minUge, maxUge)
-                          .toDouble()
-                      : 0.0;
+                  final width = math
+                      .max(
+                        320.0,
+                        math.min(1010.0, constraints.maxWidth - 32.0),
+                      )
+                      .toDouble();
+                  final height = math
+                      .max(
+                        260.0,
+                        math.min(584.0, constraints.maxHeight - 32.0),
+                      )
+                      .toDouble();
                   return Stack(
                     children: [
-                      // 下载列表固定在右侧；它始终是 Stack 的第一个 child，
-                      // 打开/关闭左侧提取面板不会重建列表状态。
-                      Positioned(
-                        left: hasUge ? ugeWidth + _splitterWidth : 0,
-                        top: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: widget.child,
-                      ),
+                      Positioned.fill(child: child),
                       if (request != null) ...[
-                        Positioned(
-                          left: 0,
-                          top: 0,
-                          width: ugeWidth,
-                          bottom: 0,
-                          child: WebCaptureDialog(
-                            key: ObjectKey(request),
-                            url: request.url,
-                            environment: request.environment,
-                            auto: request.auto,
-                            onAdd: request.onAdd,
-                            onQueuePage: request.onQueuePage,
-                            request: request,
+                        const Positioned.fill(
+                          child: ModalBarrier(
+                            dismissible: false,
+                            color: Color(0x66000000),
                           ),
                         ),
-                        Positioned(
-                          left: ugeWidth,
-                          top: 0,
-                          width: _splitterWidth,
-                          bottom: 0,
-                          child: _buildSplitter(dark, ugeWidth, maxUge),
+                        Positioned.fill(
+                          child: Center(
+                            child: Container(
+                              width: width,
+                              height: height,
+                              decoration: BoxDecoration(
+                                color: dark
+                                    ? AppTokens.panel
+                                    : AppTokens.panelLight,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.window,
+                                ),
+                                border: Border.all(color: divider),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x66000000),
+                                    blurRadius: 34,
+                                    offset: Offset(0, 14),
+                                  ),
+                                ],
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: WebCaptureDialog(
+                                key: ObjectKey(request),
+                                url: request.url,
+                                environment: request.environment,
+                                auto: request.auto,
+                                onAdd: request.onAdd,
+                                onQueuePage: request.onQueuePage,
+                                request: request,
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ],
@@ -91,35 +95,10 @@ class _WindowContentFrameState extends State<WindowContentFrame> {
                 },
               ),
             ),
-            widget.statusBar,
+            statusBar,
           ],
         );
       },
-    );
-  }
-
-  Widget _buildSplitter(bool dark, double currentUge, double maxUge) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.resizeColumn,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: (details) {
-          final next = (currentUge + details.delta.dx)
-              .clamp(_minUge, maxUge)
-              .toDouble();
-          if (next != currentUge) {
-            setState(() => _ugeWidth = next);
-          }
-        },
-        child: Container(
-          color: Colors.transparent,
-          alignment: Alignment.center,
-          child: Container(
-            width: 1,
-            color: dark ? AppTokens.divider : AppTokens.dividerLight,
-          ),
-        ),
-      ),
     );
   }
 }

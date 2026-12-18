@@ -73,14 +73,17 @@ void main() {
     final task = _task().copyWith(
       priority: DownloadPriority.high,
       downloadSubtitles: true,
+      subtitleLangs: 'zh-Hans',
       downloadCover: true,
     );
     final map = task.toMap();
     expect(map['priority'], DownloadPriority.high.index);
+    expect(map['subtitle_langs'], 'zh-Hans');
 
     final restored = DownloadTask.fromMap(map);
     expect(restored.priority, DownloadPriority.high);
     expect(restored.downloadSubtitles, isTrue);
+    expect(restored.subtitleLangs, 'zh-Hans');
     expect(restored.downloadCover, isTrue);
   });
 

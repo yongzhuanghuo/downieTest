@@ -6,9 +6,11 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../core/engine/cover_downloader.dart';
 import '../../core/engine/ytdlp_runner.dart';
 import '../../core/ffmpeg/ffmpeg_runner.dart';
 import '../../core/platform/file_reveal.dart';
@@ -17,6 +19,7 @@ import '../../core/sites/plugin_registry.dart';
 import '../../core/sites/site_plugin.dart';
 import '../../core/storage/downloads_dao.dart';
 import '../../core/storage/file_naming.dart';
+import '../../core/storage/media_sidecars.dart';
 import '../../core/storage/settings_storage.dart';
 import '../../data/models/download_progress.dart';
 import '../../data/models/download_task.dart';
@@ -55,6 +58,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
   final Set<String> _cancelled = {};
   final Set<String> _paused = {};
   final Set<String> _activeIds = {}; // 正在执行中的任务 ID（避免并发重复启动）
+  final Set<String> _queuedRestarts = {}; // 旧执行还没退出、等它结束后自动重启的任务
   final Map<String, Timer> _restartTimers = {};
   bool _initialized = false;
   bool _manualStartAll = false;
@@ -81,6 +85,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
       timer.cancel();
     }
     _restartTimers.clear();
+    _queuedRestarts.clear();
     super.dispose();
   }
 
@@ -243,6 +248,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     required FormatOption format,
     String? placeholderId,
     bool downloadSubtitles = false,
+    String subtitleLangs = '',
     bool downloadCover = false,
     int throttleKbps = 0,
     String? titleOverride,
@@ -285,6 +291,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
             fileSize: format.fileSize ?? 0,
             audioOnly: format.audioOnly,
             downloadSubtitles: downloadSubtitles,
+            subtitleLangs: subtitleLangs,
             downloadCover: downloadCover,
             throttleKbps: throttleKbps,
             destinationDir: taskDestination,
@@ -305,6 +312,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
             fileSize: format.fileSize ?? 0,
             audioOnly: format.audioOnly,
             downloadSubtitles: downloadSubtitles,
+            subtitleLangs: subtitleLangs,
             downloadCover: downloadCover,
             throttleKbps: throttleKbps,
             destinationDir: taskDestination,
@@ -362,7 +370,37 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     if (task == null || !task.canConfigure) return;
     final restart = task.needsRestartForOptionChange;
     await _apply(id, (t) => t.copyWith(downloadCover: value));
-    if (restart) _scheduleRestart(id);
+    if (!restart) return;
+    // 已完成的任务只补/删封面文件，不为了封面把整个视频重新下一遍。
+    if (task.status == DownloadStatus.completed &&
+        task.outputPath != null &&
+        task.outputPath!.isNotEmpty &&
+        await File(task.outputPath!).exists()) {
+      if (value) {
+        final coverPath = await fetchCoverSidecar(
+          videoPath: task.outputPath!,
+          coverUrl: task.thumbnail,
+          pageUrl: task.url,
+        );
+        if (coverPath != null) {
+          debugPrint('[DownloadList] 已补下载封面: $coverPath');
+        } else {
+          debugPrint('[DownloadList] 没有可用的封面地址，未保存封面');
+        }
+      } else {
+        final dir = p.dirname(task.outputPath!);
+        final stem = p.basenameWithoutExtension(task.outputPath!);
+        for (final cover in findCoverSidecars(dir, stem)) {
+          try {
+            await File(cover).delete();
+          } catch (e) {
+            debugPrint('[DownloadList] 删除封面失败: $e');
+          }
+        }
+      }
+      return;
+    }
+    _scheduleRestart(id);
   }
 
   /// 修改下载完成后的处理方式（下载中也可改，完成时读取最新值）
@@ -394,11 +432,27 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     unawaited(_scheduler());
   }
 
-  /// 重命名任务标题
+  /// 重命名任务标题；已完成的任务同步重命名磁盘上的视频、字幕和封面。
   Future<void> rename(String id, String title) async {
     final value = title.trim();
     if (value.isEmpty) return;
-    await _apply(id, (t) => t.copyWith(title: value));
+    final task = _find(id);
+    if (task == null || task.title == value) return;
+    var newOutputPath = task.outputPath;
+    if (task.status == DownloadStatus.completed &&
+        task.outputPath != null &&
+        task.outputPath!.isNotEmpty &&
+        await File(task.outputPath!).exists()) {
+      newOutputPath = await _renameMediaFiles(
+        task: task,
+        title: value,
+        oldPath: task.outputPath!,
+        downloadSubtitles: task.downloadSubtitles,
+        downloadCover: task.downloadCover,
+      );
+    }
+    await _apply(id, (t) => t.copyWith(title: value, outputPath: newOutputPath));
+    _ref.invalidate(historyProvider);
   }
 
   /// 重新解析链接，补齐可切换的格式列表。
@@ -467,8 +521,12 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
   }
 
   /// 用当前选项重新下载。运行中的任务先取消，等旧执行退出后再排队。
+  ///
+  /// 某些网络阶段（例如探测直链）可能超过等待上限；此时不能把请求丢掉，
+  /// 记录到 [_queuedRestarts]，等旧执行真正退出后在 finally 里自动重启。
   Future<void> restart(String id) async {
     _cancelRestart(id);
+    _queuedRestarts.remove(id);
     final task = _find(id);
     if (task == null) return;
     if (task.status == DownloadStatus.loading ||
@@ -484,11 +542,19 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
       if (_activeIds.contains(id)) {
-        debugPrint('[DownloadList] 重启等待超时，旧任务仍在运行: $id');
+        debugPrint('[DownloadList] 旧任务尚未退出，稍后按新选项重启: $id');
+        _queuedRestarts.add(id);
         return;
       }
     }
 
+    await _restartTaskNow(id);
+  }
+
+  Future<void> _restartTaskNow(String id) async {
+    final task = _find(id);
+    if (task == null) return;
+    _queuedRestarts.remove(id);
     _cancelled.remove(id);
     _paused.remove(id);
     await _apply(
@@ -541,6 +607,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
         title: task.title,
         extractor: task.extractor,
         url: task.url,
+        now: task.createdAt,
       );
       outputTemplate = '$targetDir/$baseName.${task.ext}';
       // 切换画质后旧 .part 是另一种编码，续传会拼坏文件，先丢弃。
@@ -593,7 +660,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
             result = await plugin.download(
               PluginDownloadRequest(
                 task: task,
-                outputPath: outputTemplate!,
+                outputPath: outputTemplate,
                 onProgress: (p) => _applyProgress(task.id, p),
                 shouldCancel: () => _cancelled.contains(task.id),
               ),
@@ -603,11 +670,12 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
             result = await YtDlpRunner.download(
               url: task.url,
               formatId: task.formatId,
-              outputPath: outputTemplate!,
+              outputPath: outputTemplate,
               onProgress: (p) => _applyProgress(task.id, p),
               shouldCancel: () => _cancelled.contains(task.id),
               audioOnly: task.audioOnly,
               downloadSubtitles: task.downloadSubtitles,
+              subtitleLangs: task.subtitleLangs,
               downloadCover: task.downloadCover,
               throttleKbps: task.throttleKbps,
               connections: task.connections,
@@ -620,7 +688,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
           }
           // 成功：按最新选择执行后处理
           final current = _find(task.id) ?? task;
-          final resultPath = await _applyPostprocessing(
+          var resultPath = await _applyPostprocessing(
             task.id,
             current,
             result,
@@ -628,6 +696,53 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
           if (_cancelled.contains(task.id)) {
             await _markStopped(task.id);
             return;
+          }
+          // 字幕/封面统一改成与视频相同的文件名（只差扩展名）。
+          var normalizedSidecars = const SidecarNormalizeResult();
+          try {
+            normalizedSidecars = await normalizeDownloadedSidecars(
+              videoPath: resultPath,
+              sourceVideoPath: outputTemplate,
+              downloadSubtitles: task.downloadSubtitles,
+              downloadCover: task.downloadCover,
+              preferredSubtitleLangs: _effectiveSubtitleLangs(task),
+            );
+          } catch (e) {
+            debugPrint('[DownloadList] 统一字幕/封面文件名失败: $e');
+          }
+          final latest = _find(task.id) ?? current;
+          // 站点插件不走 yt-dlp，不写封面；勾选封面时用解析到的缩略图补一张。
+          final coverWanted =
+              task.downloadCover || latest.downloadCover;
+          if (coverWanted && normalizedSidecars.covers.isEmpty) {
+            final coverUrl = latest.thumbnail.isNotEmpty
+                ? latest.thumbnail
+                : task.thumbnail;
+            try {
+              final coverPath = await fetchCoverSidecar(
+                videoPath: resultPath,
+                coverUrl: coverUrl,
+                pageUrl: task.url,
+              );
+              if (coverPath != null) {
+                debugPrint('[DownloadList] 封面已保存: $coverPath');
+              }
+            } catch (e) {
+              debugPrint('[DownloadList] 下载封面失败: $e');
+            }
+          }
+          // 下载过程中用户改了标题：完成后把视频和旁车一起改成新名字。
+          if (latest.title.trim().isNotEmpty &&
+              latest.title != task.title &&
+              await File(resultPath).exists()) {
+            resultPath = await _renameMediaFiles(
+              task: latest,
+              title: latest.title,
+              oldPath: resultPath,
+              downloadSubtitles:
+                  task.downloadSubtitles || latest.downloadSubtitles,
+              downloadCover: task.downloadCover || latest.downloadCover,
+            );
           }
           var finalSize = 0;
           try {
@@ -648,13 +763,14 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
               ),
             ),
           );
-          unawaited(SystemNotifications.downloadComplete(current.title));
+          final completedTask = _find(task.id) ?? current;
+          unawaited(SystemNotifications.downloadComplete(completedTask.title));
           if (Platform.isMacOS &&
               SettingsStorage.instance.current.addToAppleMedia) {
-            unawaited(_addToAppleMedia(resultPath, current));
+            unawaited(_addToAppleMedia(resultPath, completedTask));
           }
           if (settings.saveMetadataJson && plugin != null) {
-            unawaited(_writeMetadataSidecar(current, resultPath));
+            unawaited(_writeMetadataSidecar(completedTask, resultPath));
           }
           // 下载完成自动打开文件夹（按设置）
           if (SettingsStorage.instance.current.autoOpenFolder) {
@@ -816,6 +932,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     } finally {
       _activeIds.remove(task.id);
       _cancelled.remove(task.id);
+      final queuedRestart = _queuedRestarts.remove(task.id);
       final finishedStatus = _find(task.id)?.status;
       if (SettingsStorage.instance.current.playSounds &&
           (finishedStatus == DownloadStatus.completed ||
@@ -828,9 +945,14 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
           await _deletePartialFiles(outputTemplate);
         }
       }
-      // 调度器继续填坑
-      unawaited(_scheduler());
-      _maybeQuitWhenDone();
+      if (queuedRestart) {
+        // 用户中途改了画质/选项，旧执行刚退出，立即按最新选项重启。
+        unawaited(_restartTaskNow(task.id));
+      } else {
+        // 调度器继续填坑
+        unawaited(_scheduler());
+        _maybeQuitWhenDone();
+      }
     }
   }
 
@@ -862,6 +984,103 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
       }
     } catch (e) {
       debugPrint('[AppleMedia] 导入 $app 异常: $e');
+    }
+  }
+
+  /// 计算任务当前实际生效的字幕语言列表（与 YtDlpRunner 的规则保持一致）。
+  String _effectiveSubtitleLangs(DownloadTask task) {
+    final settings = SettingsStorage.instance.current;
+    final raw = (task.subtitleLangs.isNotEmpty
+            ? task.subtitleLangs
+            : settings.subtitleLangs)
+        .replaceAll(RegExp(r'\s+'), '');
+    if (raw.isEmpty) return '';
+    if (settings.subtitleMode == 1) return raw.split(',').first;
+    return raw;
+  }
+
+  /// 按设置里的文件名模板 + 新标题算一个不冲突的输出路径。
+  Future<String> _resolveRenamedPath({
+    required DownloadTask task,
+    required String title,
+    required String oldPath,
+    required bool downloadSubtitles,
+    required bool downloadCover,
+  }) async {
+    final settings = SettingsStorage.instance.current;
+    final baseName = renderFilenameTemplate(
+      settings.filenameTemplate,
+      title: title,
+      extractor: task.extractor,
+      url: task.url,
+      now: task.createdAt,
+    );
+    final dir = p.dirname(oldPath);
+    final ext = p.extension(oldPath);
+    final preferredLangs = _effectiveSubtitleLangs(task);
+    for (var i = 1; i < 100; i++) {
+      final stem = i == 1 ? baseName : '$baseName ($i)';
+      final candidate = p.join(dir, '$stem$ext');
+      if (sameFilePath(candidate, oldPath)) return candidate;
+      if (await File(candidate).exists()) continue;
+      final moves = planSidecarRename(
+        oldVideoPath: oldPath,
+        newVideoPath: candidate,
+        downloadSubtitles: downloadSubtitles,
+        downloadCover: downloadCover,
+        preferredSubtitleLangs: preferredLangs,
+      );
+      var conflict = false;
+      for (final move in moves) {
+        if (sameFilePath(move.from, move.to)) continue;
+        if (await File(move.to).exists()) {
+          conflict = true;
+          break;
+        }
+      }
+      if (conflict) continue;
+      return candidate;
+    }
+    return p.join(
+      dir,
+      '$baseName (${DateTime.now().millisecondsSinceEpoch})$ext',
+    );
+  }
+
+  /// 重命名已下载的视频文件，并同步重命名字幕/封面。
+  Future<String> _renameMediaFiles({
+    required DownloadTask task,
+    required String title,
+    required String oldPath,
+    required bool downloadSubtitles,
+    required bool downloadCover,
+  }) async {
+    try {
+      final newPath = await _resolveRenamedPath(
+        task: task,
+        title: title,
+        oldPath: oldPath,
+        downloadSubtitles: downloadSubtitles,
+        downloadCover: downloadCover,
+      );
+      if (sameFilePath(oldPath, newPath)) return oldPath;
+      final moves = planSidecarRename(
+        oldVideoPath: oldPath,
+        newVideoPath: newPath,
+        downloadSubtitles: downloadSubtitles,
+        downloadCover: downloadCover,
+        preferredSubtitleLangs: _effectiveSubtitleLangs(task),
+      );
+      await File(oldPath).rename(newPath);
+      try {
+        await applySidecarMoves(moves);
+      } catch (e) {
+        debugPrint('[DownloadList] 重命名字幕/封面失败: $e');
+      }
+      return newPath;
+    } catch (e) {
+      debugPrint('[DownloadList] 重命名文件失败: $e');
+      return oldPath;
     }
   }
 
@@ -918,6 +1137,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     final t = _find(id);
     if (t == null || t.isFinished || t.isPaused) return;
     _cancelRestart(id);
+    _queuedRestarts.remove(id);
     _paused.add(id);
     _cancelled.add(id);
     if (t.status == DownloadStatus.pending) {
@@ -939,6 +1159,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     final t = _find(id);
     if (t == null || !t.isPaused) return;
     _cancelRestart(id);
+    _queuedRestarts.remove(id);
     _paused.remove(id);
     _cancelled.remove(id);
     await _apply(
@@ -956,6 +1177,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
   /// 取消下载
   void cancel(String id) {
     _cancelRestart(id);
+    _queuedRestarts.remove(id);
     _paused.remove(id);
     _cancelled.add(id);
     final t = _find(id);
@@ -976,6 +1198,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     if (t == null) return;
     if (!t.isFailed && t.status != DownloadStatus.cancelled) return;
     _cancelRestart(id);
+    _queuedRestarts.remove(id);
     _paused.remove(id);
     _cancelled.remove(id);
     await _apply(
@@ -997,6 +1220,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
   /// 删除任务（内存 + DB）
   Future<void> remove(String id) async {
     _cancelRestart(id);
+    _queuedRestarts.remove(id);
     _cancelled.add(id);
     _paused.remove(id);
     await _dao.deleteById(id);
@@ -1008,6 +1232,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
   Future<void> clearFinished() async {
     await _dao.deleteFinished();
     state = state.where((t) => !t.isFinished).toList();
+    _queuedRestarts.removeWhere((id) => _find(id) == null);
     _ref.invalidate(historyProvider);
   }
 
@@ -1044,6 +1269,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     for (final id in ids) {
       _cancelled.add(id);
       _paused.remove(id);
+      _queuedRestarts.remove(id);
       await _dao.deleteById(id);
     }
     state = state.where((t) => !ids.contains(t.id)).toList();
@@ -1054,6 +1280,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
   Future<void> resetQueue() async {
     if (state.isEmpty) return;
     final tasks = List<DownloadTask>.of(state);
+    _queuedRestarts.clear();
     for (final task in tasks) {
       _cancelled.add(task.id);
       _paused.remove(task.id);

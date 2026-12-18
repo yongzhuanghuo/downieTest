@@ -588,17 +588,27 @@ class _StatusLabel extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          failed
-              ? Icons.error_outline
-              : (done
-                    ? Icons.check_circle
-                    : (item.paused
-                          ? Icons.pause_circle_outline
-                          : Icons.arrow_circle_down)),
-          size: 13,
-          color: color,
-        ),
+        if (item.loading)
+          SizedBox(
+            width: 13,
+            height: 13,
+            child: CircularProgressIndicator(
+              strokeWidth: 1.6,
+              color: color,
+            ),
+          )
+        else
+          Icon(
+            failed
+                ? Icons.error_outline
+                : (done
+                      ? Icons.check_circle
+                      : (item.paused
+                            ? Icons.pause_circle_outline
+                            : Icons.arrow_circle_down)),
+            size: 13,
+            color: color,
+          ),
         const SizedBox(width: 4),
         Text(
           text,
@@ -839,6 +849,7 @@ class _MiniItem {
   final int percent;
   final bool done;
   final bool failed;
+  final bool loading;
   final String formatLabel;
   final String ext;
   final bool audioOnly;
@@ -861,6 +872,7 @@ class _MiniItem {
     this.percent = 0,
     this.done = false,
     this.failed = false,
+    this.loading = false,
     this.formatLabel = '',
     this.ext = '',
     this.audioOnly = false,
@@ -899,6 +911,7 @@ class _MiniItem {
       percent: (json['percent'] as num?)?.toInt() ?? 0,
       done: (json['done'] as bool?) ?? false,
       failed: (json['failed'] as bool?) ?? false,
+      loading: (json['loading'] as bool?) ?? false,
       formatLabel: (json['formatLabel'] as String?) ?? '',
       ext: (json['ext'] as String?) ?? '',
       audioOnly: (json['audioOnly'] as bool?) ?? false,

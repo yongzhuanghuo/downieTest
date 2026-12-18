@@ -11,7 +11,7 @@ class AppDatabase {
   AppDatabase._();
 
   static const _dbName = 'downlo_pro.db';
-  static const _dbVersion = 9;
+  static const _dbVersion = 10;
 
   static Database? _instance;
 
@@ -60,6 +60,7 @@ class AppDatabase {
         height INTEGER DEFAULT 0,
         ext TEXT,
         download_subtitles INTEGER DEFAULT 0,
+        subtitle_langs TEXT DEFAULT '',
         download_cover INTEGER DEFAULT 0,
         throttle_kbps INTEGER DEFAULT 0,
         connections INTEGER DEFAULT 0,
@@ -88,52 +89,48 @@ class AppDatabase {
     );
   }
 
+  /// 幂等加列：数据库被手动改过或版本号未同步时不会因重复列启动失败。
+  static Future<void> _addColumnIfMissing(
+    Database db,
+    String column,
+    String definition,
+  ) async {
+    final columns = await db.rawQuery('PRAGMA table_info(downloads)');
+    final exists = columns.any((row) => row['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE downloads ADD COLUMN $column $definition');
+    }
+  }
+
   static Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
-      await db.execute(
-        "ALTER TABLE downloads ADD COLUMN postprocessing TEXT DEFAULT 'none'",
-      );
+      await _addColumnIfMissing(db, 'postprocessing', "TEXT DEFAULT 'none'");
     }
     if (oldVersion < 3) {
-      await db.execute(
-        'ALTER TABLE downloads ADD COLUMN priority INTEGER DEFAULT 1',
-      );
-      await db.execute(
-        'ALTER TABLE downloads ADD COLUMN download_subtitles INTEGER DEFAULT 0',
-      );
-      await db.execute(
-        'ALTER TABLE downloads ADD COLUMN download_cover INTEGER DEFAULT 0',
-      );
+      await _addColumnIfMissing(db, 'priority', 'INTEGER DEFAULT 1');
+      await _addColumnIfMissing(db, 'download_subtitles', 'INTEGER DEFAULT 0');
+      await _addColumnIfMissing(db, 'download_cover', 'INTEGER DEFAULT 0');
     }
     if (oldVersion < 4) {
-      await db.execute(
-        'ALTER TABLE downloads ADD COLUMN duration INTEGER DEFAULT 0',
-      );
+      await _addColumnIfMissing(db, 'duration', 'INTEGER DEFAULT 0');
     }
     if (oldVersion < 5) {
-      await db.execute(
-        'ALTER TABLE downloads ADD COLUMN throttle_kbps INTEGER DEFAULT 0',
-      );
+      await _addColumnIfMissing(db, 'throttle_kbps', 'INTEGER DEFAULT 0');
     }
     if (oldVersion < 6) {
-      await db.execute(
-        'ALTER TABLE downloads ADD COLUMN connections INTEGER DEFAULT 0',
-      );
+      await _addColumnIfMissing(db, 'connections', 'INTEGER DEFAULT 0');
     }
     if (oldVersion < 7) {
-      await db.execute(
-        'ALTER TABLE downloads ADD COLUMN destination_dir TEXT',
-      );
+      await _addColumnIfMissing(db, 'destination_dir', 'TEXT');
     }
     if (oldVersion < 8) {
-      await db.execute(
-        'ALTER TABLE downloads ADD COLUMN playlist_title TEXT',
-      );
+      await _addColumnIfMissing(db, 'playlist_title', 'TEXT');
     }
     if (oldVersion < 9) {
-      await db.execute(
-        'ALTER TABLE downloads ADD COLUMN available_formats TEXT',
-      );
+      await _addColumnIfMissing(db, 'available_formats', 'TEXT');
+    }
+    if (oldVersion < 10) {
+      await _addColumnIfMissing(db, 'subtitle_langs', "TEXT DEFAULT ''");
     }
   }
 

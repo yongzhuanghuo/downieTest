@@ -103,6 +103,9 @@ class DownloadTask {
   /// 是否在下载时同时导出字幕
   final bool downloadSubtitles;
 
+  /// 本任务选定的字幕语言（逗号分隔；空=跟随全局设置）
+  final String subtitleLangs;
+
   /// 是否在下载时同时下载封面
   final bool downloadCover;
 
@@ -168,6 +171,7 @@ class DownloadTask {
     required this.audioOnly,
     this.discardPartial = false,
     this.downloadSubtitles = false,
+    this.subtitleLangs = '',
     this.downloadCover = false,
     this.throttleKbps = 0,
     this.connections = 0,
@@ -206,6 +210,7 @@ class DownloadTask {
     PostprocessingMode? postprocessing,
     DownloadPriority? priority,
     bool? downloadSubtitles,
+    String? subtitleLangs,
     bool? downloadCover,
     int? throttleKbps,
     int? connections,
@@ -237,6 +242,7 @@ class DownloadTask {
       audioOnly: audioOnly ?? this.audioOnly,
       discardPartial: discardPartial ?? this.discardPartial,
       downloadSubtitles: downloadSubtitles ?? this.downloadSubtitles,
+      subtitleLangs: subtitleLangs ?? this.subtitleLangs,
       downloadCover: downloadCover ?? this.downloadCover,
       throttleKbps: throttleKbps ?? this.throttleKbps,
       connections: connections ?? this.connections,
@@ -406,6 +412,7 @@ class DownloadTask {
       ext: (map['ext'] as String?) ?? 'mp4',
       downloadSubtitles:
           ((map['download_subtitles'] as num?)?.toInt() ?? 0) == 1,
+      subtitleLangs: (map['subtitle_langs'] as String?) ?? '',
       downloadCover: ((map['download_cover'] as num?)?.toInt() ?? 0) == 1,
       throttleKbps: (map['throttle_kbps'] as num?)?.toInt() ?? 0,
       connections: (map['connections'] as num?)?.toInt() ?? 0,
@@ -447,6 +454,7 @@ class DownloadTask {
       'height': height,
       'ext': ext,
       'download_subtitles': downloadSubtitles ? 1 : 0,
+      'subtitle_langs': subtitleLangs,
       'download_cover': downloadCover ? 1 : 0,
       'throttle_kbps': throttleKbps,
       'connections': connections,

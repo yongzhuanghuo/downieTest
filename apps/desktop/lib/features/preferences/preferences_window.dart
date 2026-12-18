@@ -942,6 +942,17 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
             SwitchListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
+              title: const Text('不再询问字幕语言（直接跳过）'),
+              subtitle: const Text(
+                '开启后遇到有字幕的视频不再弹出语言选择；'
+                '在弹框里勾选「记住这个选择」会自动更新这里',
+              ),
+              value: settings.skipSubtitlePrompt,
+              onChanged: notifier.setSkipSubtitlePrompt,
+            ),
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
               title: const Text('保存缩略图为 JPEG'),
               subtitle: const Text('新任务默认保存最高清的一张缩略图'),
               value: settings.defaultDownloadCover,

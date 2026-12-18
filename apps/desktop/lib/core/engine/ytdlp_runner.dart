@@ -359,6 +359,7 @@ class YtDlpRunner {
     bool Function()? shouldCancel,
     bool audioOnly = false,
     bool downloadSubtitles = false,
+    String? subtitleLangs,
     bool downloadCover = false,
     int throttleKbps = 0,
     int connections = 0,
@@ -432,7 +433,8 @@ class YtDlpRunner {
     final effectiveConnections = connections > 0
         ? connections
         : settings.connectionsPerDownload;
-    final subtitleLangs = settings.subtitleLangs.replaceAll(RegExp(r'\s+'), '');
+    final effectiveSubtitleLangs =
+        (subtitleLangs ?? settings.subtitleLangs).replaceAll(RegExp(r'\s+'), '');
     final chunkSizeMb = effectiveHttpChunkSizeMb(url, settings.chunkSizeMb);
 
     // YouTube 的整文件直链优先走多连接 Range 下载；HLS/DASH 分片、
@@ -518,11 +520,11 @@ class YtDlpRunner {
         '--write-subs',
         if (settings.includeAutoSubtitles) '--write-auto-subs',
         if (!settings.keepSubtitleFormat) ...['--convert-subs', 'srt'],
-        if (subtitleLangs.isNotEmpty) ...[
+        if (effectiveSubtitleLangs.isNotEmpty) ...[
           '--sub-langs',
           settings.subtitleMode == 1
-              ? subtitleLangs.split(',').first
-              : subtitleLangs,
+              ? effectiveSubtitleLangs.split(',').first
+              : effectiveSubtitleLangs,
         ],
       ],
       // --write-thumbnail 只写一张默认封面（即最高清那张），--write-all-thumbnails 才会写多张
@@ -632,6 +634,7 @@ class YtDlpRunner {
           shouldCancel: shouldCancel,
           audioOnly: audioOnly,
           downloadSubtitles: downloadSubtitles,
+          subtitleLangs: subtitleLangs,
           downloadCover: downloadCover,
           throttleKbps: throttleKbps,
           connections: connections,
@@ -737,17 +740,24 @@ class YtDlpRunner {
       return null;
     }
 
+    if (shouldCancel()) throw const DownloadCancelledException();
     final cookiePaths = await SiteCookies.allCookieFilePaths();
-    final probe = await _runCommand([
-      '--dump-json',
-      '--no-warnings',
-      '--no-playlist',
-      if (proxy.isNotEmpty) ...['--proxy', proxy],
-      '-f', formatId,
-      ...await _youtubeArgs(url),
-      ..._cookieArgs(cookiePaths, url: url),
-      url,
-    ]);
+    final probe = await _runCommand(
+      [
+        '--dump-json',
+        '--no-warnings',
+        '--no-playlist',
+        if (proxy.isNotEmpty) ...['--proxy', proxy],
+        '-f', formatId,
+        ...await _youtubeArgs(url),
+        ..._cookieArgs(cookiePaths, url: url),
+        url,
+      ],
+      shouldCancel: shouldCancel,
+    );
+    // 用户在慢速 --dump-json 探测期间改了画质/取消了任务：
+    // 不能继续走回退路径，直接把取消抛给上层，立刻结束旧任务。
+    if (shouldCancel()) throw const DownloadCancelledException();
     if (probe.exitCode != 0) return null;
 
     Map<String, dynamic> json;
@@ -1081,6 +1091,7 @@ class YtDlpRunner {
   static Future<({int exitCode, String stdout, String stderr})> _runCommand(
     List<String> args, {
     Duration? timeout,
+    bool Function()? shouldCancel,
   }) async {
     final ytDlpPath = await BinaryLocator.getYtDlpPath();
     final process = await Process.start(
@@ -1093,25 +1104,46 @@ class YtDlpRunner {
     final stderrFuture = process.stderr.transform(utf8.decoder).join();
 
     var timedOut = false;
+    var cancelled = false;
     Timer? timer;
+    Timer? cancelTimer;
     Timer? killTimer;
+    void terminate() {
+      process.kill(ProcessSignal.sigterm);
+      killTimer ??= Timer(const Duration(seconds: 2), () {
+        process.kill(ProcessSignal.sigkill);
+      });
+    }
+
     if (timeout != null) {
       timer = Timer(timeout, () {
         timedOut = true;
-        process.kill(ProcessSignal.sigterm);
-        killTimer = Timer(const Duration(seconds: 2), () {
-          process.kill(ProcessSignal.sigkill);
-        });
+        terminate();
       });
+    }
+    if (shouldCancel != null) {
+      if (shouldCancel()) {
+        cancelled = true;
+        terminate();
+      } else {
+        cancelTimer = Timer.periodic(const Duration(milliseconds: 300), (_) {
+          if (shouldCancel()) {
+            cancelled = true;
+            cancelTimer?.cancel();
+            terminate();
+          }
+        });
+      }
     }
 
     final exitCode = await process.exitCode;
     timer?.cancel();
+    cancelTimer?.cancel();
     killTimer?.cancel();
     final stdout = await stdoutFuture;
     final stderr = await stderrFuture;
     return (
-      exitCode: timedOut ? -1 : exitCode,
+      exitCode: timedOut || cancelled ? -1 : exitCode,
       stdout: stdout,
       stderr: timedOut
           ? '$stderr\n解析超时（${timeout!.inSeconds}s）'

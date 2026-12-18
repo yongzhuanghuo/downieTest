@@ -21,6 +21,7 @@ import '../settings/settings_provider.dart';
 import 'download_provider.dart';
 import 'duplicate_prompt.dart';
 import 'quick_add.dart';
+import 'subtitle_selection_dialog.dart';
 import 'web_capture_dialog.dart';
 
 /// 关闭「添加链接」后交给调用方去打开的自定义提取请求。
@@ -309,10 +310,14 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
       forceMp4: settings.forceMp4,
     );
     if (format == null) return '没有可用格式';
+    if (!mounted) return '页面已关闭';
+    final subtitleChoice = await chooseSubtitlesForVideo(context, ref, info);
+    if (!mounted) return '页面已关闭';
     final added = await ref.read(downloadListProvider.notifier).startDownload(
           videoInfo: info,
           format: format,
-          downloadSubtitles: _downloadSubtitles,
+          downloadSubtitles: subtitleChoice.downloadSubtitles,
+          subtitleLangs: subtitleChoice.subtitleLangs,
           downloadCover: _downloadCover,
           titleOverride: titleOverride,
           destinationDir: destinationDir,

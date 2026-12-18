@@ -453,6 +453,11 @@ final class MenuBarPopoverController: NSObject {
       binaryMessenger: mainMessenger
     )
     channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "closePopover" {
+        self?.closePopover()
+        result(nil)
+        return
+      }
       guard call.method == "setVisible",
             let args = call.arguments as? [String: Any],
             let visible = args["visible"] as? Bool else {

@@ -135,11 +135,24 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       debugPrint('[菜单栏] 添加链接: ${text.length} 字符');
       if (text.isEmpty) {
         // 没有可解析的链接时才需要主窗口里的“添加链接”面板。
+        unawaited(MacWindowBridge.instance.closeMenuBarPopover());
         unawaited(showMainWindow());
         unawaited(AddUrlsPanel.show(ctx, ref: ref));
       } else {
-        // 在浮层里直接入队并开始解析，不把主窗口拉到前面。
-        unawaited(quickAddText(ctx, ref, text));
+        // 在浮层里直接入队并开始解析；解析失败或需要弹窗（自定义提取、
+        // 字幕语言选择等）时关闭浮层，把对话框交给主窗口（对齐 Downie）。
+        void bringMainForDialog() {
+          unawaited(MacWindowBridge.instance.closeMenuBarPopover());
+          unawaited(showMainWindow());
+        }
+
+        unawaited(quickAddText(
+          ctx,
+          ref,
+          text,
+          onParseFailed: bringMainForDialog,
+          onPrompt: bringMainForDialog,
+        ));
       }
       return null;
     });
@@ -449,6 +462,9 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         'thumbnail': t.thumbnail,
         'done': t.isCompleted,
         'failed': t.isFailed,
+        'loading':
+            t.status == DownloadStatus.loading ||
+            t.status == DownloadStatus.preparing,
         ..._menuTaskActions(t),
       };
     }).toList();
