@@ -86,7 +86,7 @@ class BrowserBridge {
 
       final uri = request.uri;
       if (uri.path == '/ping') {
-        await _text(response, HttpStatus.ok, 'Downie6');
+        await _text(response, HttpStatus.ok, 'Downie');
         return;
       }
       if (uri.path != '/add') {
@@ -164,7 +164,7 @@ class BrowserBridge {
     final safe = const HtmlEscape().convert(message);
     response.write('''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<title>Downie6</title>
+<title>Downie</title>
 <style>
 body{margin:0;padding:18px;font:14px/1.5 -apple-system,"Segoe UI","PingFang SC",sans-serif;
 background:#1e1e1e;color:#f5f5f5}

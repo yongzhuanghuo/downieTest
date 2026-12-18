@@ -15,6 +15,8 @@ import '../../core/storage/settings_storage.dart';
 import '../../core/storage/site_cookies.dart';
 import '../../core/sites/search_engines.dart';
 import '../../core/sites/site_coverage.dart';
+import '../../macos/theme/mac_theme.dart';
+import '../../macos/widgets/mac_window_panel.dart';
 import '../../shared/theme/design_tokens.dart';
 import '../../shared/widgets/window_panel.dart';
 import '../downloads/download_provider.dart';
@@ -24,9 +26,21 @@ import '../settings/settings_provider.dart';
 
 /// Downie 4 风格「All Preferences」：12 个图标网格 + 面板 + 占位。
 class PreferencesWindow extends ConsumerStatefulWidget {
-  const PreferencesWindow({super.key});
+  /// macOS 侧栏布局；Windows 仍用图标网格。
+  final bool sidebar;
+
+  const PreferencesWindow({super.key, this.sidebar = false});
 
   static Future<void> show(BuildContext context) async {
+    if (Platform.isMacOS) {
+      await showMacFullWindow<void>(
+        context: context,
+        title: '偏好设置',
+        size: const Size(940, 630),
+        child: const PreferencesWindow(sidebar: true),
+      );
+      return;
+    }
     await showWindowPanel<void>(
       context: context,
       title: '全部设置',
@@ -43,6 +57,13 @@ class PreferencesWindow extends ConsumerStatefulWidget {
 
 class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
   int? _selected;
+  String _macSearch = '';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.sidebar) _selected = 0;
+  }
 
   static const _items = <_PrefItem>[
     _PrefItem('通用', Icons.settings_outlined, 0, true, Colors.blue),
@@ -78,7 +99,148 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.sidebar) return _buildMacLayout(context);
     return _selected == null ? _buildGrid(context) : _buildPane(context);
+  }
+
+  Widget _buildMacLayout(BuildContext context) {
+    final palette = MacPalette.of(context);
+    final selected = _selected ?? 0;
+    final title = _titles[selected] ?? '设置';
+    final query = _macSearch.trim().toLowerCase();
+    final items = query.isEmpty
+        ? _items
+        : _items.where((i) => i.title.toLowerCase().contains(query)).toList();
+
+    return ColoredBox(
+      color: palette.windowBottom,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 256,
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 58,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '设置',
+                              style: MacText.style(
+                                size: 15,
+                                weight: FontWeight.w700,
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              title,
+                              style: MacText.small(palette.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                    itemCount: items.length,
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      return _MacSidebarItem(
+                        item: item,
+                        selected: item.index == selected,
+                        palette: palette,
+                        onTap: () => setState(() => _selected = item.index),
+                      );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => LicenseWindow.show(context),
+                      icon: const Icon(Icons.key_outlined, size: 14),
+                      label: const Text('授权…'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, 0, 12, 12),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: ColoredBox(
+                  color: palette.panel,
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 50,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
+                          child: Row(
+                            children: [
+                              const Spacer(),
+                              SizedBox(
+                                width: 190,
+                                child: TextField(
+                                  style: MacText.body(palette.textPrimary),
+                                  decoration: InputDecoration(
+                                    hintText: '搜索',
+                                    prefixIcon: Icon(
+                                      Icons.search,
+                                      size: 15,
+                                      color: palette.textTertiary,
+                                    ),
+                                    prefixIconConstraints:
+                                        const BoxConstraints(
+                                          minWidth: 30,
+                                          minHeight: 20,
+                                        ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                  ),
+                                  onChanged: (v) =>
+                                      setState(() => _macSearch = v),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: _buildPaneContent(
+                            context,
+                            selected,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildGrid(BuildContext context) {
@@ -455,7 +617,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'Downie6 为常用浏览器提供扩展：在视频页点击工具栏按钮，'
+              'Downie 为常用浏览器提供扩展：在视频页点击工具栏按钮，'
               '把当前链接发送到本机下载队列。点击浏览器图标导出/安装扩展：',
               style: Theme.of(context).textTheme.bodySmall,
             ),
@@ -1055,7 +1217,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
             '5. Firefox 打开 about:debugging#/runtime/this-firefox，'
             '点「临时载入附加组件」选择 manifest.json（未签名，重启后会失效）。\n\n'
             '安装后，在视频页面点击扩展图标或书签即可把链接发送到 '
-            'Downie6；扩展不会读取页面内容，只发送当前页面地址。',
+            'Downie；扩展不会读取页面内容，只发送当前页面地址。',
             style: TextStyle(fontSize: 12, height: 1.6),
           ),
         ),
@@ -2294,6 +2456,76 @@ class _GridDivider extends StatelessWidget {
       child: Divider(
         height: 1,
         color: Theme.of(context).dividerColor.withValues(alpha: 0.6),
+      ),
+    );
+  }
+}
+
+class _MacSidebarItem extends StatelessWidget {
+  final _PrefItem item;
+  final bool selected;
+  final MacPalette palette;
+  final VoidCallback onTap;
+
+  const _MacSidebarItem({
+    required this.item,
+    required this.selected,
+    required this.palette,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: selected ? palette.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(7),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color.lerp(item.color, Colors.white, 0.22)!,
+                        item.color,
+                      ],
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(item.icon, size: 17, color: Colors.white),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MacText.style(
+                      size: 13,
+                      weight: FontWeight.w600,
+                      color: selected ? Colors.white : palette.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

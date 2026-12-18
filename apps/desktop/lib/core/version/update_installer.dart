@@ -153,11 +153,17 @@ open "\$APP"
       throw Exception('当前平台不是 Windows');
     }
     onStatus?.call('正在启动安装程序…');
+    // 不要传 /CLOSEAPPLICATIONS：应用自己马上 exit(0)，Restart Manager
+    // 在这一瞬间去关闭正在退出的进程可能失败，而 /SUPPRESSMSGBOXES 会把
+    // Abort/Retry/Ignore 默认选成 Abort，导致静默安装整包回滚（旧版本仍在）。
+    // 改为 /NOCLOSEAPPLICATIONS，由安装器 [Code] InitializeSetup 等旧进程
+    // 真正退出后再替换文件；/LOG 会在 %TEMP% 留下安装日志便于排查。
     await Process.start(installer.path, const [
       '/VERYSILENT',
       '/SUPPRESSMSGBOXES',
       '/NORESTART',
-      '/CLOSEAPPLICATIONS',
+      '/NOCLOSEAPPLICATIONS',
+      '/LOG',
     ], mode: ProcessStartMode.detached);
     await Future<void>.delayed(const Duration(milliseconds: 500));
     exit(0);

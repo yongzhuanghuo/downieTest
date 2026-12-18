@@ -30,6 +30,13 @@ class DownloadRow extends ConsumerWidget {
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
   );
 
+  static Widget _menuText(String text) => Text(
+    text,
+    style: Platform.isMacOS
+        ? const TextStyle(color: Color(0xFFF5F5F7), fontSize: 13)
+        : null,
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final notifier = ref.read(downloadListProvider.notifier);
@@ -281,7 +288,7 @@ class DownloadRow extends ConsumerWidget {
       onSelected: (mode) => notifier.setPostprocessing(task.id, mode),
       itemBuilder: (context) => [
         for (final mode in PostprocessingMode.values)
-          PopupMenuItem(value: mode, child: Text(mode.label)),
+          PopupMenuItem(value: mode, child: _menuText(mode.label)),
       ],
       child: DownloadPill(task.postprocessing.label, chevron: enabled),
     );
@@ -381,62 +388,65 @@ class DownloadRow extends ConsumerWidget {
           }
         },
         itemBuilder: (context) => [
-          const PopupMenuItem(value: 'copy', child: Text('复制页面链接')),
-          const PopupMenuItem(
+          PopupMenuItem(value: 'copy', child: _menuText('复制页面链接')),
+          PopupMenuItem(
             value: 'copy-download',
-            child: Text('复制下载链接'),
+            child: _menuText('复制下载链接'),
           ),
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'open-browser',
-            child: Text('在浏览器中打开'),
+            child: _menuText('在浏览器中打开'),
           ),
-          const PopupMenuItem(value: 'rename', child: Text('重命名')),
+          PopupMenuItem(value: 'rename', child: _menuText('重命名')),
           if (task.status == DownloadStatus.pending) ...[
             for (final priority in DownloadPriority.values)
               CheckedPopupMenuItem(
                 value: 'priority:${priority.name}',
                 checked: task.priority == priority,
-                child: Text(priority.label),
+                child: _menuText(priority.label),
               ),
           ],
           if (task.status == DownloadStatus.pending) ...[
             CheckedPopupMenuItem(
               value: 'subtitles',
               checked: task.downloadSubtitles,
-              child: const Text('下载字幕'),
+              child: _menuText('下载字幕'),
             ),
             CheckedPopupMenuItem(
               value: 'cover',
               checked: task.downloadCover,
-              child: const Text('保存缩略图'),
+              child: _menuText('保存缩略图'),
             ),
-            const PopupMenuItem(value: 'throttle', child: Text('限速…')),
-            const PopupMenuItem(value: 'connections', child: Text('连接数…')),
+            PopupMenuItem(value: 'throttle', child: _menuText('限速…')),
+            PopupMenuItem(value: 'connections', child: _menuText('连接数…')),
           ],
           if (task.isPaused)
-            const PopupMenuItem(value: 'resume', child: Text('继续下载'))
+            PopupMenuItem(value: 'resume', child: _menuText('继续下载'))
           else if (task.isRunning)
-            const PopupMenuItem(value: 'pause', child: Text('暂停下载')),
+            PopupMenuItem(value: 'pause', child: _menuText('暂停下载')),
           if (task.status == DownloadStatus.completed &&
               task.outputPath != null) ...[
             if (Platform.isMacOS)
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'preview',
-                child: Text('快速预览'),
+                child: _menuText('快速预览'),
               ),
-            const PopupMenuItem(value: 'open', child: Text('打开所在目录')),
+            // macOS 的“打开”按钮已经统一为打开所在目录，菜单不再重复；
+            // Windows 保留原来的菜单项。
+            if (!Platform.isMacOS)
+              PopupMenuItem(value: 'open', child: _menuText('打开所在目录')),
           ],
           if (task.isFailed || task.status == DownloadStatus.cancelled) ...[
             if (task.formatId.isNotEmpty)
-              const PopupMenuItem(value: 'retry', child: Text('重试')),
-            const PopupMenuItem(value: 'report', child: Text('报告链接…')),
+              PopupMenuItem(value: 'retry', child: _menuText('重试')),
+            PopupMenuItem(value: 'report', child: _menuText('报告链接…')),
           ],
           if (task.isRunning)
-            const PopupMenuItem(value: 'cancel', child: Text('取消下载')),
+            PopupMenuItem(value: 'cancel', child: _menuText('取消下载')),
           const PopupMenuDivider(),
-          const PopupMenuItem(value: 'debug', child: Text('调试信息…')),
+          PopupMenuItem(value: 'debug', child: _menuText('调试信息…')),
           if (task.isFinished)
-            const PopupMenuItem(value: 'remove', child: Text('移除')),
+            PopupMenuItem(value: 'remove', child: _menuText('移除')),
         ],
       ),
     );

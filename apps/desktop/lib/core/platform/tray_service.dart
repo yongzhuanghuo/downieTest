@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -13,6 +14,7 @@ class TrayService with TrayListener {
   TrayService._();
 
   static final TrayService instance = TrayService._();
+  static const _menuBarChannel = MethodChannel('downie6/menubar');
 
   bool _listenerAdded = false;
   bool _enabled = false;
@@ -48,6 +50,17 @@ class TrayService with TrayListener {
 
   Future<void> setEnabled(bool enabled) async {
     if (enabled == _enabled) return;
+    if (Platform.isMacOS) {
+      try {
+        await _menuBarChannel.invokeMethod<void>('setVisible', {
+          'visible': enabled,
+        });
+        _enabled = enabled;
+      } catch (e) {
+        debugPrint('[菜单栏] 设置失败: $e');
+      }
+      return;
+    }
     try {
       if (enabled) {
         await trayManager.setIcon(

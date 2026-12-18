@@ -9,6 +9,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform/webview2.dart';
+import '../../macos/mac_window_bridge.dart';
 import '../../core/platform/window_close_coordinator.dart';
 import '../../core/sites/plugin_registry.dart';
 import '../../core/sites/plugins/generic_web_plugin.dart';
@@ -41,6 +42,28 @@ class CapturedMedia {
     required this.cookie,
     this.userAgent = '',
   });
+
+  Map<String, dynamic> toJson() => {
+    'url': url,
+    'kind': kind,
+    'pageUrl': pageUrl,
+    'title': title,
+    'referer': referer,
+    'cookie': cookie,
+    'userAgent': userAgent,
+  };
+
+  factory CapturedMedia.fromJson(Map<String, dynamic> json) {
+    return CapturedMedia(
+      url: (json['url'] as String?) ?? '',
+      kind: (json['kind'] as String?) ?? 'direct',
+      pageUrl: (json['pageUrl'] as String?) ?? '',
+      title: (json['title'] as String?) ?? '',
+      referer: (json['referer'] as String?) ?? '',
+      cookie: (json['cookie'] as String?) ?? '',
+      userAgent: (json['userAgent'] as String?) ?? '',
+    );
+  }
 }
 
 /// 点击行内「+」/「添加全部」时的入队回调。
@@ -210,6 +233,14 @@ class WebCaptureDialog extends ConsumerStatefulWidget {
       }
     }
     if (!context.mounted) return null;
+    if (Platform.isMacOS) {
+      return MacWindowBridge.instance.openUge(
+        url: url,
+        auto: auto,
+        onAdd: onAdd,
+        onQueuePage: onQueuePage,
+      );
+    }
     return UgePanelController.instance.open(
       UgePanelRequest(
         url: url,
@@ -1288,13 +1319,17 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           color: fg,
           onTap: () => setState(() => _sidebarVisible = !_sidebarVisible),
         ),
-        const SizedBox(width: 6),
-        _ActionButton(
-          icon: Icons.close,
-          tooltip: '关闭',
-          color: fg,
-          onTap: _close,
-        ),
+        // 独立窗口有左上角红黄绿按钮，不再重复放一个右上角 X；
+        // Windows 和旧的嵌入模式保留。
+        if (!(Platform.isMacOS && widget.request == null)) ...[
+          const SizedBox(width: 6),
+          _ActionButton(
+            icon: Icons.close,
+            tooltip: '关闭',
+            color: fg,
+            onTap: _close,
+          ),
+        ],
       ],
     );
   }
@@ -1349,8 +1384,8 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           const SizedBox(width: 8),
           const Expanded(
             child: Text(
-              'Downie6 直接支持此链接。您应该将此链接直接添加到队列中，'
-              '让 Downie6 自行处理，而不是使用「用户自定义提取」。',
+              'Downie 直接支持此链接。您应该将此链接直接添加到队列中，'
+              '让 Downie 自行处理，而不是使用「用户自定义提取」。',
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

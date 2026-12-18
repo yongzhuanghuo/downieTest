@@ -76,7 +76,7 @@ void main() {
         Uri.parse('http://127.0.0.1:${bridge.port}/ping'),
       );
       expect(response.statusCode, 200);
-      expect(response.body, 'Downie6');
+      expect(response.body, 'Downie');
     });
   });
 

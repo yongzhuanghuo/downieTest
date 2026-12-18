@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/platform/window_close_coordinator.dart';
+import '../../macos/mac_window_bridge.dart';
 import '../../shared/branding/app_brand.dart';
 import '../../shared/routes/navigator_key.dart';
 import 'help_content.dart';
@@ -11,9 +12,24 @@ import 'support_dialog.dart';
 
 /// 帮助窗口：左侧主题列表 + 右侧内容，整窗铺开，不使用浮层卡片。
 class HelpWindow extends StatefulWidget {
-  const HelpWindow({super.key});
+  /// 独立子窗口里由原生关窗；普通路由模式留空。
+  final VoidCallback? onClose;
+  final VoidCallback? onSupport;
+
+  /// 独立窗口用系统红黄绿关闭；Windows 和旧的内嵌页面保留右上角 X。
+  final bool showCloseButton;
+
+  const HelpWindow({
+    super.key,
+    this.onClose,
+    this.onSupport,
+    this.showCloseButton = true,
+  });
 
   static Future<void> show(BuildContext context) {
+    if (Platform.isMacOS) {
+      return MacWindowBridge.instance.openHelp();
+    }
     return pushContentRoute<void>(
       context,
       PageRouteBuilder<void>(
@@ -37,18 +53,27 @@ class _HelpWindowState extends State<HelpWindow> {
   @override
   void initState() {
     super.initState();
-    WindowCloseCoordinator.instance.push(this, _close);
+    if (widget.onClose == null) {
+      WindowCloseCoordinator.instance.push(this, _close);
+    }
   }
 
   @override
   void dispose() {
-    WindowCloseCoordinator.instance.pop(this);
+    if (widget.onClose == null) {
+      WindowCloseCoordinator.instance.pop(this);
+    }
     super.dispose();
   }
 
   void _close() {
     if (_closing || !mounted) return;
     _closing = true;
+    final handler = widget.onClose;
+    if (handler != null) {
+      handler();
+      return;
+    }
     Navigator.of(context).maybePop();
   }
 
@@ -90,15 +115,16 @@ class _HelpWindowState extends State<HelpWindow> {
                   Expanded(child: _buildContent(theme)),
                 ],
               ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: IconButton(
-                  tooltip: '关闭',
-                  icon: const Icon(Icons.close, size: 20),
-                  onPressed: _close,
+              if (widget.showCloseButton)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton(
+                    tooltip: '关闭',
+                    icon: const Icon(Icons.close, size: 20),
+                    onPressed: _close,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -283,7 +309,14 @@ class _HelpWindowState extends State<HelpWindow> {
             ),
           ),
           TextButton(
-            onPressed: () => SupportDialog.show(context),
+            onPressed: () {
+              final handler = widget.onSupport;
+              if (handler != null) {
+                handler();
+              } else {
+                SupportDialog.show(context);
+              }
+            },
             child: const Text('联系支持'),
           ),
         ],

@@ -5,7 +5,7 @@
 #define MyAppName "Downie6"
 ; 安装目录使用 Downie6；旧版 4KDownle 的目录不会被自动迁移
 #define MyAppDirName "Downie6"
-#define MyAppVersion "2.0.64"
+#define MyAppVersion "2.0.65"
 #define MyAppExeName "Downie6.exe"
 
 [Setup]
@@ -57,6 +57,32 @@ Filename: "{tmp}\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"; Parameters: "/si
 Filename: "{app}\{#MyAppExeName}"; Description: "启动 {#MyAppName}"; Flags: nowait postinstall
 
 [Code]
+function InitializeSetup(): Boolean;
+var
+  I, ResultCode: Integer;
+begin
+  Result := True;
+  // 应用内更新走静默安装（/VERYSILENT /NOCLOSEAPPLICATIONS）。旧版本进程
+  // 在启动安装器后 500ms 才 exit(0)，若安装器抢先复制文件，文件被占用时
+  // /SUPPRESSMSGBOXES 会把 Abort/Retry/Ignore 默认为 Abort，整包回滚，
+  // 旧版本残留 → 每次打开都提示更新且不会自动重启。
+  // 这里等旧窗口真正消失（未消失则强制结束 Downie6.exe），再让安装继续。
+  if WizardSilent then
+  begin
+    for I := 1 to 40 do
+    begin
+      if FindWindowByClassName('FLUTTER_RUNNER_WIN32_WINDOW') = 0 then
+        Break;
+      Sleep(250);
+    end;
+    if FindWindowByClassName('FLUTTER_RUNNER_WIN32_WINDOW') <> 0 then
+      Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#MyAppExeName}', '',
+           SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    // 进程退出后给系统一点时间释放文件句柄
+    Sleep(500);
+  end;
+end;
+
 function WebView2NotInstalled: Boolean;
 begin
   Result := not (

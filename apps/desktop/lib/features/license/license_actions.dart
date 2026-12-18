@@ -58,7 +58,8 @@ Future<void> confirmAndDeactivateLicense(
       title: const Text('停用用户许可证'),
       content: const Text(
         '您确定要取消激活许可证？\n\n'
-        '取消激活后，应用将进入试用模式。具体变化将在应用重启后生效。',
+        '取消激活后，本机会立即退出已授权状态；如果试用也已结束，'
+        '需要重新输入许可证代码才能继续使用。',
       ),
       actions: [
         TextButton(
@@ -74,13 +75,12 @@ Future<void> confirmAndDeactivateLicense(
   );
   if (ok != true || !context.mounted) return;
 
-  final (success, message) = await ref
+  final (_, message) = await ref
       .read(licenseNotifierProvider.notifier)
       .deactivateCurrentDevice();
   if (!context.mounted) return;
   ScaffoldMessenger.maybeOf(context)
       ?.showSnackBar(SnackBar(content: Text(message)));
-  if (success) {
-    await showLicenseFlow(context);
-  }
+  // 解绑后由根级 LicenseGate 接管：试用仍有效就继续试用，已过期则锁到
+  // 试用结束窗口。不要再叠一个可关闭的试用弹窗。
 }

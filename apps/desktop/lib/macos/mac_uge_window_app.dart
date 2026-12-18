@@ -1,0 +1,148 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/sites/custom_integration.dart';
+import '../core/storage/settings_storage.dart';
+import '../features/downloads/web_capture_dialog.dart';
+import 'mac_help_window_app.dart';
+import 'mac_menu_bar_app.dart';
+import 'theme/mac_theme.dart';
+
+/// 子窗口引擎的启动入口（由 main 的 multi_window 参数分流）。
+Future<void> runMacChildWindow(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final payload = args.length > 2 ? args[2] : '{}';
+  Map<String, dynamic> data;
+  try {
+    data = Map<String, dynamic>.from(jsonDecode(payload) as Map);
+  } catch (_) {
+    data = const {};
+  }
+  final type = data['type'] as String?;
+  if (type == 'menubar') {
+    runApp(const MacMenuBarApp());
+    return;
+  }
+  if (type == 'help') {
+    runApp(const MacHelpWindowApp());
+    return;
+  }
+  if (type != 'uge') {
+    runApp(const SizedBox.shrink());
+    return;
+  }
+
+  try {
+    await SettingsStorage.instance.init();
+  } catch (e) {
+    debugPrint('[子窗口] 设置初始化失败: $e');
+  }
+  try {
+    await CustomIntegrationsStore.instance.load();
+  } catch (e) {
+    debugPrint('[子窗口] 自定义集成加载失败: $e');
+  }
+
+  runApp(
+    ProviderScope(
+      child: MacUgeWindowApp(
+        url: (data['url'] as String?) ?? '',
+        auto: (data['auto'] as bool?) ?? false,
+      ),
+    ),
+  );
+}
+
+class MacUgeWindowApp extends StatefulWidget {
+  final String url;
+  final bool auto;
+
+  const MacUgeWindowApp({super.key, required this.url, required this.auto});
+
+  @override
+  State<MacUgeWindowApp> createState() => _MacUgeWindowAppState();
+}
+
+class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
+  static const _bridge = MethodChannel('downie6/window_bridge');
+  final _navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_open()));
+  }
+
+  Future<void> _open() async {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+    final pending = await navigator.push<List<CapturedMedia>>(
+      PageRouteBuilder<List<CapturedMedia>>(
+        opaque: true,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, __, ___) => WebCaptureDialog(
+          url: widget.url,
+          auto: widget.auto,
+          onAdd: _addToMain,
+          onQueuePage: _queuePageInMain,
+        ),
+      ),
+    );
+    await _notifyClosed(pending);
+  }
+
+  Future<String?> _addToMain(CapturedMedia media) async {
+    try {
+      return await _bridge.invokeMethod<String>('callMain', {
+        'method': 'uge.add',
+        'payload': {'media': media.toJson()},
+      });
+    } catch (e) {
+      return '主窗口不可用：$e';
+    }
+  }
+
+  Future<void> _queuePageInMain(String url) async {
+    try {
+      await _bridge.invokeMethod('callMain', {
+        'method': 'uge.queuePage',
+        'payload': {'url': url},
+      });
+    } catch (e) {
+      debugPrint('[子窗口] 通知主窗口失败: $e');
+    }
+  }
+
+  Future<void> _notifyClosed(List<CapturedMedia>? pending) async {
+    try {
+      await _bridge.invokeMethod('callMain', {
+        'method': 'uge.closed',
+        'payload': {
+          'pending': pending?.map((m) => m.toJson()).toList() ?? const [],
+        },
+      });
+      await _bridge.invokeMethod('closeSelf');
+    } catch (e) {
+      debugPrint('[子窗口] 关闭失败: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      navigatorKey: _navigatorKey,
+      theme: MacThemeData.forBrightness(Brightness.light),
+      darkTheme: MacThemeData.forBrightness(Brightness.dark),
+      home: const Scaffold(
+        backgroundColor: Colors.white,
+        body: SizedBox.expand(),
+      ),
+    );
+  }
+}

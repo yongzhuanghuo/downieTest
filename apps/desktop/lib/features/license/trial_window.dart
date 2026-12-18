@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -20,7 +22,14 @@ class TrialWindow extends ConsumerStatefulWidget {
   /// 打开时直接显示激活表单（菜单「输入许可证代码…」）。
   final bool initialActivation;
 
-  const TrialWindow({super.key, this.initialActivation = false});
+  /// 试用到期锁屏：不能跳过，只给退出和激活入口。
+  final bool blocking;
+
+  const TrialWindow({
+    super.key,
+    this.initialActivation = false,
+    this.blocking = false,
+  });
 
   static Future<bool?> show(
     BuildContext context, {
@@ -263,7 +272,12 @@ class _TrialWindowState extends ConsumerState<TrialWindow> {
         const Spacer(),
         Row(
           children: [
-            if (!loading && !failed && !expired)
+            if (widget.blocking)
+              TextButton(
+                onPressed: () => exit(0),
+                child: const Text('退出'),
+              )
+            else if (!loading && !failed && !expired)
               TextButton(
                 onPressed: () => Navigator.of(context).maybePop(),
                 child: const Text('继续试用'),

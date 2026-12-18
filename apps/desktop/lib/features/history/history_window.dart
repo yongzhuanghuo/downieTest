@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform/file_reveal.dart';
 import '../../data/models/download_task.dart';
+import '../../macos/pages/mac_history_window.dart';
+import '../../macos/widgets/mac_window_panel.dart';
 import '../../shared/theme/design_tokens.dart';
 import '../../shared/widgets/window_panel.dart';
 import 'history_page.dart';
@@ -14,6 +16,15 @@ class HistoryWindow extends ConsumerWidget {
   const HistoryWindow({super.key});
 
   static Future<void> show(BuildContext context) async {
+    if (Platform.isMacOS) {
+      await showMacFullWindow<void>(
+        context: context,
+        title: '历史记录',
+        size: const Size(756, 452),
+        child: const MacHistoryWindow(),
+      );
+      return;
+    }
     await showWindowPanel<void>(
       context: context,
       title: '历史记录',

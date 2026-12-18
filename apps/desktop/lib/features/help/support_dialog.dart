@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/platform/window_close_coordinator.dart';
+import '../../macos/pages/mac_support_dialog.dart';
 import '../../shared/branding/app_brand.dart';
 import '../../shared/routes/navigator_key.dart';
 import '../../shared/widgets/restore_glyph.dart';
@@ -38,6 +39,15 @@ class SupportDialog extends StatefulWidget {
     String account = '',
     String? taskId,
   }) {
+    if (Platform.isMacOS) {
+      return MacSupportFlow.show(
+        context,
+        reportUrl: reportUrl,
+        initialMessage: initialMessage,
+        account: account,
+        taskId: taskId,
+      );
+    }
     return pushContentRoute<void>(
       context,
       PageRouteBuilder<void>(

@@ -549,17 +549,32 @@ class SettingsStorage {
 
   AppSettings get current => _cache;
 
+  /// 进程内解析结果缓存：避免并发调用拿到不同目录（如许可证在 A、日志在 B）。
+  static Future<Directory>? _storageDir;
+
   /// 获取可写的存储目录
   /// 优先使用系统 Application Support，失败则回退到 ~/.downie_test
-  static Future<Directory> getStorageDir() async {
+  static Future<Directory> getStorageDir() =>
+      _storageDir ??= _resolveStorageDir();
+
+  static Future<Directory> _resolveStorageDir() async {
     try {
       final dir = await getApplicationSupportDirectory();
-      // 测试是否可写
-      final testFile = File('${dir.path}/.write_test');
+      // 探测文件必须按进程唯一：固定文件名在多实例同时启动时会互相删除，
+      // 被删的一方 delete() 抛 ENOENT，被误判为不可写后静默切到回退目录，
+      // 表现为「明明激活过却显示未激活/试用结束」。
+      final testFile = File(
+        '${dir.path}/.write_test_${pid}_${DateTime.now().microsecondsSinceEpoch}',
+      );
       await testFile.writeAsString('test');
-      await testFile.delete();
+      try {
+        await testFile.delete();
+      } catch (_) {
+        // 写入成功已证明可写，删除失败（如被外部清理）不影响判断。
+      }
       return dir;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[Storage] Application Support 不可用，回退到 ~/.downie_test: $e');
       // 回退到用户主目录（Windows 没有 HOME 环境变量，用 USERPROFILE）
       final home = Platform.environment['HOME'] ??
           (Platform.isWindows ? Platform.environment['USERPROFILE'] : null) ??

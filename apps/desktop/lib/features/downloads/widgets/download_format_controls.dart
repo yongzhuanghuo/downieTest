@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../../data/models/download_task.dart';
@@ -102,8 +104,8 @@ class DownloadFormatControls extends StatelessWidget {
       return PopupMenuButton<String>(
         tooltip: '获取可用分辨率',
         onSelected: (_) => onRefreshFormats(),
-        itemBuilder: (context) => const [
-          PopupMenuItem(value: 'refresh', child: Text('重新获取分辨率')),
+        itemBuilder: (context) => [
+          PopupMenuItem(value: 'refresh', child: _fmtMenuText('重新获取分辨率')),
         ],
         child: DownloadPill(label, chevron: true),
       );
@@ -117,7 +119,7 @@ class DownloadFormatControls extends StatelessWidget {
           CheckedPopupMenuItem<FormatOption>(
             value: format,
             checked: _isCurrent(format),
-            child: Text(
+            child: _fmtMenuText(
               _formatLabel(format) +
                   ((format.fileSize ?? 0) > 0
                       ? ' · ${format.fileSizeText}'
@@ -222,3 +224,11 @@ class DownloadPill extends StatelessWidget {
     );
   }
 }
+
+
+Widget _fmtMenuText(String text) => Text(
+  text,
+  style: Platform.isMacOS
+      ? const TextStyle(color: Color(0xFFF5F5F7), fontSize: 13)
+      : null,
+);

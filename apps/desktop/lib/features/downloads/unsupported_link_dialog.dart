@@ -71,7 +71,7 @@ class _UnsupportedLinkDialogState extends State<UnsupportedLinkDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '有一些下载链接被跳过，因为 Downie6 无法识别它们。',
+              '有一些下载链接被跳过，因为 Downie 无法识别它们。',
               style: TextStyle(
                 fontSize: 15,
                 height: 1.35,
@@ -81,8 +81,8 @@ class _UnsupportedLinkDialogState extends State<UnsupportedLinkDialog> {
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
-              '但不要放弃尝试！Downie6 还有两个秘密武器：您可以尝试使用'
-              '「用户自定义提取」，在内置浏览器中打开链接，Downie6 会检测出'
+              '但不要放弃尝试！Downie 还有两个秘密武器：您可以尝试使用'
+              '「用户自定义提取」，在内置浏览器中打开链接，Downie 会检测出'
               '可供下载的媒体和链接；或者点击主程序窗口右上角的「联系支持」按钮，'
               '请求添加对该链接的支持。',
               style: TextStyle(fontSize: 12, height: 1.45, color: secondary),

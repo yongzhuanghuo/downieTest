@@ -491,15 +491,24 @@ final trialProvider =
   (ref) => TrialNotifier(),
 );
 
+/// 试用已明确到期且未授权：整个应用应停在试用结束窗口。
+///
+/// 只认已经拿到的试用状态（含本地缓存）；加载中或网络失败且没有缓存时
+/// 不锁，避免误伤还没确认资格的机器。
+final licenseLockedProvider = Provider<bool>((ref) {
+  if (ref.watch(isProProvider)) return false;
+  final trial = ref.watch(trialProvider);
+  return trial.maybeWhen(
+    data: (info) => info != null && !info.isActive,
+    orElse: () => false,
+  );
+});
+
 /// 是否允许发起新下载：已授权 PRO，或 14 天试用仍有效。
 /// 试用状态加载中/网络失败时先放行，避免误伤已有用户。
 final canDownloadProvider = Provider<bool>((ref) {
   if (ref.watch(isProProvider)) return true;
-  final trial = ref.watch(trialProvider);
-  return trial.maybeWhen(
-    data: (info) => info?.isActive ?? true,
-    orElse: () => true,
-  );
+  return !ref.watch(licenseLockedProvider);
 });
 
 final licenseNotifierProvider =

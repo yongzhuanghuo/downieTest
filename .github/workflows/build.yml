@@ -170,7 +170,7 @@ jobs:
           flutter build macos --release --dart-define=API_BASE=http://8.153.99.239:3000 --dart-define=YTDLP_BUILD=sabr-886098f-ejs-${{ github.sha }} 2>&1 | tee build_macos.log
 
       - name: 校验 macOS 双架构（Intel + Apple Silicon）
-        run: bash tools/verify_macos_archs.sh build/macos/Build/Products/Release/4KDownle.app
+        run: bash tools/verify_macos_archs.sh build/macos/Build/Products/Release/Downie.app
 
       - name: macOS 构建失败注解
         if: failure()
@@ -189,7 +189,7 @@ jobs:
             echo "DEVELOPER_ID_APPLICATION 未配置，跳过签名"
             exit 0
           fi
-          tools/sign-and-notarize-macos.sh build/macos/Build/Products/Release/4KDownle.app
+          tools/sign-and-notarize-macos.sh build/macos/Build/Products/Release/Downie.app
 
       - name: 组装 DMG（.app + 安装说明）
         run: |
@@ -239,7 +239,7 @@ jobs:
             exit 0
           fi
           tools/sign-and-notarize-macos.sh \
-            build/macos/Build/Products/Release/4KDownle.app \
+            build/macos/Build/Products/Release/Downie.app \
             Downie6.dmg
 
       - name: 上传产物

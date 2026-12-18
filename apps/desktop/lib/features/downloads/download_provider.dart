@@ -23,6 +23,7 @@ import '../../data/models/download_task.dart';
 import '../../data/models/format_option.dart';
 import '../../data/models/video_info.dart';
 import '../history/history_page.dart';
+import '../license/license_provider.dart';
 import '../settings/settings_provider.dart';
 import 'site_login_prompt.dart';
 
@@ -163,6 +164,8 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
   /// 每次状态变更后触发，按 pending 先进先出启动。
   Future<void> _scheduler({bool force = false}) async {
     if (!mounted) return;
+    // 试用到期后不再自动放行等待中的任务；已经在下载的继续跑完。
+    if (!_ref.read(canDownloadProvider)) return;
     if (!force &&
         !_manualStartAll &&
         !SettingsStorage.instance.current.autoStartDownloads) {
@@ -246,6 +249,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     String? destinationDir,
     PostprocessingMode? postprocessing,
   }) async {
+    if (!_ref.read(canDownloadProvider)) return false;
     var taskDestination = destinationDir ?? '';
     // 占位行已被用户移除
     if (placeholderId != null && _find(placeholderId) == null) return false;
@@ -931,6 +935,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
 
   /// 继续已暂停的任务
   Future<void> resume(String id) async {
+    if (!_ref.read(canDownloadProvider)) return;
     final t = _find(id);
     if (t == null || !t.isPaused) return;
     _cancelRestart(id);
@@ -966,6 +971,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
 
   /// 手动重试失败/取消的任务（重置为 pending）
   Future<void> retry(String id) async {
+    if (!_ref.read(canDownloadProvider)) return;
     final t = _find(id);
     if (t == null) return;
     if (!t.isFailed && t.status != DownloadStatus.cancelled) return;
