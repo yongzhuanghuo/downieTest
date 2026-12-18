@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../../data/models/download_progress.dart';
 import '../../data/models/format_option.dart';
@@ -423,6 +424,10 @@ class YtDlpRunner {
 
     final settings = SettingsStorage.instance.current;
     final proxy = await _resolveProxy();
+    // Windows 下 yt-dlp 的 --paths temp 默认为空时 sanitize_path 返回 "."，
+    // 检查格式/临时文件会写到进程 cwd（从 Program Files 启动时无写权限）；
+    // 显式传入可写的系统临时目录，并让子进程 cwd 也落在这里。
+    final tempDir = Directory.systemTemp.path;
     debugPrint('[YtDlp] proxy: ${proxy.isEmpty ? 'direct' : proxy}');
     final effectiveConnections = connections > 0
         ? connections
@@ -474,6 +479,7 @@ class YtDlpRunner {
       if (proxy.isNotEmpty) ...['--proxy', proxy],
       '-f', effectiveFormatId,
       '-o', outputPath,
+      '--paths', 'temp:$tempDir',
       '--ffmpeg-location', actualFfmpegPath,
       // 自定义提取的 HLS/DASH：强制用原生分片下载器，--concurrent-fragments 才生效。
       // 默认的 ffmpeg HLS 下载是单连接顺序拉流，会慢一个数量级。
@@ -548,6 +554,8 @@ class YtDlpRunner {
       ytDlpPath,
       args,
       environment: _processEnv,
+      // 只在输出路径为绝对路径时改 cwd，避免相对输出路径被写到临时目录。
+      workingDirectory: p.isAbsolute(outputPath) ? tempDir : null,
     );
     final stdoutBuffer = StringBuffer();
     final stderrBuffer = StringBuffer();
@@ -1079,6 +1087,7 @@ class YtDlpRunner {
       ytDlpPath,
       args,
       environment: _processEnv,
+      workingDirectory: Directory.systemTemp.path,
     );
     final stdoutFuture = process.stdout.transform(utf8.decoder).join();
     final stderrFuture = process.stderr.transform(utf8.decoder).join();
@@ -1222,18 +1231,21 @@ class YtDlpRunner {
     }
 
     final options = <FormatOption>[];
-    final seenHeights = <int>{};
+    final seenVariants = <String>{};
 
     // 第二轮：处理视频流（自适应，需配音频）
     for (final v in videoStreams) {
       final height = (v['height'] as num?)?.toInt() ?? 0;
       if (height <= 0) continue;
 
-      // 同一清晰度只取最佳编码（优先 h264/mp4）
-      if (seenHeights.contains(height)) continue;
-
       final ext = v['ext']?.toString() ?? 'mp4';
       final vCodec = v['vcodec']?.toString() ?? '';
+      // 同一清晰度按容器各保留一个（如 1440p 同时有 MP4/WebM，交给
+      // selectFormatForDownload 按 preferMp4 选择）；同容器多个编码
+      // （h264/vp9/av01）时保留 yt-dlp 排序靠前的（h264 优先）。
+      final variantKey = '$height|${ext.toLowerCase()}';
+      if (!seenVariants.add(variantKey)) continue;
+
       final formatId = v['format_id']?.toString() ?? '';
 
       // 配对兼容的音频流
@@ -1272,7 +1284,6 @@ class YtDlpRunner {
           fps: fps,
         ),
       );
-      seenHeights.add(height);
     }
 
     // 第三轮：处理组合格式（自带音视频）
@@ -1281,6 +1292,11 @@ class YtDlpRunner {
       if (height <= 0) continue;
 
       final ext = c['ext']?.toString() ?? 'mp4';
+      final variantKey = '$height|${ext.toLowerCase()}';
+      // 已有同分辨率同容器的自适应流时不再重复列组合流（画质更好且
+      // 不会触发 yt-dlp 新视频 HLS 格式检测的临时文件写入）。
+      if (!seenVariants.add(variantKey)) continue;
+
       final formatId = c['format_id']?.toString() ?? '';
       final fileSize =
           (c['filesize'] as num?)?.toInt() ??
