@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/history/history_page.dart';
 import '../../macos/mac_window_shell.dart';
 import '../../macos/pages/mac_downloads_page.dart';
 import '../widgets/license_gate.dart';
@@ -14,7 +13,6 @@ class AppRoutes {
 
   static const String home = '/';
   static const String downloads = '/downloads';
-  static const String history = '/history';
   static const String settings = '/settings';
 }
 
@@ -39,13 +37,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             name: 'downloads',
             pageBuilder: (context, state) => const NoTransitionPage(
               child: MacDownloadsPage(),
-            ),
-          ),
-          GoRoute(
-            path: AppRoutes.history,
-            name: 'history',
-            pageBuilder: (context, state) => const NoTransitionPage(
-              child: HistoryPage(),
             ),
           ),
           GoRoute(

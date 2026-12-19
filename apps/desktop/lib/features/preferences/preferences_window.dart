@@ -19,22 +19,19 @@ import '../../macos/widgets/mac_window_panel.dart';
 import '../../shared/theme/design_tokens.dart';
 import '../downloads/download_provider.dart';
 import '../history/history_page.dart';
-import '../license/license_window.dart';
+import '../license/license_actions.dart';
 import '../settings/settings_provider.dart';
 
-/// Downie 4 风格「All Preferences」：12 个图标网格 + 面板 + 占位。
+/// 「偏好设置」窗口：侧栏分类 + 右侧面板。
 class PreferencesWindow extends ConsumerStatefulWidget {
-  /// macOS 侧栏布局；Windows 仍用图标网格。
-  final bool sidebar;
-
-  const PreferencesWindow({super.key, this.sidebar = false});
+  const PreferencesWindow({super.key});
 
   static Future<void> show(BuildContext context) async {
     await showMacFullWindow<void>(
       context: context,
       title: '偏好设置',
       size: const Size(940, 630),
-      child: const PreferencesWindow(sidebar: true),
+      child: const PreferencesWindow(),
     );
   }
 
@@ -43,29 +40,23 @@ class PreferencesWindow extends ConsumerStatefulWidget {
 }
 
 class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
-  int? _selected;
+  int _selected = 0;
   String _macSearch = '';
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.sidebar) _selected = 0;
-  }
-
   static const _items = <_PrefItem>[
-    _PrefItem('通用', Icons.settings_outlined, 0, true, Colors.blue),
-    _PrefItem('外观', Icons.palette_outlined, 1, true, Colors.purple),
-    _PrefItem('下载位置', Icons.folder_outlined, 2, true, Colors.orange),
-    _PrefItem('历史记录', Icons.history, 3, true, Colors.teal),
-    _PrefItem('浏览器扩展', Icons.extension_outlined, 4, true, Colors.indigo),
-    _PrefItem('后处理', Icons.tune, 5, true, Colors.grey),
-    _PrefItem('字幕与音频', Icons.subtitles_outlined, 6, true, Colors.deepOrange),
-    _PrefItem('代理服务器', Icons.vpn_lock_outlined, 7, true, Colors.green),
-    _PrefItem('支持站点', Icons.public, 8, true, Colors.lightBlue),
-    _PrefItem('搜索引擎', Icons.search, 9, true, Colors.blueAccent),
-    _PrefItem('家长控制与隐私', Icons.lock_outline, 10, true, Colors.amber),
-    _PrefItem('高级', Icons.build_outlined, 11, true, Colors.blueGrey),
-    _PrefItem('自定义集成', Icons.code, 12, true, Colors.deepPurple),
+    _PrefItem('通用', Icons.settings_outlined, 0, Colors.blue),
+    _PrefItem('外观', Icons.palette_outlined, 1, Colors.purple),
+    _PrefItem('下载位置', Icons.folder_outlined, 2, Colors.orange),
+    _PrefItem('历史记录', Icons.history, 3, Colors.teal),
+    _PrefItem('浏览器扩展', Icons.extension_outlined, 4, Colors.indigo),
+    _PrefItem('后处理', Icons.tune, 5, Colors.grey),
+    _PrefItem('字幕与音频', Icons.subtitles_outlined, 6, Colors.deepOrange),
+    _PrefItem('代理服务器', Icons.vpn_lock_outlined, 7, Colors.green),
+    _PrefItem('支持站点', Icons.public, 8, Colors.lightBlue),
+    _PrefItem('搜索引擎', Icons.search, 9, Colors.blueAccent),
+    _PrefItem('家长控制与隐私', Icons.lock_outline, 10, Colors.amber),
+    _PrefItem('高级', Icons.build_outlined, 11, Colors.blueGrey),
+    _PrefItem('自定义集成', Icons.code, 12, Colors.deepPurple),
   ];
 
   static const _titles = {
@@ -86,13 +77,12 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.sidebar) return _buildMacLayout(context);
-    return _selected == null ? _buildGrid(context) : _buildPane(context);
+    return _buildMacLayout(context);
   }
 
   Widget _buildMacLayout(BuildContext context) {
     final palette = MacPalette.of(context);
-    final selected = _selected ?? 0;
+    final selected = _selected;
     final title = _titles[selected] ?? '设置';
     final query = _macSearch.trim().toLowerCase();
     final items = query.isEmpty
@@ -156,7 +146,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
-                      onPressed: () => LicenseWindow.show(context),
+                      onPressed: () => showLicenseFlow(context),
                       icon: const Icon(Icons.key_outlined, size: 14),
                       label: const Text('授权…'),
                     ),
@@ -227,87 +217,6 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildGrid(BuildContext context) {
-    return Column(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xl,
-              vertical: AppSpacing.lg,
-            ),
-            child: Column(
-              children: [
-                _row(_items.sublist(0, 5)),
-                const _GridDivider(),
-                _row(_items.sublist(5, 9)),
-                const _GridDivider(),
-                _row(_items.sublist(9, 13)),
-              ],
-            ),
-          ),
-        ),
-        const Divider(height: 1),
-        Align(
-          alignment: Alignment.centerRight,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: TextButton.icon(
-              onPressed: () => LicenseWindow.show(context),
-              icon: const Icon(Icons.key_outlined, size: 14),
-              label: const Text('授权…'),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _row(List<_PrefItem> items) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final item in items)
-          SizedBox(
-            width: 120,
-            child: _PrefTile(
-              item: item,
-              onTap: () => setState(() => _selected = item.index),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildPane(BuildContext context) {
-    final title = _titles[_selected] ?? '设置';
-    return Column(
-      children: [
-        Container(
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          child: Row(
-            children: [
-              IconButton(
-                onPressed: () => setState(() => _selected = null),
-                tooltip: '返回',
-                icon: const Icon(Icons.chevron_left, size: 18),
-                constraints: const BoxConstraints.tightFor(width: 28, height: 30),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-        Expanded(child: _buildPaneContent(context, _selected!)),
-      ],
     );
   }
 
@@ -2370,93 +2279,9 @@ class _PrefItem {
   final String title;
   final IconData icon;
   final int index;
-  final bool available;
   final Color color;
 
-  const _PrefItem(
-    this.title,
-    this.icon,
-    this.index,
-    this.available,
-    this.color,
-  );
-}
-
-class _PrefTile extends StatefulWidget {
-  final _PrefItem item;
-  final VoidCallback? onTap;
-
-  const _PrefTile({required this.item, this.onTap});
-
-  @override
-  State<_PrefTile> createState() => _PrefTileState();
-}
-
-class _PrefTileState extends State<_PrefTile> {
-  bool _hovering = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final hover = dark ? AppTokens.hover : AppTokens.hoverLight;
-    final text = dark ? AppTokens.textPrimary : AppTokens.textPrimaryLight;
-    final secondary =
-        dark ? AppTokens.textSecondary : AppTokens.textSecondaryLight;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovering = true),
-      onExit: (_) => setState(() => _hovering = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Container(
-          height: 88,
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          decoration: BoxDecoration(
-            color: _hovering ? hover : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadius.panel),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                widget.item.icon,
-                size: 30,
-                color: widget.item.available
-                    ? widget.item.color
-                    : widget.item.color.withValues(alpha: 0.45),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                widget.item.title,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: widget.item.available ? text : secondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _GridDivider extends StatelessWidget {
-  const _GridDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-      child: Divider(
-        height: 1,
-        color: Theme.of(context).dividerColor.withValues(alpha: 0.6),
-      ),
-    );
-  }
+  const _PrefItem(this.title, this.icon, this.index, this.color);
 }
 
 class _MacSidebarItem extends StatelessWidget {

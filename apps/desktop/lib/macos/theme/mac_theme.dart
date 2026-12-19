@@ -13,7 +13,6 @@ class MacMetrics {
   static const double statusBarBottom = 8;
   static const double statusIconSize = 17;
   static const double emptyLogoSize = 132;
-  static const double rowHeight = 64;
 }
 
 class MacPalette {

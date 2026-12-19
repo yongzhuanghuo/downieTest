@@ -13,9 +13,9 @@ import 'theme/mac_theme.dart';
 import 'widgets/mac_status_bar.dart';
 import 'widgets/mac_title_bar.dart';
 
-/// macOS 主窗口外壳：透明标题栏、Downie 式背景和底部浮动条。
+/// 主窗口外壳：透明标题栏、背景和底部浮动条（macOS / Windows 共用）。
 ///
-/// 行为与 Windows 外壳共用 [WindowSession]；这里只决定 macOS 的外观。
+/// 行为由 [WindowSession] 提供，这里只决定窗口外观；Windows 额外绘制窗口控制按钮。
 class MacWindowShell extends ConsumerStatefulWidget {
   final String location;
   final Widget child;

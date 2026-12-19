@@ -5,11 +5,7 @@ import 'package:flutter/material.dart';
 import '../../features/downloads/web_capture_dialog.dart';
 import '../theme/design_tokens.dart';
 
-/// 主内容区：页面 + 底部条；自定义提取打开时以浮层对话框覆盖在页面之上。
-///
-/// Windows 没有像 macOS 那样为自定义提取单独开一个原生窗口，
-/// 用窗口内浮层模拟 Downie 的独立提取窗口；外观由调用方传入的
-/// [statusBar] 决定，Windows 和 macOS 外壳共用。
+/// 主内容区：页面 + 底部条；自定义提取窗口创建失败时以浮层覆盖在页面之上。
 class WindowContentFrame extends StatelessWidget {
   final Widget child;
   final Widget statusBar;

@@ -513,7 +513,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     final pending = List<CapturedMedia>.of(_pending);
     final request = widget.request;
     if (request != null) {
-      // 面板从 WindowShell 移除后 dispose 会解除 preventClose。
+      // 面板从主窗口外壳移除后 dispose 会解除 preventClose。
       UgePanelController.instance.close(request, pending);
     } else {
       Navigator.of(context).pop<List<CapturedMedia>>(pending);

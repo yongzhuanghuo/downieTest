@@ -2,7 +2,7 @@ import 'package:downie_test/data/models/download_task.dart';
 import 'package:downie_test/data/models/format_option.dart';
 import 'package:downie_test/features/downloads/download_provider.dart';
 import 'package:downie_test/features/downloads/widgets/download_row.dart';
-import 'package:downie_test/shared/theme/app_theme.dart';
+import 'package:downie_test/macos/theme/mac_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,7 +74,7 @@ Future<_RecordingNotifier> _pumpRow(
         }),
       ],
       child: MaterialApp(
-        theme: AppTheme.dark,
+        theme: MacThemeData.forBrightness(Brightness.dark),
         home: Scaffold(
           body: SizedBox(width: 900, child: DownloadRow(task: task)),
         ),

@@ -3,50 +3,27 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/platform/window_close_coordinator.dart';
 import '../../macos/mac_window_bridge.dart';
 import '../../shared/branding/app_brand.dart';
-import '../../shared/widgets/window_panel.dart';
 import 'help_content.dart';
-import 'support_dialog.dart';
 
 /// 帮助窗口：左侧主题列表 + 右侧内容，整窗铺开，不使用浮层卡片。
 class HelpWindow extends StatefulWidget {
-  /// 独立子窗口里由原生关窗；普通路由模式留空。
-  final VoidCallback? onClose;
-  final VoidCallback? onSupport;
+  /// 独立子窗口里由原生关窗。
+  final VoidCallback onClose;
 
-  /// 独立窗口用系统红黄绿关闭；Windows 和旧的内嵌页面保留右上角 X。
-  final bool showCloseButton;
+  /// 「联系支持」回调，由子窗口桥转给主窗口处理。
+  final VoidCallback onSupport;
 
   const HelpWindow({
     super.key,
-    this.onClose,
-    this.onSupport,
-    this.showCloseButton = true,
+    required this.onClose,
+    required this.onSupport,
   });
 
   static Future<void> show(BuildContext context) {
-    if (Platform.isMacOS || Platform.isWindows) {
-      // macOS / Windows 都在独立子窗口里打开，与主窗口互不嵌套。
-      return MacWindowBridge.instance.openHelp();
-    }
-    return showWindowPanel<void>(
-      context: context,
-      title: '帮助',
-      width: 920,
-      height: 620,
-      nonModal: true,
-      child: Builder(
-        builder: (panelContext) => HelpWindow(
-          showCloseButton: false,
-          onSupport: () {
-            WindowPanelScope.closePanel(panelContext);
-            SupportDialog.show(context);
-          },
-        ),
-      ),
-    );
+    // macOS / Windows 都在独立子窗口里打开，与主窗口互不嵌套。
+    return MacWindowBridge.instance.openHelp();
   }
 
   @override
@@ -58,31 +35,10 @@ class _HelpWindowState extends State<HelpWindow> {
   String _query = '';
   bool _closing = false;
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.onClose == null) {
-      WindowCloseCoordinator.instance.push(this, _close);
-    }
-  }
-
-  @override
-  void dispose() {
-    if (widget.onClose == null) {
-      WindowCloseCoordinator.instance.pop(this);
-    }
-    super.dispose();
-  }
-
   void _close() {
     if (_closing || !mounted) return;
     _closing = true;
-    final handler = widget.onClose;
-    if (handler != null) {
-      handler();
-      return;
-    }
-    Navigator.of(context).maybePop();
+    widget.onClose();
   }
 
   @override
@@ -111,28 +67,14 @@ class _HelpWindowState extends State<HelpWindow> {
         autofocus: true,
         child: Scaffold(
           backgroundColor: theme.colorScheme.surface,
-          body: Stack(
+          body: Row(
             children: [
-              Row(
-                children: [
-                  _buildSidebar(theme, topics),
-                  VerticalDivider(
-                    width: 1,
-                    color: theme.dividerColor.withValues(alpha: 0.4),
-                  ),
-                  Expanded(child: _buildContent(theme)),
-                ],
+              _buildSidebar(theme, topics),
+              VerticalDivider(
+                width: 1,
+                color: theme.dividerColor.withValues(alpha: 0.4),
               ),
-              if (widget.showCloseButton)
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: IconButton(
-                    tooltip: '关闭',
-                    icon: const Icon(Icons.close, size: 20),
-                    onPressed: _close,
-                  ),
-                ),
+              Expanded(child: _buildContent(theme)),
             ],
           ),
         ),
@@ -317,14 +259,7 @@ class _HelpWindowState extends State<HelpWindow> {
             ),
           ),
           TextButton(
-            onPressed: () {
-              final handler = widget.onSupport;
-              if (handler != null) {
-                handler();
-              } else {
-                SupportDialog.show(context);
-              }
-            },
+            onPressed: widget.onSupport,
             child: const Text('联系支持'),
           ),
         ],

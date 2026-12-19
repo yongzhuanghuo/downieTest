@@ -15,8 +15,8 @@ import '../../data/models/video_info.dart';
 import '../../shared/theme/design_tokens.dart';
 import '../../shared/widgets/window_panel.dart';
 import '../home/home_provider.dart';
+import '../license/license_actions.dart';
 import '../license/license_provider.dart';
-import '../license/license_window.dart';
 import '../settings/settings_provider.dart';
 import 'download_provider.dart';
 import 'duplicate_prompt.dart';
@@ -286,7 +286,7 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
                   : '全部 ${failures.length} 条链接都解析失败：${failures.first}';
     });
     if (trialBlocked) {
-      await LicenseWindow.show(context);
+      await showLicenseFlow(context);
     }
   }
 
@@ -417,7 +417,7 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
       _error = error == _trialEnded ? '14 天试用已结束，请输入授权码' : error;
     });
     if (error == _trialEnded) {
-      await LicenseWindow.show(context);
+      await showLicenseFlow(context);
     }
   }
 

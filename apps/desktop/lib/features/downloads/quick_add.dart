@@ -13,8 +13,8 @@ import '../../data/models/format_option.dart';
 import '../../data/models/video_info.dart';
 import '../help/support_dialog.dart';
 import '../home/home_provider.dart';
+import '../license/license_actions.dart';
 import '../license/license_provider.dart';
-import '../license/license_window.dart';
 import '../settings/settings_provider.dart';
 import 'add_urls_panel.dart';
 import 'download_provider.dart';
@@ -341,7 +341,7 @@ Future<QuickAddResult> _enqueueInfo(
   VoidCallback? onPrompt,
 }) async {
   if (!ref.read(canDownloadProvider)) {
-    await LicenseWindow.show(context);
+    await showLicenseFlow(context);
     return QuickAddResult.trialEnded;
   }
   final settings = ref.read(settingsProvider);

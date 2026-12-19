@@ -34,8 +34,9 @@ bash tools/generate_icons.sh                                        # 重新生�
   - `storage/`：Hive 设置（`settings_storage.dart`）、SQLite 下载历史（`downloads_dao.dart`）、站点 cookie（`site_cookies.dart` + `site_registry.dart`）
   - `license/`：许可证客户端（`license_client.dart`）
 - `data/models/` — 不可变数据模型（DownloadTask、VideoInfo、FormatOption 等）
-- `features/` — 按业务模块：`home/`（仅解析 provider）、`downloads/`（队列/添加链接/搜索/站点登录/用户自定义提取）、`license/`、`settings/`（设置 provider）、`preferences/`（12 图标设置窗口）、`history/`、`help/`
-- `shared/` — 路由（`routes/app_routes.dart`）、窗口壳（`widgets/window_shell.dart` + 标题栏/底部胶囊）、主题
+- `features/` — 按业务模块：`home/`（仅解析 provider）、`downloads/`（队列/添加链接/搜索/站点登录/用户自定义提取）、`license/`、`settings/`（设置 provider）、`preferences/`（侧栏设置窗口）、`history/`、`help/`
+- `macos/` — macOS / Windows 共用的窗口外壳、主题、页面与组件（标题栏、状态栏、偏好/历史/支持/试用锁屏等）
+- `shared/` — 路由、窗口行为 mixin（`widgets/window_session.dart`）、通用组件与主题 token
 
 状态用 **flutter_riverpod**（`StateNotifier` + `Provider`）；路由用 **go_router**（`ShellRoute` + 主窗口下载队列）。设置/历史/帮助是单窗口内的窗样式浮层，不是真多窗口。
 

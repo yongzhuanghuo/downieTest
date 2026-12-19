@@ -18,7 +18,6 @@ class MacHelpWindowApp extends StatelessWidget {
       darkTheme: MacThemeData.forBrightness(Brightness.dark),
       themeMode: ThemeMode.system,
       home: HelpWindow(
-        showCloseButton: false,
         onClose: () => unawaited(MacChildBridge.closeSelf()),
         onSupport: () => unawaited(MacChildBridge.callMain('help.support')),
       ),

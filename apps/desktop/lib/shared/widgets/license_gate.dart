@@ -31,7 +31,7 @@ class _LicenseGateState extends ConsumerState<LicenseGate> {
   @override
   void initState() {
     super.initState();
-    // 锁屏时 WindowShell 不会挂载，试用状态必须由闸门自己启动。
+    // 锁屏时 MacWindowShell 不会挂载，试用状态必须由闸门自己启动。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         unawaited(ref.read(trialProvider.notifier).ensureStarted());

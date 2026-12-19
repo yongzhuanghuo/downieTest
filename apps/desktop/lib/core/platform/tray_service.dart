@@ -9,7 +9,7 @@ import '../../shared/branding/app_brand.dart';
 
 /// 菜单栏 / 系统托盘图标（Downie 的菜单栏 popover 入口）。
 ///
-/// 菜单动作由 WindowShell 注入，避免核心层依赖 Riverpod / 页面。
+/// 菜单动作由主窗口外壳注入，避免核心层依赖 Riverpod / 页面。
 class TrayService with TrayListener {
   TrayService._();
 

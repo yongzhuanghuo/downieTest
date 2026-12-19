@@ -188,8 +188,7 @@ lib/
 │   │   │                          #    · 应用重启恢复：downloading/merging → pending
 │   │   │                          #    · 配额记录：下载成功后 recordSuccess() + state 更新
 │   │   │
-│   │   └── downloads_page.dart   #  - 下载队列 UI
-│   │                              #    · 任务卡片：状态图标 + 进度条 + 速度 + ETA
+│   │   └── widgets/download_row.dart  #  - 下载任务卡片：状态图标 + 进度条 + 速度 + ETA
 │   │                              #    · 操作按钮：取消/重试/移除/打开文件
 │   │                              #    · 清空已结束任务
 │   │
@@ -207,7 +206,6 @@ lib/
 │   │   │                          #   - LicenseNotifier: 激活/解绑/同步设备列表
 │   │   │                          #   - TrialNotifier: 14 天试用状态 + 打开窗口时刷新
 │   │   │
-│   │   ├── license_window.dart   #   - LicenseWindow.show(): 按授权状态分发
 │   │   ├── trial_window.dart     #   - TrialWindow: 试用大窗口 + 激活表单 + 找回说明
 │   │   ├── registered_window.dart#   - RegisteredWindow: 感谢注册 + 邮箱/许可证代码
 │   │   ├── device_dialog.dart    #   - DeviceDialog: 设备管理/解绑
@@ -229,11 +227,7 @@ lib/
     │                              #   - selectedNavIndexProvider: 当前选中索引
     │
     ├── theme/
-    │   ├── app_theme.dart        #   - Material 3 主题（亮色/暗色）
-    │   │                          #   - 种子色：深蓝 #1565C0
-    │   │                          #   - 卡片/按钮/输入框统一样式
-    │   │
-    │   └── app_colors.dart       #   - 补充颜色常量（下载状态色、VIP金色）
+    │   └── design_tokens.dart    #   - 间距/圆角/颜色等共享设计 token
     │
     └── widgets/
         └── app_shell.dart        #   - 应用主框架：侧边导航栏 + 主体内容
