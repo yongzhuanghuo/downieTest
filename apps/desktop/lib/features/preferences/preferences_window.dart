@@ -250,6 +250,14 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
               value: settings.notifyOnComplete,
               onChanged: notifier.setNotifyOnComplete,
             ),
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('下载完成后播放提示音'),
+              subtitle: const Text('下载完成播放提示音，失败时播放错误提示音'),
+              value: settings.playSounds,
+              onChanged: notifier.setPlaySounds,
+            ),
             const SizedBox(height: AppSpacing.lg),
             Text(
               '并行下载数：${settings.maxConcurrent}',
@@ -1647,13 +1655,6 @@ class _AdvancedPaneState extends ConsumerState<_AdvancedPane> {
           subtitle: const Text('yt-dlp 任务写入 info.json；内置插件任务写入基础字段'),
           value: settings.saveMetadataJson,
           onChanged: notifier.setSaveMetadataJson,
-        ),
-        SwitchListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: const Text('下载完成/失败播放提示音'),
-          value: settings.playSounds,
-          onChanged: notifier.setPlaySounds,
         ),
         SwitchListTile(
           dense: true,

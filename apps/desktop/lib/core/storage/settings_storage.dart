@@ -207,7 +207,7 @@ class AppSettings {
     this.chunkSizeMb = 0,
     this.throttleKbps = 0,
     this.saveMetadataJson = false,
-    this.playSounds = false,
+    this.playSounds = true,
     this.autoStartDownloads = true,
     this.showThumbnails = true,
     this.clearMissingHistory = false,
@@ -265,7 +265,7 @@ class AppSettings {
     chunkSizeMb: 0,
     throttleKbps: 0,
     saveMetadataJson: false,
-    playSounds: false,
+    playSounds: true,
     autoStartDownloads: true,
     showThumbnails: true,
     clearMissingHistory: false,
@@ -474,6 +474,11 @@ class SettingsStorage {
 
     final raw = _box?.get(_key);
     if (raw is Map) {
+      // 旧版本默认关闭提示音并会把 false 写入存档；升级后默认开启一次，
+      // 之后用户如果主动关闭，会带着 playSoundsConfigured 一起保存并生效。
+      final playSounds = raw['playSoundsConfigured'] == true
+          ? ((raw['playSounds'] as bool?) ?? true)
+          : true;
       _cache = AppSettings(
         downloadDir: (raw['downloadDir'] as String?) ?? '',
         maxConcurrent: (raw['maxConcurrent'] as num?)?.toInt() ?? 3,
@@ -518,7 +523,7 @@ class SettingsStorage {
         chunkSizeMb: (raw['chunkSizeMb'] as num?)?.toInt() ?? 0,
         throttleKbps: (raw['throttleKbps'] as num?)?.toInt() ?? 0,
         saveMetadataJson: (raw['saveMetadataJson'] as bool?) ?? false,
-        playSounds: (raw['playSounds'] as bool?) ?? false,
+        playSounds: playSounds,
         autoStartDownloads:
             (raw['autoStartDownloads'] as bool?) ?? true,
         showThumbnails: (raw['showThumbnails'] as bool?) ?? true,
@@ -633,6 +638,7 @@ class SettingsStorage {
       'throttleKbps': settings.throttleKbps,
       'saveMetadataJson': settings.saveMetadataJson,
       'playSounds': settings.playSounds,
+      'playSoundsConfigured': true,
       'autoStartDownloads': settings.autoStartDownloads,
       'showThumbnails': settings.showThumbnails,
       'clearMissingHistory': settings.clearMissingHistory,

@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
@@ -13,6 +12,7 @@ import 'package:window_manager/window_manager.dart';
 import '../../core/engine/cover_downloader.dart';
 import '../../core/engine/ytdlp_runner.dart';
 import '../../core/ffmpeg/ffmpeg_runner.dart';
+import '../../core/platform/download_sounds.dart';
 import '../../core/platform/file_reveal.dart';
 import '../../core/platform/notifications.dart';
 import '../../core/sites/plugin_registry.dart';
@@ -934,10 +934,12 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
       _cancelled.remove(task.id);
       final queuedRestart = _queuedRestarts.remove(task.id);
       final finishedStatus = _find(task.id)?.status;
-      if (SettingsStorage.instance.current.playSounds &&
-          (finishedStatus == DownloadStatus.completed ||
-              finishedStatus == DownloadStatus.failed)) {
-        unawaited(SystemSound.play(SystemSoundType.alert));
+      if (SettingsStorage.instance.current.playSounds) {
+        if (finishedStatus == DownloadStatus.completed) {
+          unawaited(DownloadSounds.playComplete());
+        } else if (finishedStatus == DownloadStatus.failed) {
+          unawaited(DownloadSounds.playFailed());
+        }
       }
       if (finishedStatus == DownloadStatus.failed) {
         unawaited(SystemNotifications.downloadFailed(task.title));
