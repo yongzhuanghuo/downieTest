@@ -31,6 +31,12 @@ class HlsTlsException extends HlsDownloadException {
   const HlsTlsException(super.message);
 }
 
+/// 连接/读取失败（代理端口不可用、TCP 被拒、超时等）。
+/// 调用方应回退到 yt-dlp，由它按自己的代理/TLS 实现再试。
+class HlsConnectionException extends HlsDownloadException {
+  const HlsConnectionException(super.message);
+}
+
 /// 已下载分片数、总分片数、已下载字节、瞬时速度（字节/秒）。
 typedef HlsProgressCallback =
     void Function(
@@ -81,6 +87,38 @@ class HlsDownloader {
     bool Function()? shouldCancel,
   }) async {
     final hasProxy = proxy != null && proxy.trim().isNotEmpty;
+    if (!hasProxy) {
+      return _downloadOnce(
+        url: url,
+        headers: headers,
+        connections: connections,
+        proxy: null,
+        onProgress: onProgress,
+        shouldCancel: shouldCancel,
+      );
+    }
+
+    Future<HlsDownloadResult> retryDirect(HlsDownloadException proxyError) async {
+      try {
+        return await _downloadOnce(
+          url: url,
+          headers: headers,
+          connections: connections,
+          proxy: null,
+          onProgress: onProgress,
+          shouldCancel: shouldCancel,
+        );
+      } on HlsCancelledException {
+        rethrow;
+      } on HlsUnsupportedException {
+        rethrow;
+      } on HlsDownloadException {
+        // 直连也不通（目标站点在当前网络下必须走代理）：把代理失败原因
+        // 交回调用方，由 yt-dlp 带代理兜底，别把原始 SocketException 抛给用户。
+        throw proxyError;
+      }
+    }
+
     try {
       return await _downloadOnce(
         url: url,
@@ -90,17 +128,12 @@ class HlsDownloader {
         onProgress: onProgress,
         shouldCancel: shouldCancel,
       );
-    } on HlsTlsException {
-      if (!hasProxy) rethrow;
+    } on HlsTlsException catch (e) {
       // Windows 上常见的系统代理/TLS 拦截问题：改直连再试一次。
-      return _downloadOnce(
-        url: url,
-        headers: headers,
-        connections: connections,
-        proxy: null,
-        onProgress: onProgress,
-        shouldCancel: shouldCancel,
-      );
+      return retryDirect(e);
+    } on HlsConnectionException catch (e) {
+      // 系统代理端口失效/拒绝连接：改直连再试一次。
+      return retryDirect(e);
     }
   }
 
@@ -235,26 +268,35 @@ class HlsDownloader {
       }
 
       var next = 0;
+      var abort = false;
       Future<void> worker() async {
         while (true) {
           if (shouldCancel?.call() ?? false) {
             throw const HlsCancelledException();
           }
+          if (abort) return;
           final index = next++;
           if (index >= totalSegments) return;
           final segment = parsed.segments[index];
           final file = File(
             '${tempDir!.path}/seg_$index.${segment.extension}',
           );
-          final bytes = await _downloadFile(
-            client,
-            segment.uri,
-            file,
-            headers,
-            shouldCancel,
-            rangeStart: segment.rangeStart,
-            rangeEnd: segment.rangeEnd,
-          );
+          final int bytes;
+          try {
+            bytes = await _downloadFile(
+              client,
+              segment.uri,
+              file,
+              headers,
+              shouldCancel,
+              rangeStart: segment.rangeStart,
+              rangeEnd: segment.rangeEnd,
+            );
+          } catch (_) {
+            // 通知其他 worker 别再领新分片；等它们收尾后再清理临时目录。
+            abort = true;
+            rethrow;
+          }
           downloadedBytes += bytes;
           doneSegments++;
           report();
@@ -323,39 +365,61 @@ class HlsDownloader {
   }
 
   /// 取清单文本，同时返回跟随重定向后的最终地址。
+  ///
+  /// TLS/连接类错误重试一次：代理链路偶发抖动很常见，一次重试就能避免
+  /// 直接掉到较慢的 yt-dlp 兜底。
   static Future<({String body, Uri finalUri})> _fetchText(
     HttpClient client,
     Uri uri,
     Map<String, String> headers,
     bool Function()? shouldCancel,
   ) async {
-    try {
-      final req = await client.getUrl(uri);
-      _applyHeaders(req, headers);
-      req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-      final resp = await req.close().timeout(const Duration(seconds: 30));
-      if (resp.statusCode != HttpStatus.ok) {
-        await resp.drain<void>();
-        throw HlsDownloadException('清单 HTTP ${resp.statusCode}');
-      }
+    const maxAttempts = 2;
+    for (var attempt = 1; ; attempt++) {
       if (shouldCancel?.call() ?? false) {
-        await resp.drain<void>();
         throw const HlsCancelledException();
       }
-      var finalUri = uri;
-      for (final redirect in resp.redirects) {
-        try {
-          finalUri = finalUri.resolveUri(redirect.location);
-        } catch (_) {
-          // 忽略无法解析的 Location，至少保留上一跳地址。
+      try {
+        final req = await client.getUrl(uri);
+        _applyHeaders(req, headers);
+        req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+        final resp = await req.close().timeout(const Duration(seconds: 30));
+        if (resp.statusCode != HttpStatus.ok) {
+          await resp.drain<void>();
+          throw HlsDownloadException('清单 HTTP ${resp.statusCode}');
         }
+        if (shouldCancel?.call() ?? false) {
+          await resp.drain<void>();
+          throw const HlsCancelledException();
+        }
+        var finalUri = uri;
+        for (final redirect in resp.redirects) {
+          try {
+            finalUri = finalUri.resolveUri(redirect.location);
+          } catch (_) {
+            // 忽略无法解析的 Location，至少保留上一跳地址。
+          }
+        }
+        final body = await utf8.decodeStream(
+          resp.timeout(const Duration(seconds: 60)),
+        );
+        return (body: body, finalUri: finalUri);
+      } on TlsException catch (e) {
+        if (attempt >= maxAttempts) {
+          throw HlsTlsException('清单 ${uri.host} TLS 握手失败: $e');
+        }
+      } on SocketException catch (e) {
+        if (attempt >= maxAttempts) {
+          throw HlsConnectionException('清单 ${uri.host} 连接失败: ${e.message}');
+        }
+      } on HttpException catch (e) {
+        if (attempt >= maxAttempts) {
+          throw HlsConnectionException('清单 ${uri.host} 请求失败: ${e.message}');
+        }
+      } on TimeoutException {
+        throw HlsConnectionException('清单 ${uri.host} 请求超时');
       }
-      final body = await utf8.decodeStream(
-        resp.timeout(const Duration(seconds: 60)),
-      );
-      return (body: body, finalUri: finalUri);
-    } on HandshakeException catch (e) {
-      throw HlsTlsException('清单 ${uri.host} TLS 握手失败: $e');
+      await Future<void>.delayed(Duration(milliseconds: 200 * attempt));
     }
   }
 
@@ -386,8 +450,14 @@ class HlsDownloader {
       final bytes = builder.takeBytes();
       await file.writeAsBytes(bytes, flush: true);
       return bytes.length;
-    } on HandshakeException catch (e) {
+    } on TlsException catch (e) {
       throw HlsTlsException('key ${uri.host} TLS 握手失败: $e');
+    } on SocketException catch (e) {
+      throw HlsConnectionException('key ${uri.host} 连接失败: ${e.message}');
+    } on HttpException catch (e) {
+      throw HlsConnectionException('key ${uri.host} 请求失败: ${e.message}');
+    } on TimeoutException {
+      throw HlsConnectionException('key ${uri.host} 请求超时');
     }
   }
 
@@ -464,9 +534,6 @@ class HlsDownloader {
         rethrow;
       } on HlsUnsupportedException {
         rethrow;
-      } on HandshakeException catch (e) {
-        // 重试也过不了 TLS 握手；交给上层决定是否改直连。
-        throw HlsTlsException('分片 ${uri.host} TLS 握手失败: $e');
       } catch (e) {
         lastError = e;
         try {
@@ -475,11 +542,22 @@ class HlsDownloader {
         try {
           if (await file.exists()) await file.delete();
         } catch (_) {}
+        // TLS 握手偶尔因代理/网络抖动失败，只重试一次，避免长时间卡住。
+        if (e is TlsException && attempt >= 2) break;
         if (attempt < maxAttempts) {
           await Future<void>.delayed(Duration(milliseconds: 250 * attempt));
         }
       }
     }
+    if (lastError is TlsException) {
+      throw HlsTlsException('分片 ${uri.host} TLS 握手失败: $lastError');
+    }
+    if (lastError is SocketException ||
+        lastError is HttpException ||
+        lastError is TimeoutException) {
+      throw HlsConnectionException('分片 ${uri.host} 连接失败: $lastError');
+    }
+    if (lastError is HlsDownloadException) throw lastError;
     throw HlsDownloadException('分片下载失败: $lastError');
   }
 

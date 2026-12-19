@@ -96,8 +96,14 @@ class SystemProxy {
 
   static Future<String?> _detectMacOS() async {
     try {
-      final result = await Process.run('scutil', ['--proxy']);
-      if (result.exitCode != 0) return null;
+      // 打包版从 Finder 启动时 PATH 可能不含 /usr/sbin，用绝对路径更稳。
+      final result = await Process.run('/usr/sbin/scutil', ['--proxy']);
+      if (result.exitCode != 0) {
+        debugPrint(
+          '[代理] scutil 退出码 ${result.exitCode}: ${result.stderr}',
+        );
+        return null;
+      }
       return parseScutilProxy(result.stdout.toString());
     } catch (e) {
       debugPrint('[代理] 读取 macOS 系统代理失败: $e');

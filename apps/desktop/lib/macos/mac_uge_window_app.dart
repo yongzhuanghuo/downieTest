@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/sites/custom_integration.dart';
 import '../core/storage/settings_storage.dart';
+import '../core/storage/uge_store.dart';
 import '../features/downloads/web_capture_dialog.dart';
 import 'mac_help_window_app.dart';
 import 'mac_menu_bar_app.dart';
@@ -42,6 +43,11 @@ Future<void> runMacChildWindow(List<String> args) async {
     await SettingsStorage.instance.init();
   } catch (e) {
     debugPrint('[子窗口] 设置初始化失败: $e');
+  }
+  try {
+    await UgeStore.instance.ensureLoaded();
+  } catch (e) {
+    debugPrint('[子窗口] 读取自定义提取状态失败: $e');
   }
   try {
     await CustomIntegrationsStore.instance.load();

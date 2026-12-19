@@ -154,6 +154,11 @@ class GenericWebPlugin extends SitePlugin {
     // AES 也不能交给 yt-dlp：它的纯 Python AES 实测只有 ~130 KB/s，
     // 16 个 2 秒分片要 22 秒，且 -N 加到 16 也没有提升。
     if (isHls) {
+      final hlsHost = Uri.tryParse(url)?.host ?? '';
+      debugPrint(
+        '[GenericWeb] HLS host=$hlsHost '
+        'proxy=${hlsProxy == null || hlsProxy.isEmpty ? 'direct' : hlsProxy}',
+      );
       try {
         final result = await HlsDownloader.download(
           url: url,
@@ -194,12 +199,18 @@ class GenericWebPlugin extends SitePlugin {
       } on HlsCancelledException {
         throw const SitePluginException('已取消', retryable: false);
       } on HlsTlsException catch (e) {
-        // 直连重试也失败：交给 yt-dlp（它的代理/TLS 实现不同）。
+        // 代理/直连都失败：交给 yt-dlp（它的代理/TLS 实现不同）。
         debugPrint('[GenericWeb] HLS TLS 失败，回退 yt-dlp: ${e.message}');
+      } on HlsConnectionException catch (e) {
+        debugPrint('[GenericWeb] HLS 连接失败，回退 yt-dlp: ${e.message}');
       } on HlsUnsupportedException catch (e) {
         debugPrint('[GenericWeb] HLS 不支持，回退 yt-dlp: ${e.message}');
       } on HlsDownloadException catch (e) {
         throw SitePluginException('HLS 下载失败: ${e.message}', retryable: true);
+      } catch (e) {
+        // 兜底：任何未归类的网络异常都交给 yt-dlp，别把原始 SocketException
+        // 直接甩到下载卡片上。
+        debugPrint('[GenericWeb] HLS 异常，回退 yt-dlp: $e');
       }
 
       // 直播 / BYTERANGE / 独立音轨等少数情况交给 yt-dlp。

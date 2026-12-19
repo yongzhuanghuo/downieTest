@@ -157,4 +157,57 @@ media.ts
       throwsA(isA<HlsUnsupportedException>()),
     );
   });
+
+  test('代理解析失败时自动改直连重试', () async {
+    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final deadPort = probe.port;
+    await probe.close();
+    final result = await HlsDownloader.download(
+      url: '$baseUrl/index.m3u8',
+      connections: 2,
+      proxy: 'http://127.0.0.1:$deadPort',
+    );
+    try {
+      expect(result.segments, 3);
+      expect(result.bytes, 16);
+    } finally {
+      await result.cleanup();
+    }
+  });
+
+  test('连接被拒时抛 HlsConnectionException 而非裸 SocketException', () async {
+    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final deadPort = probe.port;
+    await probe.close();
+    Object? caught;
+    try {
+      await HlsDownloader.download(
+        url: 'http://127.0.0.1:$deadPort/index.m3u8',
+        connections: 1,
+      );
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught, isA<HlsConnectionException>());
+  });
+
+  test('代理和直连都失败时抛 HlsConnectionException 交给 yt-dlp 兜底', () async {
+    final a = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final deadProxyPort = a.port;
+    await a.close();
+    final b = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final deadTargetPort = b.port;
+    await b.close();
+    Object? caught;
+    try {
+      await HlsDownloader.download(
+        url: 'http://127.0.0.1:$deadTargetPort/index.m3u8',
+        connections: 1,
+        proxy: 'http://127.0.0.1:$deadProxyPort',
+      );
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught, isA<HlsConnectionException>());
+  });
 }

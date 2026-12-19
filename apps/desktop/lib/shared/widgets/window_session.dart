@@ -56,6 +56,10 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         }
         return null;
       });
+      MacWindowBridge.instance.registerHandler('uge.help', (_) async {
+        unawaited(MacWindowBridge.instance.openHelp());
+        return null;
+      });
     }
     if (Platform.isMacOS) {
       _linkChannel.setMethodCallHandler(_onLinkCall);
@@ -521,6 +525,7 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (Platform.isMacOS || Platform.isWindows) {
       for (final name in const [
         'help.support',
+        'uge.help',
         'menubar.snapshot',
         'menubar.show',
         'menubar.add',

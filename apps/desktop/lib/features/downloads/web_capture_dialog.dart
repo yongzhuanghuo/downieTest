@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,12 +13,14 @@ import '../../core/platform/webview2.dart';
 import '../../macos/mac_window_bridge.dart';
 import '../../core/platform/window_close_coordinator.dart';
 import '../../core/sites/plugin_registry.dart';
-import '../../core/sites/plugins/generic_web_plugin.dart';
 import '../../core/sites/search_engines.dart';
+import '../../core/sites/uge_media_probe.dart';
 import '../../core/storage/settings_storage.dart';
+import '../../core/storage/uge_store.dart';
 import '../../features/help/help_window.dart';
 import '../../features/settings/settings_provider.dart';
 import '../../shared/theme/design_tokens.dart';
+import 'uge_scripts.dart';
 import 'webview_anti_debug.dart';
 
 const Color _ugeAccent = Color(0xFF0A84FF);
@@ -144,38 +147,50 @@ enum _SidebarMode { links, images, subtitles }
 
 class _CapturedItem {
   final String url;
-  final String kind; // hls / dash / direct / image / subtitle
   final String host;
-  final String title;
-  final int width;
-  final int height;
-  final int? bytes;
+  final String pageUrl;
+  String pageTitle;
+  final String userAgent;
+  final String source;
 
-  const _CapturedItem({
+  /// hls / dash / direct / audio / image / subtitle / unknown
+  String kind;
+
+  String contentType;
+  String title;
+  String? customTitle;
+  int width;
+  int height;
+  int? bytes;
+  String? filename;
+  UgeHlsManifest? manifest;
+
+  /// 用户手动改过媒体类型后，探测结果不再覆盖 kind。
+  bool kindOverridden = false;
+  bool probeRequested = false;
+  bool downloaded = false;
+
+  _CapturedItem({
     required this.url,
     required this.kind,
     required this.host,
     required this.title,
+    this.pageUrl = '',
+    this.pageTitle = '',
+    this.userAgent = '',
+    this.source = '',
+    this.contentType = '',
     this.width = 0,
     this.height = 0,
     this.bytes,
   });
 
-  _CapturedItem copyWith({int? bytes}) => _CapturedItem(
-        url: url,
-        kind: kind,
-        host: host,
-        title: title,
-        width: width,
-        height: height,
-        bytes: bytes ?? this.bytes,
-      );
-}
+  String get displayTitle {
+    final custom = customTitle?.trim() ?? '';
+    return custom.isNotEmpty ? custom : title;
+  }
 
-class _Bookmark {
-  final String title;
-  final String url;
-  const _Bookmark(this.title, this.url);
+  String get referer => pageUrl;
 }
 
 /// Downie 4 User-Guided Extraction 的 1:1 窗口。
@@ -226,7 +241,7 @@ class WebCaptureDialog extends ConsumerStatefulWidget {
         onAdd: onAdd,
         onQueuePage: onQueuePage,
       );
-      if (result != null || Platform.isMacOS) return result;
+      if (result != null) return result;
       debugPrint('[UGE] 独立窗口创建失败，回退到主窗口面板');
     }
     WebViewEnvironment? env;
@@ -273,6 +288,8 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
 
   final _addressController = TextEditingController();
   final _addressFocus = FocusNode();
+  final GlobalKey _addressBarKey = GlobalKey();
+  final TextEditingController _customUaController = TextEditingController();
   final _searchController = TextEditingController();
 
   InAppWebViewController? _webController;
@@ -285,14 +302,23 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   bool _canForward = false;
   bool _muted = false;
   bool _sidebarVisible = true;
-  bool _popupsEnabled = true;
+  bool _popupsEnabled = false;
   bool _compatibility = false;
   bool _mergeHls = true;
+  bool _warnOnClose = true;
+  int _imageClearingMode = 0;
+  int _imageSortingMode = 0;
+  String _customUa = '';
   // macOS 的 WKWebView 必须用 Safari UA；伪装 Chrome UA 会让 TikTok
   // 按 Chromium 路径渲染，页面可能只剩骨架、不初始化播放器。
-  String _uaMode = Platform.isMacOS ? 'safari' : 'chrome';
+  String _uaMode = Platform.isMacOS ? 'macos' : 'chrome';
   String _pageUrl = '';
   String _title = '';
+  int _blockedPopups = 0;
+  String _loadError = '';
+  bool _suppressCloseWarning = false;
+  bool _confirmingClose = false;
+  int _webViewGeneration = 0;
 
   _SidebarMode _mode = _SidebarMode.links;
   final Map<String, _CapturedItem> _links = <String, _CapturedItem>{};
@@ -300,163 +326,31 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   final Map<String, _CapturedItem> _subtitles = <String, _CapturedItem>{};
   final Set<String> _added = <String>{};
   final Set<String> _adding = <String>{};
+  final Set<String> _downloadingAssets = <String>{};
+  final Set<String> _downloadedAssets = <String>{};
+  final Map<String, double> _assetProgress = <String, double>{};
+  final Map<String, Future<UgeProbeResult?>> _probeFutures =
+      <String, Future<UgeProbeResult?>>{};
   final List<CapturedMedia> _pending = <CapturedMedia>[];
-  final List<_Bookmark> _bookmarks = <_Bookmark>[];
+  List<UgeBookmark> _bookmarks = <UgeBookmark>[];
   final Set<String> _dismissedBanners = <String>{};
   OverlayEntry? _popover;
+  OverlayEntry? _historyOverlay;
   bool _addingAll = false;
+  String? _resolvedProxy;
+  DateTime _proxyResolvedAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   bool _autoActive = false;
   DateTime? _autoStartedAt;
   DateTime? _firstMediaAt;
   Timer? _autoTimer;
 
-  String _cookiePage = '';
-  String _cookieValue = '';
+  final Map<String, String> _cookieCache = <String, String>{};
+  final Map<String, Future<Uint8List?>> _imageByteFutures =
+      <String, Future<Uint8List?>>{};
+  final Set<String> _manifestRequested = <String>{};
 
-  static const String _captureJs = r'''
-(function() {
-  if (window.__downloCaptureInstalled) return;
-  window.__downloCaptureInstalled = true;
-  const seen = new Set();
-  const seenAsset = new Set();
-  function absolute(url) {
-    try { return new URL(url, location.href).href; } catch (e) { return url; }
-  }
-  function report(raw) {
-    try {
-      if (!raw || typeof raw !== 'string') return;
-      const url = absolute(raw.trim());
-      if (!/^https?:/i.test(url)) return;
-      const lower = url.toLowerCase();
-      if (lower.indexOf('/media-audio-') >= 0 ||
-          lower.indexOf('mime_type=audio') >= 0 ||
-          lower.indexOf('mimetype=audio') >= 0) return;
-      // 站点用 Service Worker 伪造的虚拟清单（如 freedrama 的 /__ladder/1.m3u8），
-      // 离开页面就 404，不能当可下载地址。
-      if (lower.indexOf('/__ladder/') >= 0) return;
-      const manifest = lower.indexOf('.m3u8') >= 0 || lower.indexOf('.mpd') >= 0;
-      const direct = /\.(mp4|m4v|flv)(\?|#|$)/.test(lower) ||
-        lower.indexOf('mime_type=video') >= 0 ||
-        lower.indexOf('mimetype=video') >= 0 ||
-        lower.indexOf('/media-video-') >= 0 ||
-        lower.indexOf('/video/mp4') >= 0 ||
-        lower.indexOf('format=mp4') >= 0;
-      const audio = /\.(mp3|m4a|aac|flac|wav|ogg|opus|wma)(\?|#|$)/.test(lower);
-      const segment = lower.indexOf('.m4s') >= 0 ||
-        lower.indexOf('.ts') >= 0 || lower.indexOf('/segment') >= 0;
-      if (!manifest && !direct && !audio) return;
-      if (!manifest && segment) return;
-      if (seen.has(url)) return;
-      seen.add(url);
-      window.flutter_inappwebview.callHandler('media', url);
-    } catch (e) {}
-  }
-  function reportAsset(kind, url, extra) {
-    try {
-      if (!url || typeof url !== 'string') return;
-      const resolved = absolute(url.trim());
-      if (!/^https?:/i.test(resolved)) return;
-      if (seenAsset.has(resolved)) return;
-      seenAsset.add(resolved);
-      const payload = Object.assign({kind: kind, url: resolved}, extra || {});
-      window.flutter_inappwebview.callHandler('asset', JSON.stringify(payload));
-    } catch (e) {}
-  }
-  function reportSubtitle(url) {
-    try {
-      if (!url) return;
-      if (!/\.(vtt|srt|ass|ssa)(\?|#|$)/i.test(url)) return;
-      reportAsset('subtitle', url, {});
-    } catch (e) {}
-  }
-  const origFetch = window.fetch;
-  if (origFetch) {
-    window.fetch = function() {
-      try {
-        const a = arguments[0];
-        const u = a && a.url ? a.url : a;
-        report(u); reportSubtitle(u);
-      } catch (e) {}
-      return origFetch.apply(this, arguments);
-    };
-  }
-  const origOpen = XMLHttpRequest.prototype.open;
-  XMLHttpRequest.prototype.open = function(method, url) {
-    try { report(url); reportSubtitle(url); } catch (e) {}
-    return origOpen.apply(this, arguments);
-  };
-  const origSet = Element.prototype.setAttribute;
-  Element.prototype.setAttribute = function(name, value) {
-    try {
-      if (name === 'src' && value) { report(value); reportSubtitle(value); }
-    } catch (e) {}
-    return origSet.apply(this, arguments);
-  };
-  function walkJson(value, depth) {
-    if (!value || depth > 12) return;
-    if (typeof value === 'string') { report(value); reportSubtitle(value); return; }
-    if (Array.isArray(value)) { value.forEach(function(v) { walkJson(v, depth + 1); }); return; }
-    if (typeof value === 'object') {
-      Object.keys(value).forEach(function(k) { walkJson(value[k], depth + 1); });
-    }
-  }
-  function scanImages() {
-    try {
-      document.querySelectorAll('img').forEach(function(img) {
-        const w = img.naturalWidth || 0;
-        const h = img.naturalHeight || 0;
-        if (w >= 200 && h >= 120) {
-          reportAsset('image', img.currentSrc || img.src, {width: w, height: h});
-        }
-      });
-      const meta = document.querySelector(
-        'meta[property="og:image"], meta[property="og:image:url"], ' +
-        'meta[property="og:image:secure_url"]');
-      if (meta) reportAsset('image', meta.getAttribute('content'), {});
-    } catch (e) {}
-  }
-  function scanDom() {
-    try {
-      document.querySelectorAll('video, source, audio').forEach(function(el) {
-        report(el.currentSrc || el.src || el.getAttribute('src'));
-      });
-      const meta = document.querySelector(
-        'meta[property="og:video"], meta[property="og:video:url"], ' +
-        'meta[property="og:video:secure_url"], meta[name="twitter:player:stream"]');
-      if (meta) report(meta.getAttribute('content'));
-      document.querySelectorAll('script[type="application/ld+json"]').forEach(function(s) {
-        try { walkJson(JSON.parse(s.textContent || ''), 0); } catch (e) {}
-      });
-    } catch (e) {}
-  }
-  setInterval(function() {
-    try {
-      const entries = performance.getEntriesByType('resource');
-      for (let i = 0; i < entries.length; i++) {
-        report(entries[i].name);
-        reportSubtitle(entries[i].name);
-      }
-    } catch (e) {}
-  }, 1500);
-  setInterval(scanDom, 2000);
-  setInterval(scanImages, 2200);
-  setInterval(function() {
-    try {
-      document.querySelectorAll('video, audio').forEach(function(v) {
-        if (v.paused) v.play().catch(function(){});
-      });
-    } catch (e) {}
-  }, 1500);
-  document.addEventListener('playing', function(e) {
-    try { report(e.target.currentSrc || e.target.src); } catch (e) {}
-  }, true);
-  document.addEventListener('loadedmetadata', function(e) {
-    try { report(e.target.currentSrc || e.target.src); } catch (e) {}
-  }, true);
-  scanImages();
-})();
-''';
+
 
   @override
   void initState() {
@@ -466,6 +360,16 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     _webView2Missing = !isWebView2Available();
     _searchController.addListener(_onSearchChanged);
     _addressController.addListener(_onAddressChanged);
+    _addressFocus.addListener(_onAddressFocusChanged);
+    final store = UgeStore.instance;
+    if (store.loaded) {
+      _applyPersistedState(store.state);
+    } else {
+      unawaited(store.ensureLoaded().then((_) {
+        if (!mounted) return;
+        setState(() => _applyPersistedState(store.state));
+      }));
+    }
     if (!_webView2Missing && widget.url.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _addressFocus.requestFocus();
@@ -481,9 +385,44 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     }
     final request = widget.request;
     if (request != null) {
-      request.closeHandler = _close;
+      request.closeHandler = _handleCloseRequest;
       WindowCloseCoordinator.instance.push(this, _handleCloseRequest);
     }
+  }
+
+  void _applyPersistedState(UgePersistedState state) {
+    final prefs = state.preferences;
+    if (prefs.userAgentMode.isNotEmpty) {
+      _uaMode = _normalizeUaMode(prefs.userAgentMode);
+    }
+    _customUa = prefs.customUserAgent;
+    _customUaController.text = _customUa;
+    _popupsEnabled = prefs.popupsEnabled;
+    _compatibility = prefs.compatibilityLayer;
+    _mergeHls = prefs.mergeHlsStreams;
+    _muted = prefs.muted;
+    _sidebarVisible = prefs.sidebarVisible;
+    _warnOnClose = prefs.warnOnClose;
+    _imageClearingMode = prefs.imageClearingMode;
+    _imageSortingMode = prefs.imageSortingMode;
+    _bookmarks = List<UgeBookmark>.of(state.bookmarks);
+  }
+
+  UgePreferences get _currentPrefs => UgePreferences(
+        userAgentMode: _uaMode,
+        customUserAgent: _customUa,
+        popupsEnabled: _popupsEnabled,
+        compatibilityLayer: _compatibility,
+        mergeHlsStreams: _mergeHls,
+        muted: _muted,
+        sidebarVisible: _sidebarVisible,
+        warnOnClose: _warnOnClose,
+        imageClearingMode: _imageClearingMode,
+        imageSortingMode: _imageSortingMode,
+      );
+
+  void _persistPrefs() {
+    unawaited(UgeStore.instance.setPreferences(_currentPrefs));
   }
 
   @override
@@ -491,10 +430,13 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     widget.request?.closeHandler = null;
     _autoTimer?.cancel();
     _closePopover();
+    _closeHistoryOverlay();
     _searchController.removeListener(_onSearchChanged);
     _addressController.removeListener(_onAddressChanged);
+    _addressFocus.removeListener(_onAddressFocusChanged);
     _addressController.dispose();
     _addressFocus.dispose();
+    _customUaController.dispose();
     _searchController.dispose();
     WindowCloseCoordinator.instance.pop(this);
     super.dispose();
@@ -506,10 +448,62 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     }
   }
 
+  int _unaddedCount() {
+    final owners = _variantOwners();
+    var count = 0;
+    for (final item in _links.values) {
+      if (_mergeHls && owners.containsKey(item.url)) continue;
+      if (item.kind == 'unknown') continue;
+      if (!_added.contains(item.url)) count++;
+    }
+    return count;
+  }
+
   void _close() {
+    if (_closing || !mounted) return;
+    if (!_warnOnClose ||
+        _suppressCloseWarning ||
+        _confirmingClose ||
+        _unaddedCount() == 0) {
+      _finishClose();
+      return;
+    }
+    _confirmingClose = true;
+    unawaited(_confirmClose());
+  }
+
+  Future<void> _confirmClose() async {
+    try {
+      final count = _unaddedCount();
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('关闭用户自定义提取？'),
+          content: Text('还有 $count 个结果尚未加入下载队列，确定要关闭吗？'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      );
+      if (ok == true) _finishClose();
+    } finally {
+      _confirmingClose = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _finishClose() {
     if (_closing || !mounted) return;
     _closing = true;
     _closePopover();
+    _closeHistoryOverlay();
     final pending = List<CapturedMedia>.of(_pending);
     final request = widget.request;
     if (request != null) {
@@ -526,24 +520,72 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
 
   void _onAddressChanged() {
     if (mounted) setState(() {});
+    if (_historyOverlay != null) {
+      _historyOverlay?.markNeedsBuild();
+    }
+  }
+
+  void _onAddressFocusChanged() {
+    if (_addressFocus.hasFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_addressFocus.hasFocus) return;
+        final text = _addressController.text;
+        if (text.isNotEmpty) {
+          _addressController.selection =
+              TextSelection(baseOffset: 0, extentOffset: text.length);
+        }
+        _showHistoryOverlay();
+      });
+    }
   }
 
   String get _query => _searchController.text.trim().toLowerCase();
 
+  String _normalizeUaMode(String mode) {
+    switch (mode) {
+      case 'macos':
+      case 'safari':
+        return 'macos';
+      case 'ios':
+      case 'mobile':
+        return 'ios';
+      case 'custom':
+        return 'custom';
+      case 'chrome':
+      case 'default':
+        return 'chrome';
+      default:
+        return Platform.isMacOS ? 'macos' : 'chrome';
+    }
+  }
+
   String _currentUa() {
     switch (_uaMode) {
+      case 'macos':
       case 'safari':
         return _uaSafari;
-      case 'chrome':
-        return _uaChrome;
+      case 'ios':
       case 'mobile':
         return _uaMobile;
+      case 'chrome':
+      case 'default':
+        return _uaChrome;
+      case 'custom':
+        final custom = _customUa.trim();
+        if (custom.isNotEmpty) return custom;
+        return Platform.isMacOS ? _uaSafari : _uaChrome;
       default:
         return Platform.isMacOS ? _uaSafari : _uaChrome;
     }
   }
 
-  Future<void> _applyUa() async {
+  void _syncPopupFlag() {
+    unawaited(_webController?.evaluateJavascript(
+      source: 'window.__ugeAllowPopups = ${_popupsEnabled ? 'true' : 'false'};',
+    ));
+  }
+
+  Future<void> _applyUa({bool reload = true}) async {
     final ua = _currentUa();
     try {
       await _webController?.setSettings(
@@ -557,9 +599,9 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           mediaPlaybackRequiresUserGesture: false,
         ),
       );
-      await _webController?.reload();
+      if (reload) await _webController?.reload();
     } catch (e) {
-      debugPrint('[UGE] 应用 User-Agent 失败: $e');
+      debugPrint('[UGE] 应用浏览器设置失败: $e');
     }
   }
 
@@ -569,6 +611,17 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     final engine = ref.read(settingsProvider).searchEngine;
     final target = resolveAddressInput(value, engineId: engine);
     if (target.isEmpty) return;
+    _closeHistoryOverlay();
+    // 地址栏直接输入媒体链接：直接进入捕获列表，不再让浏览器打开播放器。
+    final directKind = UgeMediaClassifier.kindFromUrl(target);
+    if (directKind != null) {
+      _addressFocus.unfocus();
+      _addressController.text = target;
+      _captureUrl(target, source: 'address', forcedKind: directKind);
+      _toast('已识别到${UgeMediaClassifier.formatLabel(directKind, url: target)}链接');
+      if (mounted) setState(() {});
+      return;
+    }
     debugPrint('[UGE] navigate -> $target (controller=${_webController != null})');
     _addressFocus.unfocus();
     _addressController.text = target;
@@ -620,6 +673,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
 
   Future<void> _toggleMute() async {
     _muted = !_muted;
+    _persistPrefs();
     await _webController?.evaluateJavascript(
       source: _muted
           ? 'document.querySelectorAll("video,audio").forEach(function(m){m.muted=true;});'
@@ -659,34 +713,54 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     return '$bytes B';
   }
 
-  void _onMedia(String url) {
-    if (url.toLowerCase().contains('/__ladder/')) return;
-    final kind = detectMediaKind(url);
-    if (kind == null) return;
-    if (_links.containsKey(url)) return;
-    final uri = Uri.tryParse(url);
-    final host = uri?.host ?? '';
-    final ext = _extOf(url);
-    final String title;
-    if (kind == 'direct' || kind == 'audio') {
-      final name = _fileName(url);
-      title = name.isEmpty ? (kind == 'audio' ? '音频文件' : '视频文件') : name;
-    } else if (kind == 'hls') {
-      title = 'HLS Stream';
+  void _onMedia(String raw) {
+    if (raw.isEmpty) return;
+    Map<String, dynamic> data;
+    if (raw.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map) return;
+        data = Map<String, dynamic>.from(decoded);
+      } catch (_) {
+        return;
+      }
     } else {
-      title = 'DASH Stream';
+      data = <String, dynamic>{'url': raw};
     }
-    final item = _CapturedItem(
-      url: url,
-      kind: kind,
-      host: host,
-      title: title,
+    final url = data['url']?.toString().trim() ?? '';
+    if (url.isEmpty) return;
+    final contentType = data['contentType']?.toString() ?? '';
+    final lengthNum = data['contentLength'];
+    final contentLength = lengthNum is num ? lengthNum.toInt() : 0;
+    final source = data['source']?.toString() ?? '';
+    final kindHint = data['kind']?.toString() ?? '';
+    final probe = data['probe'] == true;
+    final classified = kindHint.isNotEmpty &&
+            kindHint != 'unknown'
+        ? kindHint
+        : (UgeMediaClassifier.kindFromContentType(contentType) ??
+            UgeMediaClassifier.kindFromUrl(url));
+    if (classified == 'image' || classified == 'subtitle') {
+      _onAsset(jsonEncode({
+        'kind': classified,
+        'url': url,
+        'contentType': contentType,
+        'title': data['title'] ?? '',
+      }));
+      return;
+    }
+    if (classified == null && !probe) return;
+    _captureUrl(
+      url,
+      source: source,
+      forcedKind: classified,
+      contentType: contentType,
+      contentLength: contentLength,
+      pageUrl: data['referer']?.toString(),
+      pageTitle: data['pageTitle']?.toString(),
+      title: data['title']?.toString(),
+      probe: probe,
     );
-    _firstMediaAt ??= DateTime.now();
-    if (!mounted) return;
-    setState(() => _links[url] = item);
-    debugPrint('[UGE] 捕获 $kind ${ext.isEmpty ? '' : '.$ext'} $url');
-    if (kind == 'direct' || kind == 'audio') unawaited(_loadSize(item));
   }
 
   void _onAsset(String raw) {
@@ -700,64 +774,120 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       return;
     }
     final kind = data['kind']?.toString() ?? '';
-    final url = data['url']?.toString() ?? '';
-    if (url.isEmpty) return;
-    final uri = Uri.tryParse(url);
-    if (uri == null) return;
-    final host = uri.host;
-    final name = _fileName(url);
-    if (kind == 'image') {
-      if (_images.containsKey(url) || _images.length >= 300) return;
-      final item = _CapturedItem(
-        url: url,
-        kind: 'image',
-        host: host,
-        title: name.isEmpty ? '图片' : name,
-        width: (data['width'] as num?)?.toInt() ?? 0,
-        height: (data['height'] as num?)?.toInt() ?? 0,
-      );
-      setState(() => _images[url] = item);
-      unawaited(_loadSize(item));
-    } else if (kind == 'subtitle') {
-      if (_subtitles.containsKey(url) || _subtitles.length >= 100) return;
-      final item = _CapturedItem(
-        url: url,
-        kind: 'subtitle',
-        host: host,
-        title: name.isEmpty ? '字幕' : name,
-      );
-      setState(() => _subtitles[url] = item);
-      unawaited(_loadSize(item));
-    }
+    if (kind != 'image' && kind != 'subtitle') return;
+    _captureUrl(
+      data['url']?.toString() ?? '',
+      source: 'asset',
+      forcedKind: kind,
+      contentType: data['contentType']?.toString() ?? '',
+      width: (data['width'] as num?)?.toInt() ?? 0,
+      height: (data['height'] as num?)?.toInt() ?? 0,
+      title: data['title']?.toString(),
+      pageUrl: data['referer']?.toString(),
+      pageTitle: data['pageTitle']?.toString(),
+    );
   }
 
-  Future<void> _loadSize(_CapturedItem item) async {
-    HttpClient? client;
-    try {
-      client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
-      final req = await client.headUrl(Uri.parse(item.url));
-      if (_pageUrl.isNotEmpty) {
-        req.headers.set(HttpHeaders.refererHeader, _pageUrl);
-        final cookie = await _cookieHeader();
-        if (cookie.isNotEmpty) {
-          req.headers.set(HttpHeaders.cookieHeader, cookie);
-        }
-      }
-      final resp = await req.close().timeout(const Duration(seconds: 8));
-      final length = resp.contentLength;
-      await resp.drain();
-      if (length > 0 && mounted) {
-        final map = _mapFor(item.kind);
-        if (map != null && map.containsKey(item.url)) {
-          setState(() => map[item.url] = item.copyWith(bytes: length));
-        }
-      }
-    } catch (_) {
-      // HEAD 失败不影响列表展示
-    } finally {
-      client?.close(force: true);
+  void _captureUrl(
+    String rawUrl, {
+    String source = '',
+    String? forcedKind,
+    String contentType = '',
+    int contentLength = 0,
+    int width = 0,
+    int height = 0,
+    String? title,
+    String? pageTitle,
+    String? pageUrl,
+    String? userAgent,
+    bool probe = false,
+  }) {
+    final url = rawUrl.trim();
+    if (url.isEmpty) return;
+    if (url.toLowerCase().contains('/__ladder/')) return;
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        !uri.hasScheme ||
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return;
     }
+    final normalizedType = UgeMediaClassifier.normalizeContentType(contentType);
+    final kind = (forcedKind != null && forcedKind.isNotEmpty && forcedKind != 'unknown')
+        ? forcedKind
+        : (UgeMediaClassifier.kindFromContentType(normalizedType) ??
+            UgeMediaClassifier.kindFromUrl(url) ??
+            'unknown');
+    if (kind == 'image') {
+      if (_imageClearingMode == 2) return;
+      if ((width > 0 || height > 0) && (width < 120 || height < 80)) return;
+      if (_images.length >= 300 && !_images.containsKey(url)) return;
+    } else if (kind == 'subtitle') {
+      if (_subtitles.length >= 100 && !_subtitles.containsKey(url)) return;
+    } else {
+      if (_links.length >= 200 && !_links.containsKey(url)) return;
+    }
+    final effectivePageUrl = (pageUrl != null && pageUrl.isNotEmpty)
+        ? pageUrl
+        : (_pageUrl.isNotEmpty ? _pageUrl : widget.url);
+    final effectivePageTitle =
+        (pageTitle != null && pageTitle.isNotEmpty) ? pageTitle : _title;
+    final effectiveUa =
+        (userAgent != null && userAgent.isNotEmpty) ? userAgent : _currentUa();
+    final map = kind == 'image'
+        ? _images
+        : (kind == 'subtitle' ? _subtitles : _links);
+    final existing = map[url];
+    if (existing != null) {
+      if (!mounted) return;
+      setState(() {
+        if (normalizedType.isNotEmpty && existing.contentType.isEmpty) {
+          existing.contentType = normalizedType;
+        }
+        if (contentLength > 0 &&
+            (existing.bytes == null || existing.bytes! <= 0)) {
+          existing.bytes = contentLength;
+        }
+        if (width > existing.width) existing.width = width;
+        if (height > existing.height) existing.height = height;
+        if (title != null &&
+            title.trim().isNotEmpty &&
+            existing.customTitle == null &&
+            existing.filename == null) {
+          existing.filename = title.trim();
+        }
+      });
+      if (!existing.probeRequested) {
+        unawaited(_probeItem(existing, fetchManifest: existing.kind == 'hls'));
+      }
+      return;
+    }
+    final item = _CapturedItem(
+      url: url,
+      kind: kind,
+      host: uri.host,
+      title: _defaultTitle(url, kind, effectivePageTitle, filename: title),
+      pageUrl: effectivePageUrl,
+      pageTitle: effectivePageTitle,
+      userAgent: effectiveUa,
+      source: source,
+      contentType: normalizedType,
+      width: width,
+      height: height,
+      bytes: contentLength > 0 ? contentLength : null,
+    );
+    _firstMediaAt ??= DateTime.now();
+    if (!mounted) return;
+    setState(() => map[url] = item);
+    final ext = _extOf(url);
+    debugPrint(
+      '[UGE] 捕获 $kind ${ext.isEmpty ? '' : '.$ext'} $url'
+      '${source.isEmpty ? '' : ' ($source)'}',
+    );
+    unawaited(_probeItem(item, fetchManifest: kind == 'hls'));
   }
+
+  _CapturedItem? _findItem(String url) =>
+      _links[url] ?? _images[url] ?? _subtitles[url];
 
   Map<String, _CapturedItem>? _mapFor(String kind) {
     if (kind == 'image') return _images;
@@ -765,35 +895,323 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     return _links;
   }
 
-  Future<String> _cookieHeader() async {
-    final page = _pageUrl;
+  void _removeItemSilently(_CapturedItem item, {bool toast = false}) {
+    if (!mounted) return;
+    setState(() {
+      _links.remove(item.url);
+      _images.remove(item.url);
+      _subtitles.remove(item.url);
+      _added.remove(item.url);
+      _downloadedAssets.remove(item.url);
+    });
+    _probeFutures.removeWhere((key, _) => key.startsWith('${item.url}|'));
+    if (toast) _toast('已移除');
+  }
+
+  String _defaultTitle(
+    String url,
+    String kind,
+    String pageTitle, {
+    String? filename,
+    UgeHlsManifest? manifest,
+  }) {
+    var raw = filename?.trim() ?? '';
+    if (raw.isEmpty) raw = _fileName(url);
+    var clean = raw.trim();
+    try {
+      clean = Uri.decodeComponent(clean);
+    } catch (_) {}
+    final generic = RegExp(
+      r'^(index|master|playlist|manifest|video|stream|prog_index|chunklist|output|media)(\.|$)',
+      caseSensitive: false,
+    );
+    final useName = clean.isNotEmpty && !generic.hasMatch(clean);
+    final page = pageTitle.trim();
+    switch (kind) {
+      case 'image':
+        return useName ? clean : '图片';
+      case 'subtitle':
+        return useName ? clean : '字幕';
+      case 'audio':
+        return useName ? clean : '音频文件';
+      case 'direct':
+        return useName ? clean : '视频文件';
+      case 'hls':
+        if (useName) return clean;
+        return page.isNotEmpty ? page : 'HLS Stream';
+      case 'dash':
+        if (useName) return clean;
+        return page.isNotEmpty ? page : 'DASH Stream';
+      case 'unknown':
+        return page.isNotEmpty ? page : '正在识别…';
+      default:
+        return useName ? clean : (page.isNotEmpty ? page : '媒体');
+    }
+  }
+
+  Future<String> _resolveProxy() async {
+    final now = DateTime.now();
+    if (_resolvedProxy != null &&
+        now.difference(_proxyResolvedAt) < const Duration(seconds: 15)) {
+      return _resolvedProxy!;
+    }
+    final value = await UgeProxy.resolve();
+    _resolvedProxy = value;
+    _proxyResolvedAt = now;
+    return value;
+  }
+
+  Future<String> _cookieHeaderFor(String page) async {
     if (page.isEmpty || page == 'about:blank') return '';
-    if (_cookiePage == page && _cookieValue.isNotEmpty) return _cookieValue;
+    final cached = _cookieCache[page];
+    if (cached != null) return cached;
     try {
       final cookies = await CookieManager.instance(
         webViewEnvironment: widget.environment,
       ).getCookies(url: WebUri(page));
-      _cookiePage = page;
-      _cookieValue = cookies.map((c) => '${c.name}=${c.value}').join('; ');
+      final value = cookies.map((c) => '${c.name}=${c.value}').join('; ');
+      _cookieCache[page] = value;
+      return value;
     } catch (e) {
       debugPrint('[UGE] 获取 Cookie 失败: $e');
+      return '';
     }
-    return _cookieValue;
+  }
+
+  String _mergeCookies(String first, String second) {
+    if (first.isEmpty) return second;
+    if (second.isEmpty) return first;
+    final merged = <String, String>{};
+    for (final part in '$first; $second'.split(';')) {
+      final trimmed = part.trim();
+      if (trimmed.isEmpty) continue;
+      final eq = trimmed.indexOf('=');
+      final name = eq > 0 ? trimmed.substring(0, eq) : trimmed;
+      merged[name] = trimmed;
+    }
+    return merged.values.join('; ');
+  }
+
+  Future<Uint8List?> _loadImageBytes(_CapturedItem item) {
+    return _imageByteFutures.putIfAbsent(item.url, () async {
+      HttpClient? client;
+      try {
+        final headers = await _headersForItem(item);
+        final proxy = await _resolveProxy();
+        client = UgeProxy.createClient(
+          proxy,
+          connectionTimeout: const Duration(seconds: 12),
+        );
+        final req = await client.getUrl(Uri.parse(item.url)).timeout(
+              const Duration(seconds: 12),
+            );
+        headers.forEach((key, value) {
+          if (key.isEmpty || value.isEmpty) return;
+          try {
+            req.headers.set(key, value);
+          } catch (_) {}
+        });
+        final resp = await req.close().timeout(const Duration(seconds: 15));
+        if (resp.statusCode != 200 && resp.statusCode != 206) {
+          await resp.drain<void>().timeout(const Duration(seconds: 5));
+          return null;
+        }
+        final builder = BytesBuilder(copy: false);
+        var total = 0;
+        await for (final chunk in resp.timeout(const Duration(seconds: 20))) {
+          builder.add(chunk);
+          total += chunk.length;
+          if (total > 24 * 1024 * 1024) break;
+        }
+        return builder.takeBytes();
+      } catch (e) {
+        debugPrint('[UGE] 图片预览加载失败: $e');
+        return null;
+      } finally {
+        client?.close(force: true);
+      }
+    });
+  }
+
+  Future<Map<String, String>> _headersForItem(_CapturedItem item) async {
+    final referer = item.pageUrl.isNotEmpty
+        ? item.pageUrl
+        : (_pageUrl.isNotEmpty ? _pageUrl : widget.url);
+    final mediaHost = Uri.tryParse(item.url)?.host ?? '';
+    final pageHost = Uri.tryParse(referer)?.host ?? '';
+    // 只发送浏览器实际会发给目标地址的 Cookie：同源时合并页面 Cookie，
+    // 跨域 CDN 仅发送 CDN 域名自己的 Cookie，避免把页面登录态泄露给第三方。
+    var cookie = await _cookieHeaderFor(item.url);
+    if (mediaHost.isEmpty || mediaHost == pageHost) {
+      cookie = _mergeCookies(await _cookieHeaderFor(referer), cookie);
+    }
+    final ua = item.userAgent.isNotEmpty ? item.userAgent : _currentUa();
+    return <String, String>{
+      if (referer.isNotEmpty && referer != 'about:blank') 'Referer': referer,
+      if (ua.isNotEmpty) 'User-Agent': ua,
+      if (cookie.isNotEmpty) 'Cookie': cookie,
+    };
+  }
+
+  Future<void> _probeItem(
+    _CapturedItem item, {
+    bool fetchManifest = false,
+  }) async {
+    item.probeRequested = true;
+    final key = '${item.url}|$fetchManifest';
+    final future = _probeFutures.putIfAbsent(key, () async {
+      final proxy = await _resolveProxy();
+      final headers = await _headersForItem(item);
+      return UgeMediaProbe.probe(
+        item.url,
+        headers: headers,
+        proxy: proxy,
+        fetchManifest: fetchManifest,
+      );
+    });
+    UgeProbeResult? result;
+    try {
+      result = await future;
+    } catch (_) {
+      result = null;
+    }
+    if (!mounted) return;
+    final current = _findItem(item.url);
+    if (current == null) return;
+    if (result == null) {
+      if (current.kind == 'unknown' && !fetchManifest) {
+        _removeItemSilently(current);
+      }
+      return;
+    }
+    final probed = result.kind ?? '';
+    var skipManifestFetch = false;
+    setState(() {
+      final ct = result!.contentType;
+      if (ct.isNotEmpty) current.contentType = ct;
+      if (result.contentLength != null && result.contentLength! > 0) {
+        current.bytes = result.contentLength;
+      }
+      if (result.filename != null &&
+          result.filename!.trim().isNotEmpty &&
+          current.filename == null) {
+        current.filename = result.filename;
+      }
+      if (result.manifest != null) current.manifest = result.manifest;
+      if (!current.kindOverridden && probed.isNotEmpty) {
+        final target = probed;
+        if (target == 'image' && current.kind != 'image') {
+          _mapFor(current.kind)?.remove(current.url);
+          current.kind = 'image';
+          _images[current.url] = current;
+        } else if (target == 'subtitle' && current.kind != 'subtitle') {
+          _mapFor(current.kind)?.remove(current.url);
+          current.kind = 'subtitle';
+          _subtitles[current.url] = current;
+        } else if (target != 'image' &&
+            target != 'subtitle' &&
+            current.kind != target &&
+            _links.containsKey(current.url)) {
+          current.kind = target;
+        }
+      }
+      if (current.kind == 'unknown' && probed.isEmpty) {
+        skipManifestFetch = true;
+      }
+      if (current.customTitle == null) {
+        current.title = _defaultTitle(
+          current.url,
+          current.kind,
+          current.pageTitle,
+          filename: current.filename,
+          manifest: current.manifest,
+        );
+      }
+    });
+    if (current.kind == 'unknown' && probed.isEmpty) {
+      _removeItemSilently(current);
+      return;
+    }
+    if (current.kind == 'hls' &&
+        current.manifest == null &&
+        !fetchManifest &&
+        !skipManifestFetch &&
+        !_manifestRequested.contains(current.url)) {
+      _manifestRequested.add(current.url);
+      unawaited(_probeItem(current, fetchManifest: true));
+    }
+    _maybeAutoSelect();
   }
 
   Future<CapturedMedia> _mediaFromItem(_CapturedItem item) async {
-    final pageUrl = _pageUrl.isNotEmpty ? _pageUrl : widget.url;
-    final cookie = await _cookieHeader();
-    final host = Uri.tryParse(pageUrl)?.host ?? '';
+    final pageUrl = item.pageUrl.isNotEmpty
+        ? item.pageUrl
+        : (_pageUrl.isNotEmpty ? _pageUrl : widget.url);
+    final mediaHost = Uri.tryParse(item.url)?.host ?? '';
+    final pageHost = Uri.tryParse(pageUrl)?.host ?? '';
+    var cookie = await _cookieHeaderFor(item.url);
+    if (mediaHost.isEmpty || mediaHost == pageHost) {
+      cookie = _mergeCookies(await _cookieHeaderFor(pageUrl), cookie);
+    }
+    final host = pageHost.isNotEmpty ? pageHost : item.host;
     return CapturedMedia(
       url: item.url,
-      kind: item.kind,
+      kind: item.kind == 'unknown' ? 'direct' : item.kind,
       pageUrl: pageUrl,
-      title: _title.isNotEmpty ? _title : host,
+      title: item.displayTitle.isNotEmpty ? item.displayTitle : host,
       referer: pageUrl,
       cookie: cookie,
-      userAgent: _currentUa(),
+      userAgent: item.userAgent.isNotEmpty ? item.userAgent : _currentUa(),
     );
+  }
+
+  /// HLS master 清单里的子流 URL -> 根清单 URL，用于「合并相关 HLS 流」折叠。
+  Map<String, String> _variantOwners() {
+    final owners = <String, String>{};
+    for (final root in _links.values) {
+      final manifest = root.manifest;
+      if (manifest == null || !manifest.isMaster) continue;
+      for (final variant in manifest.variants) {
+        owners[variant.uri.toString()] = root.url;
+      }
+    }
+    return owners;
+  }
+
+  Future<void> _renameItem(_CapturedItem item) async {
+    final controller = TextEditingController(text: item.displayTitle);
+    final value = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('重命名'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          style: const TextStyle(fontSize: 13),
+          onSubmitted: (text) => Navigator.of(ctx).pop(text),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value == null || !mounted) return;
+    final trimmed = value.trim();
+    setState(() {
+      if (trimmed.isEmpty) {
+        item.customTitle = null;
+      } else {
+        item.customTitle = trimmed;
+      }
+    });
   }
 
   void _showItemDetails(_CapturedItem item, BuildContext anchor) {
@@ -804,45 +1222,76 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
 
     Widget row(String label, String value) {
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 52,
+              width: 56,
               child: Text(label,
                   style: TextStyle(fontSize: 11, color: secondary)),
             ),
             Expanded(
-              child: Text(value,
-                  style: TextStyle(fontSize: 11.5, color: fg)),
+              child: SelectableText(
+                value,
+                style: TextStyle(fontSize: 11.5, color: fg),
+              ),
             ),
           ],
         ),
       );
     }
 
+    final manifest = item.manifest;
+    final formatParts = <String>[
+      UgeMediaClassifier.formatLabel(
+        item.kind,
+        contentType: item.contentType,
+        url: item.url,
+      ),
+      if (item.contentType.isNotEmpty) item.contentType,
+    ];
+    final extraRows = <Widget>[
+      row('类型', formatParts.join(' · ')),
+      if (item.bytes != null) row('大小', _formatBytes(item.bytes!)),
+      if (item.width > 0 && item.height > 0)
+        row('分辨率', '${item.width}×${item.height}'),
+      if (manifest != null && manifest.summary.isNotEmpty)
+        row('清单', manifest.summary),
+      row('站点', item.host.isEmpty ? '-' : item.host),
+      if (item.pageUrl.isNotEmpty)
+        row(
+          '提取来源',
+          item.pageTitle.isNotEmpty
+              ? '${item.pageTitle}\n${item.pageUrl}'
+              : item.pageUrl,
+        ),
+    ];
+
     _showPopover(
       anchor,
-      380,
+      400,
       Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(item.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: fg)),
+            Text(
+              item.displayTitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: fg,
+              ),
+            ),
             const SizedBox(height: 6),
-            row('类型', item.kind.toUpperCase()),
-            if (item.bytes != null) row('大小', _formatBytes(item.bytes!)),
-            row('站点', item.host.isEmpty ? '-' : item.host),
+            ...extraRows,
             const SizedBox(height: 4),
+            Text('链接', style: TextStyle(fontSize: 11, color: secondary)),
+            const SizedBox(height: 2),
             SelectableText(
               item.url,
               maxLines: 4,
@@ -852,8 +1301,10 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                 color: secondary,
               ),
             ),
-            const SizedBox(height: 10),
-            Row(
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 2,
+              runSpacing: 2,
               children: [
                 TextButton.icon(
                   onPressed: () {
@@ -865,21 +1316,43 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                   label: const Text('复制链接',
                       style: TextStyle(fontSize: 11)),
                 ),
+                TextButton.icon(
+                  onPressed: () {
+                    _closePopover();
+                    unawaited(_renameItem(item));
+                  },
+                  icon: const Icon(Icons.edit_outlined, size: 13),
+                  label: const Text('重命名',
+                      style: TextStyle(fontSize: 11)),
+                ),
+                TextButton.icon(
+                  onPressed: () {
+                    _closePopover();
+                    _removeItemSilently(item, toast: true);
+                  },
+                  icon: const Icon(Icons.delete_outline, size: 13),
+                  label: const Text('移除',
+                      style: TextStyle(fontSize: 11)),
+                ),
               ],
             ),
           ],
         ),
       ),
-      maxHeight: 360,
+      maxHeight: 440,
     );
   }
 
   Future<void> _addItem(_CapturedItem item) async {
-    if (_added.contains(item.url) || _adding.contains(item.url)) return;
     if (item.kind == 'image' || item.kind == 'subtitle') {
-      _toast('图片/字幕下载暂未接入队列');
+      await _downloadAsset(item);
       return;
     }
+    if (item.kind == 'unknown') {
+      _toast('正在识别链接类型，请稍候');
+      return;
+    }
+    if (_added.contains(item.url) || _adding.contains(item.url)) return;
     _adding.add(item.url);
     if (mounted) setState(() {});
     final media = await _mediaFromItem(item);
@@ -901,9 +1374,130 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     if (error != null) _toast('添加失败：$error');
   }
 
+  String _assetPreferredName(_CapturedItem item) {
+    final custom = item.customTitle?.trim() ?? '';
+    if (custom.isNotEmpty) return custom;
+    if (item.filename != null && item.filename!.trim().isNotEmpty) {
+      return item.filename!.trim();
+    }
+    if (item.kind == 'subtitle') {
+      final name = item.title.trim();
+      if (name.isNotEmpty && name != '字幕') return name;
+      if (item.pageTitle.trim().isNotEmpty) {
+        return '${item.pageTitle.trim()} 字幕';
+      }
+    } else if (item.kind == 'image') {
+      final name = item.title.trim();
+      if (name.isNotEmpty && name != '图片') return name;
+    }
+    return '';
+  }
+
+  Future<void> _downloadAsset(_CapturedItem item) async {
+    if (item.kind != 'image' && item.kind != 'subtitle') return;
+    if (_downloadingAssets.contains(item.url) ||
+        _downloadedAssets.contains(item.url)) {
+      return;
+    }
+    if (!mounted) return;
+    _downloadingAssets.add(item.url);
+    _assetProgress[item.url] = 0;
+    setState(() {});
+    final headers = await _headersForItem(item);
+    final proxy = await _resolveProxy();
+    final dir = await SettingsStorage.instance.current.resolveDownloadDir();
+    var lastProgressUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+    try {
+      final result = await UgeAssetDownloader.download(
+        url: item.url,
+        directory: dir,
+        headers: headers,
+        proxy: proxy,
+        preferredName: _assetPreferredName(item),
+        kind: item.kind,
+        onProgress: (received, total) {
+          if (!mounted) return;
+          final now = DateTime.now();
+          if (now.difference(lastProgressUpdate) <
+                  const Duration(milliseconds: 120) &&
+              total != null &&
+              received < total) {
+            return;
+          }
+          lastProgressUpdate = now;
+          setState(() {
+            _assetProgress[item.url] =
+                (total != null && total > 0) ? received / total : 0;
+          });
+        },
+        shouldCancel: () => !mounted,
+      );
+      _downloadingAssets.remove(item.url);
+      _assetProgress.remove(item.url);
+      _downloadedAssets.add(item.url);
+      item.downloaded = true;
+      if (mounted) setState(() {});
+      final name = result.path.split(Platform.pathSeparator).last;
+      _toast('已保存 $name');
+    } on UgeAssetException catch (e) {
+      _downloadingAssets.remove(item.url);
+      _assetProgress.remove(item.url);
+      if (mounted) setState(() {});
+      if (!e.cancelled) _toast('下载失败：${e.message}');
+    } catch (e) {
+      _downloadingAssets.remove(item.url);
+      _assetProgress.remove(item.url);
+      if (mounted) setState(() {});
+      _toast('下载失败：$e');
+    }
+  }
+
+  Future<void> _downloadAllAssets(
+    List<_CapturedItem> items, {
+    required String label,
+  }) async {
+    if (_addingAll) return;
+    final pending = items
+        .where((item) =>
+            !_downloadedAssets.contains(item.url) &&
+            !_downloadingAssets.contains(item.url))
+        .toList();
+    if (pending.isEmpty) return;
+    _addingAll = true;
+    if (mounted) setState(() {});
+    var failed = 0;
+    for (final item in pending) {
+      await _downloadAsset(item);
+      if (!_downloadedAssets.contains(item.url)) failed++;
+      if (!mounted) return;
+    }
+    _addingAll = false;
+    if (mounted) {
+      setState(() {});
+      if (failed == 0) {
+        _toast('已下载 ${pending.length} 个$label');
+      } else {
+        _toast('已下载 ${pending.length - failed} 个$label，失败 $failed 个');
+      }
+    }
+  }
+
   Future<void> _addAll() async {
     if (_addingAll) return;
-    final items = _filteredLinks.where((e) => !_added.contains(e.url)).toList();
+    if (_mode == _SidebarMode.images) {
+      await _downloadAllAssets(_filteredImages, label: '图片');
+      return;
+    }
+    if (_mode == _SidebarMode.subtitles) {
+      await _downloadAllAssets(_filteredSubtitles, label: '字幕');
+      return;
+    }
+    final items = _filteredLinks
+        .where((e) =>
+            e.kind != 'unknown' &&
+            !_added.contains(e.url) &&
+            !_adding.contains(e.url))
+        .toList();
     if (items.isEmpty) return;
     _addingAll = true;
     if (mounted) setState(() {});
@@ -911,6 +1505,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     for (final item in items) {
       await _addItem(item);
       if (!_added.contains(item.url)) failed++;
+      if (!mounted) return;
     }
     _addingAll = false;
     if (mounted) {
@@ -931,11 +1526,19 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           final removed = _links.keys.toSet();
           _added.removeAll(removed);
           _links.clear();
+          _manifestRequested.clear();
           break;
         case _SidebarMode.images:
+          _downloadedAssets.removeAll(_images.keys);
+          _downloadingAssets.removeAll(_images.keys);
+          _assetProgress.removeWhere((key, _) => _images.containsKey(key));
+          _imageByteFutures.removeWhere((key, _) => _images.containsKey(key));
           _images.clear();
           break;
         case _SidebarMode.subtitles:
+          _downloadedAssets.removeAll(_subtitles.keys);
+          _downloadingAssets.removeAll(_subtitles.keys);
+          _assetProgress.removeWhere((key, _) => _subtitles.containsKey(key));
           _subtitles.clear();
           break;
       }
@@ -952,17 +1555,37 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     );
   }
 
-  List<_CapturedItem> get _filteredLinks => _filter(_links.values);
-  List<_CapturedItem> get _filteredImages => _filter(_images.values);
+  List<_CapturedItem> _visibleLinkItems() {
+    final owners = _variantOwners();
+    return _links.values.where((item) {
+      if (_mergeHls && owners.containsKey(item.url)) return false;
+      return true;
+    }).toList();
+  }
+
+  List<_CapturedItem> get _filteredLinks => _filter(_visibleLinkItems());
+  List<_CapturedItem> get _filteredImages {
+    final list = _filter(_images.values);
+    if (_imageSortingMode == 1) {
+      list.sort((a, b) {
+        final areaA = a.width * a.height;
+        final areaB = b.width * b.height;
+        return areaB.compareTo(areaA);
+      });
+    }
+    return list;
+  }
+
   List<_CapturedItem> get _filteredSubtitles => _filter(_subtitles.values);
 
   List<_CapturedItem> _filter(Iterable<_CapturedItem> items) {
     final q = _query;
     final list = items.where((item) {
       if (q.isEmpty) return true;
-      return item.title.toLowerCase().contains(q) ||
+      return item.displayTitle.toLowerCase().contains(q) ||
           item.host.toLowerCase().contains(q) ||
-          item.url.toLowerCase().contains(q);
+          item.url.toLowerCase().contains(q) ||
+          item.contentType.toLowerCase().contains(q);
     }).toList();
     return list;
   }
@@ -980,11 +1603,38 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
 
   void _setMode(_SidebarMode mode) {
     _closePopover();
+    _closeHistoryOverlay();
     _searchController.clear();
     setState(() {
       _mode = mode;
       _sidebarVisible = true;
     });
+    _persistPrefs();
+  }
+
+  void _maybeAutoSelect() {
+    if (!mounted || !_autoActive || _closing) return;
+    final first = _firstMediaAt;
+    if (first == null) return;
+    if (DateTime.now().difference(first) < const Duration(seconds: 4)) return;
+    final best = _bestCandidate();
+    if (best == null) return;
+    _autoActive = false;
+    _autoTimer?.cancel();
+    unawaited(() async {
+      await _addItem(best);
+      if (!mounted) return;
+      final ok = _added.contains(best.url) ||
+          (widget.onAdd == null &&
+              _pending.any((media) => media.url == best.url));
+      if (ok) {
+        _suppressCloseWarning = true;
+        _finishClose();
+      } else {
+        _autoActive = false;
+        setState(() {});
+      }
+    }());
   }
 
   void _tickAuto() {
@@ -993,16 +1643,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     final first = _firstMediaAt;
     if (first != null) {
       if (now.difference(first) >= const Duration(seconds: 4)) {
-        final best = _bestCandidate();
-        if (best != null) {
-          _autoActive = false;
-          _autoTimer?.cancel();
-          unawaited(() async {
-            await _addItem(best);
-            if (mounted) _close();
-          }());
-          return;
-        }
+        _maybeAutoSelect();
       }
     } else if (_autoStartedAt != null &&
         now.difference(_autoStartedAt!) >= const Duration(seconds: 18)) {
@@ -1013,12 +1654,39 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   }
 
   _CapturedItem? _bestCandidate() {
-    for (final kind in const ['hls', 'dash', 'direct', 'audio']) {
-      for (final item in _links.values) {
-        if (item.kind == kind) return item;
+    final owners = _variantOwners();
+    final candidates = _links.values
+        .where((item) =>
+            item.kind != 'unknown' &&
+            !(_mergeHls && owners.containsKey(item.url)))
+        .toList();
+    if (candidates.isEmpty) return null;
+    int score(_CapturedItem item) {
+      var value = 0;
+      if (item.manifest?.isMaster == true) value += 10000000;
+      switch (item.kind) {
+        case 'hls':
+          value += 500000;
+          break;
+        case 'dash':
+          value += 400000;
+          break;
+        case 'direct':
+          value += 300000;
+          break;
+        case 'audio':
+          value += 100000;
+          break;
+        default:
+          break;
       }
+      final size = item.bytes ?? 0;
+      value += (size > 0 ? (size > 500000000 ? 500000000 : size) : 0) ~/ 2000;
+      return value;
     }
-    return null;
+
+    candidates.sort((a, b) => score(b).compareTo(score(a)));
+    return candidates.first;
   }
 
   @override
@@ -1065,6 +1733,10 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                         children: [
                           if (_showSupportBanner)
                             _buildSupportBanner(context),
+                          if (_blockedPopups > 0)
+                            _buildBlockedPopupBanner(dark),
+                          if (_loadError.isNotEmpty)
+                            _buildLoadErrorBanner(dark),
                           Expanded(child: _buildWebView(web)),
                         ],
                       ),
@@ -1111,7 +1783,10 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
               alignment: Alignment.centerLeft,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
-                child: _buildAddressBar(dark),
+                child: KeyedSubtree(
+                  key: _addressBarKey,
+                  child: _buildAddressBar(dark),
+                ),
               ),
             ),
           ),
@@ -1446,70 +2121,314 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     final cb = widget.onQueuePage;
     final url = _pageUrl;
     if (cb == null || url.isEmpty || url == 'about:blank') return;
-    _close();
+    _suppressCloseWarning = true;
+    _finishClose();
     await cb(url);
+  }
+
+  void _recordHistoryVisit(String url) {
+    if (url.isEmpty || url == 'about:blank') return;
+    final uri = Uri.tryParse(url);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return;
+    }
+    final host = uri.host;
+    final title = _title.trim();
+    unawaited(UgeStore.instance.recordHistory(
+      url: url,
+      title: title,
+      host: host,
+    ));
+  }
+
+  void _onMainFrameLoadStart(String? rawUrl) {
+    final url = rawUrl ?? '';
+    if (url.isEmpty) return;
+    _syncAddress(url);
+    _loadError = '';
+    _blockedPopups = 0;
+    _cookieCache.clear();
+    _title = '';
+    // 新页面重新捕获结果；图片是否保留遵循「图片清理」选项。
+    final removedMedia = <String>{
+      ..._links.keys,
+      ..._subtitles.keys,
+    };
+    _links.clear();
+    _subtitles.clear();
+    _manifestRequested.clear();
+    _added.clear();
+    _adding.clear();
+    _downloadedAssets.removeAll(removedMedia);
+    if (_imageClearingMode == 1 || _imageClearingMode == 2) {
+      final removedImages = _images.keys.toSet();
+      _imageByteFutures.removeWhere((key, _) => removedImages.contains(key));
+      _images.clear();
+      _downloadedAssets.removeAll(removedImages);
+    }
+  }
+
+  void _onTitleChanged(String? title) {
+    if (title == null || title.isEmpty || !mounted) return;
+    setState(() {
+      _title = title;
+      final pageUrl = _pageUrl;
+      if (pageUrl.isNotEmpty) {
+        for (final item in _links.values) {
+          if (item.pageUrl == pageUrl && item.pageTitle.isEmpty) {
+            item.pageTitle = title;
+            if (item.customTitle == null) {
+              item.title = _defaultTitle(
+                item.url,
+                item.kind,
+                title,
+                filename: item.filename,
+                manifest: item.manifest,
+              );
+            }
+          }
+        }
+      }
+    });
+    final uri = Uri.tryParse(_pageUrl);
+    if (uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https')) {
+      unawaited(UgeStore.instance.updateHistoryTitle(
+        url: _pageUrl,
+        title: title,
+      ));
+      unawaited(UgeStore.instance.recordHistory(
+        url: _pageUrl,
+        title: title,
+        host: uri.host,
+      ));
+    }
+  }
+
+  void _onDownloadStart(DownloadStartRequest request) {
+    final url = request.url.toString();
+    if (url.isEmpty || url == 'about:blank') return;
+    final mime = request.mimeType?.trim() ?? '';
+    final kind = UgeMediaClassifier.kindFromContentType(mime) ??
+        UgeMediaClassifier.kindFromUrl(url) ??
+        UgeMediaClassifier.kindFromDisposition(request.contentDisposition);
+    final lowerMime = UgeMediaClassifier.normalizeContentType(mime);
+    if (kind == null &&
+        lowerMime.isNotEmpty &&
+        lowerMime != 'application/octet-stream' &&
+        lowerMime != 'binary/octet-stream') {
+      // PDF / 压缩包等非媒体下载不加入提取结果。
+      return;
+    }
+    if (kind == 'image' || kind == 'subtitle') {
+      _captureUrl(
+        url,
+        source: 'download',
+        forcedKind: kind,
+        contentType: mime,
+        contentLength: request.contentLength > 0 ? request.contentLength : 0,
+        title: request.suggestedFilename,
+        pageUrl: _pageUrl,
+        pageTitle: _title,
+      );
+      return;
+    }
+    _captureUrl(
+      url,
+      source: 'download',
+      forcedKind: kind,
+      contentType: mime,
+      contentLength: request.contentLength > 0 ? request.contentLength : 0,
+      title: request.suggestedFilename,
+      pageUrl: _pageUrl,
+      pageTitle: _title,
+      probe: kind == null,
+    );
+  }
+
+  void _onInterceptedRequest(WebResourceRequest request) {
+    final url = request.url.toString();
+    if (url.isEmpty) return;
+    if (url.toLowerCase().contains('/__ladder/')) return;
+    final kind = UgeMediaClassifier.kindFromUrl(url);
+    if (kind == null || kind == 'image' || kind == 'subtitle') return;
+    _captureUrl(url, source: 'intercept', forcedKind: kind);
+  }
+
+  Future<void> _openPopup(CreateWindowAction action) async {
+    if (!mounted) return;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => Dialog(
+          insetPadding: const EdgeInsets.all(20),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            width: 880,
+            height: 580,
+            child: _UgePopupWindow(
+              windowId: action.windowId,
+              request: action.request,
+              environment: widget.environment,
+              userAgent: _currentUa(),
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('[UGE] 打开弹窗失败: $e');
+    }
+  }
+
+  Widget _buildBlockedPopupBanner(bool dark) {
+    final bg = dark ? const Color(0xFF3A2E1A) : const Color(0xFFFFF4D6);
+    final fg = dark ? const Color(0xFFFFD479) : const Color(0xFF8A5A00);
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      color: bg,
+      child: Row(
+        children: [
+          Icon(Icons.block, size: 14, color: fg),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '已拦截 $_blockedPopups 个弹出窗口',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: fg),
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _popupsEnabled = true;
+                _blockedPopups = 0;
+              });
+              _persistPrefs();
+              _syncPopupFlag();
+              unawaited(_applyUa(reload: false));
+            },
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 22),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text('允许弹窗', style: TextStyle(fontSize: 11, color: fg)),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _blockedPopups = 0),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Icon(Icons.close, size: 14, color: fg),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildWebView(Color background) {
     if (_webView2Missing) return _buildWebView2Missing(background);
+    final scripts = <UserScript>[
+      UserScript(
+        source: 'window.__ugeAllowPopups = ${_popupsEnabled ? 'true' : 'false'};',
+        injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        forMainFrameOnly: false,
+      ),
+      UserScript(
+        source: kWebViewAntiDebugJs,
+        injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        forMainFrameOnly: false,
+      ),
+      if (_compatibility)
+        UserScript(
+          source: kUgeCompatibilityJs,
+          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+          forMainFrameOnly: false,
+        ),
+      UserScript(
+        source: kUgeCaptureJs,
+        injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        forMainFrameOnly: false,
+      ),
+    ];
+    final initialUrl = _pageUrl.isNotEmpty ? _pageUrl : widget.url;
     return InAppWebView(
+      key: ValueKey('uge-webview-$_webViewGeneration'),
       webViewEnvironment: widget.environment,
       initialUrlRequest: URLRequest(
-        url: WebUri(widget.url.isEmpty ? 'about:blank' : widget.url),
+        url: WebUri(initialUrl.isEmpty ? 'about:blank' : initialUrl),
       ),
       initialSettings: InAppWebViewSettings(
         javaScriptEnabled: true,
         userAgent: _currentUa(),
+        // 关闭弹窗时交给 WebKit 原生拦截并让站点走当前页 fallback；
+        // 开启时由 onCreateWindow 用应用内辅助 WebView 接管。
         javaScriptCanOpenWindowsAutomatically: _popupsEnabled,
         supportMultipleWindows: _popupsEnabled,
         mediaPlaybackRequiresUserGesture: false,
         allowsBackForwardNavigationGestures: true,
+        useOnDownloadStart: Platform.isMacOS,
+        useShouldInterceptRequest: Platform.isWindows,
       ),
-      initialUserScripts: UnmodifiableListView<UserScript>([
-        UserScript(
-          source: kWebViewAntiDebugJs,
-          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-        ),
-        UserScript(
-          source: _captureJs,
-          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-        ),
-      ]),
+      initialUserScripts: UnmodifiableListView<UserScript>(scripts),
       onWebViewCreated: (controller) {
         debugPrint('[UGE] WebView created');
         _webController = controller;
         controller.addJavaScriptHandler(
-          handlerName: 'media',
+          handlerName: 'ugeMedia',
           callback: (args) {
             if (args.isNotEmpty) _onMedia(args.first.toString());
             return true;
           },
         );
         controller.addJavaScriptHandler(
-          handlerName: 'asset',
+          handlerName: 'ugeAsset',
           callback: (args) {
             if (args.isNotEmpty) _onAsset(args.first.toString());
             return true;
           },
         );
+        controller.addJavaScriptHandler(
+          handlerName: 'ugePopupAttempt',
+          callback: (args) {
+            if (!_popupsEnabled && mounted) {
+              setState(() => _blockedPopups++);
+              debugPrint('[UGE] 已拦截弹出窗口: ${args.isNotEmpty ? args.first : ''}');
+            }
+            return true;
+          },
+        );
       },
       onCreateWindow: (controller, action) async {
-        if (!_popupsEnabled) return false;
-        final url = action.request.url;
-        final value = url?.toString() ?? '';
-        // OAuth 登录常见 window.open('about:blank') + 写入表单的写法：
-        // 把 about:blank 载入主窗口会清空当前页面，登录反而必挂；忽略它，
-        // 让页面的登录逻辑继续在原窗口跑（或在选项里关闭弹窗走 fallback）。
-        if (url == null || value == 'about:blank' || value.startsWith('about:')) {
-          debugPrint('[UGE] 忽略 about:blank 登录弹窗');
-          return false;
+        final value = action.request.url?.toString() ?? '';
+        if (!_popupsEnabled) {
+          if (mounted) setState(() => _blockedPopups++);
+          debugPrint('[UGE] 已拦截弹出窗口: $value');
+          // 返回 true 表示已处理，阻止 flutter_inappwebview 默认把弹窗
+          // URL 载入当前 WebView（返回 false 会触发插件的 defaultBehaviour）。
+          return true;
         }
-        await controller.loadUrl(urlRequest: URLRequest(url: url));
-        return false;
+        unawaited(_openPopup(action));
+        return true;
       },
+      onDownloadStartRequest: (controller, request) {
+        _onDownloadStart(request);
+      },
+      shouldInterceptRequest: Platform.isWindows
+          ? (controller, request) async {
+              _onInterceptedRequest(request);
+              return null;
+            }
+          : null,
       onLoadStart: (controller, url) {
-        debugPrint('[UGE] loadStart ${url?.toString()}');
-        if (url != null) _syncAddress(url.toString());
+        final value = url?.toString() ?? '';
+        debugPrint('[UGE] loadStart $value');
+        _onMainFrameLoadStart(value);
         if (mounted) {
           setState(() {
             _loading = true;
@@ -1518,8 +2437,13 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         }
       },
       onLoadStop: (controller, url) {
-        debugPrint('[UGE] loadStop ${url?.toString()}');
-        if (url != null) _syncAddress(url.toString());
+        final value = url?.toString() ?? '';
+        debugPrint('[UGE] loadStop $value');
+        if (value.isNotEmpty && value != 'about:blank') {
+          _syncAddress(value);
+          _cookieCache.clear();
+          _recordHistoryVisit(value);
+        }
         if (mounted) {
           setState(() {
             _loading = false;
@@ -1533,6 +2457,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                 'document.querySelectorAll("video,audio").forEach(function(m){m.muted=true;});',
           ));
         }
+        _maybeAutoSelect();
       },
       onProgressChanged: (controller, progress) {
         if (!mounted) return;
@@ -1542,19 +2467,70 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         });
       },
       onUpdateVisitedHistory: (controller, url, isReload) {
-        if (url != null) _syncAddress(url.toString());
+        if (url != null) {
+          final value = url.toString();
+          _syncAddress(value);
+          if (value != 'about:blank') _recordHistoryVisit(value);
+        }
         unawaited(_updateNavState());
       },
       onTitleChanged: (controller, title) {
-        if (title != null && title.isNotEmpty && mounted) {
-          setState(() => _title = title);
-        }
+        _onTitleChanged(title);
       },
       onReceivedError: (controller, request, error) {
         debugPrint(
           '[UGE] 加载错误 ${request.url}: ${error.type} ${error.description}',
         );
+        if (mounted && request.isForMainFrame == true) {
+          setState(() {
+            _loading = false;
+            _loadError = error.description.isNotEmpty
+                ? '页面加载失败：${error.description}'
+                : '页面加载失败';
+          });
+        }
       },
+    );
+  }
+
+  Widget _buildLoadErrorBanner(bool dark) {
+    final bg = dark ? const Color(0xFF3A1F1F) : const Color(0xFFFFEAEA);
+    final fg = dark ? const Color(0xFFFF9F9F) : const Color(0xFFB3261E);
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      color: bg,
+      child: Row(
+        children: [
+          Icon(Icons.error_outline, size: 14, color: fg),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              _loadError,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11.5, color: fg),
+            ),
+          ),
+          TextButton(
+            onPressed: () => unawaited(_reload()),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 22),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text('重试', style: TextStyle(fontSize: 11, color: fg)),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _loadError = ''),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Icon(Icons.close, size: 14, color: fg),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1607,30 +2583,77 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       return _buildImagesGrid(dark);
     }
     final items = _currentItems;
-    if (items.isEmpty) return const SizedBox.expand();
+    if (items.isEmpty) return _buildSidebarEmpty(dark);
     return ListView.builder(
       padding: EdgeInsets.zero,
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
+        final isLink = _mode == _SidebarMode.links;
         return _UgeRow(
           key: ValueKey('${_mode.name}:${item.url}'),
           item: item,
           dark: dark,
           added: _added.contains(item.url),
           adding: _adding.contains(item.url),
-          showAdd: _mode == _SidebarMode.links,
+          showAdd: isLink,
+          showDownload: !isLink,
+          downloading: _downloadingAssets.contains(item.url),
+          downloadProgress: _assetProgress[item.url],
+          downloaded: _downloadedAssets.contains(item.url),
           onAdd: () => _addItem(item),
+          onDownload: () => _downloadAsset(item),
           onInfo: () => _showItemDetails(item, context),
+          onRename: () => unawaited(_renameItem(item)),
+          onRemove: () => _removeItemSilently(item, toast: true),
           subtitle: _rowSubtitle(item),
         );
       },
     );
   }
 
+  Widget _buildSidebarEmpty(bool dark) {
+    final secondary =
+        dark ? AppTokens.textTertiary : const Color(0xFF8E8E93);
+    final text = switch (_mode) {
+      _SidebarMode.images => '暂未发现图片',
+      _SidebarMode.subtitles => '暂未发现字幕',
+      _SidebarMode.links => '打开页面并播放视频\n捕获到的媒体会显示在这里',
+    };
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _mode == _SidebarMode.images
+                  ? Icons.photo_library_outlined
+                  : (_mode == _SidebarMode.subtitles
+                      ? Icons.subtitles_outlined
+                      : Icons.download_outlined),
+              size: 28,
+              color: secondary,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.4,
+                color: secondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildImagesGrid(bool dark) {
     final items = _filteredImages;
-    if (items.isEmpty) return const SizedBox.expand();
+    if (items.isEmpty) return _buildSidebarEmpty(dark);
     return GridView.builder(
       padding: const EdgeInsets.all(8),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -1642,7 +2665,17 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       itemCount: items.length,
       itemBuilder: (context, index) {
         final item = items[index];
-        return _ImageTile(item: item, dark: dark);
+        return _ImageTile(
+          key: ValueKey('image:${item.url}'),
+          item: item,
+          dark: dark,
+          downloading: _downloadingAssets.contains(item.url),
+          progress: _assetProgress[item.url],
+          downloaded: _downloadedAssets.contains(item.url),
+          imageLoader: _loadImageBytes,
+          onDownload: () => _downloadAsset(item),
+          onInfo: (ctx) => _showItemDetails(item, ctx),
+        );
       },
     );
   }
@@ -1655,11 +2688,28 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         parts.add('${item.width}×${item.height}');
       }
       if (item.bytes != null) parts.add(_formatBytes(item.bytes!));
-      if (ext.isNotEmpty) parts.add(ext.toUpperCase());
+      final format = UgeMediaClassifier.formatLabel(
+        item.kind,
+        contentType: item.contentType,
+        url: item.url,
+      );
+      if (format.isNotEmpty) parts.add(format);
+      if (ext.isNotEmpty && format.toLowerCase() != ext) {
+        parts.add(ext.toUpperCase());
+      }
     } else if (item.kind == 'subtitle') {
       parts.add('字幕');
-      if (item.bytes != null) parts.add(_formatBytes(item.bytes!));
+      final format = UgeMediaClassifier.formatLabel(
+        item.kind,
+        contentType: item.contentType,
+        url: item.url,
+      );
+      if (format.isNotEmpty && format != '字幕') parts.add(format);
       if (ext.isNotEmpty) parts.add(ext.toUpperCase());
+      if (item.bytes != null) parts.add(_formatBytes(item.bytes!));
+    } else if (item.kind == 'unknown') {
+      parts.add('正在识别');
+      if (item.host.isNotEmpty) parts.add(item.host);
     } else {
       switch (item.kind) {
         case 'hls':
@@ -1674,6 +2724,10 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         default:
           parts.add('直接下载器');
       }
+      final manifest = item.manifest;
+      if (manifest != null && manifest.summary.isNotEmpty) {
+        parts.add(manifest.summary);
+      }
       if (item.bytes != null) parts.add(_formatBytes(item.bytes!));
       if (ext.isNotEmpty) parts.add(ext.toUpperCase());
     }
@@ -1683,7 +2737,30 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   Widget _buildSidebarFooter(bool dark) {
     final border = dark ? AppTokens.divider : const Color(0xFFD9D9D9);
     final bg = dark ? const Color(0xFF252525) : const Color(0xFFECECEC);
-    final enabled = _mode == _SidebarMode.links && _currentItems.isNotEmpty;
+    final items = _currentItems;
+    final bool enabled;
+    final String actionLabel;
+    switch (_mode) {
+      case _SidebarMode.images:
+        enabled = items.any((item) =>
+            !_downloadedAssets.contains(item.url) &&
+            !_downloadingAssets.contains(item.url));
+        actionLabel = '全部下载';
+        break;
+      case _SidebarMode.subtitles:
+        enabled = items.any((item) =>
+            !_downloadedAssets.contains(item.url) &&
+            !_downloadingAssets.contains(item.url));
+        actionLabel = '全部下载';
+        break;
+      case _SidebarMode.links:
+        enabled = items.any((item) =>
+            item.kind != 'unknown' &&
+            !_added.contains(item.url) &&
+            !_adding.contains(item.url));
+        actionLabel = '添加全部';
+        break;
+    }
     final secondary =
         dark ? AppTokens.textSecondary : const Color(0xFF8E8E93);
     return Container(
@@ -1739,7 +2816,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           ),
           const SizedBox(width: 8),
           _SidebarButton(
-            label: '添加全部',
+            label: actionLabel,
             dark: dark,
             enabled: enabled && !_addingAll,
             onTap: _addAll,
@@ -1748,7 +2825,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           _SidebarButton(
             label: '清除',
             dark: dark,
-            enabled: _currentItems.isNotEmpty,
+            enabled: items.isNotEmpty,
             onTap: _clearMode,
           ),
         ],
@@ -1772,6 +2849,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     double maxHeight = 360,
   }) {
     _closePopover();
+    _closeHistoryOverlay();
     final box = anchor.findRenderObject() as RenderBox?;
     if (box == null) return;
     final offset = box.localToGlobal(Offset.zero);
@@ -1815,6 +2893,292 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     Overlay.of(context, rootOverlay: true).insert(entry);
   }
 
+  void _closeHistoryOverlay() {
+    _historyOverlay?.remove();
+    _historyOverlay = null;
+  }
+
+  void _showHistoryOverlay() {
+    if (!mounted) return;
+    final anchorContext = _addressBarKey.currentContext;
+    if (anchorContext == null) return;
+    final box = anchorContext.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    if (_historyOverlay != null) {
+      _historyOverlay?.markNeedsBuild();
+      return;
+    }
+    _closePopover();
+    final offset = box.localToGlobal(Offset.zero);
+    final screen = MediaQuery.sizeOf(context);
+    final width = box.size.width.clamp(320.0, 620.0);
+    final left = offset.dx
+        .clamp(8.0, (screen.width - width - 8).clamp(8.0, screen.width))
+        .toDouble();
+    final maxHeight = 320.0;
+    final top = (offset.dy + box.size.height + 4)
+        .clamp(8.0, (screen.height - maxHeight - 8).clamp(8.0, screen.height))
+        .toDouble();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final entry = OverlayEntry(
+      builder: (overlayCtx) {
+        final rawQuery = _addressController.text.trim();
+        final query = rawQuery == _pageUrl ? '' : rawQuery;
+        final entries = UgeStore.instance.searchHistory(query, limit: 8);
+        final fg = dark ? AppTokens.textPrimary : AppTokens.textPrimaryLight;
+        final secondary =
+            dark ? AppTokens.textSecondary : const Color(0xFF8E8E93);
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _closeHistoryOverlay,
+              ),
+            ),
+            Positioned(
+              left: left,
+              top: top,
+              width: width,
+              child: Material(
+                color: dark ? const Color(0xFF2C2C2C) : Colors.white,
+                elevation: 12,
+                shadowColor: Colors.black45,
+                borderRadius: BorderRadius.circular(8),
+                clipBehavior: Clip.antiAlias,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: maxHeight),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (entries.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Text(
+                            '暂无历史记录',
+                            style: TextStyle(fontSize: 11, color: secondary),
+                          ),
+                        )
+                      else
+                        Flexible(
+                          child: ListView.builder(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            itemCount: entries.length,
+                            itemBuilder: (ctx, index) {
+                              final entry = entries[index];
+                              return InkWell(
+                                onTap: () {
+                                  _closeHistoryOverlay();
+                                  _addressController.text = entry.url;
+                                  unawaited(_navigate(entry.url));
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.history,
+                                          size: 13, color: secondary),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              entry.title.isEmpty
+                                                  ? entry.host
+                                                  : entry.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                color: fg,
+                                              ),
+                                            ),
+                                            Text(
+                                              entry.url,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                color: secondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      if (UgeStore.instance.state.history.isNotEmpty) ...[
+                        Divider(
+                          height: 1,
+                          color: dark
+                              ? AppTokens.divider
+                              : const Color(0xFFE5E5E5),
+                        ),
+                        InkWell(
+                          onTap: () {
+                            unawaited(UgeStore.instance.clearHistory());
+                            _closeHistoryOverlay();
+                            _toast('已清除历史记录');
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.delete_sweep_outlined,
+                                    size: 13, color: secondary),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '清除历史记录',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: secondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    _historyOverlay = entry;
+    Overlay.of(context, rootOverlay: true).insert(entry);
+  }
+
+  Future<UgeBookmark?> _showBookmarkDialog({UgeBookmark? existing}) async {
+    final nameController = TextEditingController(
+      text: existing?.name ??
+          (_title.isNotEmpty ? _title : (_pageUrl.isNotEmpty ? _pageUrl : '')),
+    );
+    final urlController =
+        TextEditingController(text: existing?.url ?? _pageUrl);
+    final result = await showDialog<UgeBookmark>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(existing == null ? '添加书签' : '编辑书签'),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                autofocus: true,
+                style: const TextStyle(fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: '名称',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: urlController,
+                style: const TextStyle(fontSize: 13),
+                decoration: const InputDecoration(
+                  labelText: '网址',
+                  isDense: true,
+                ),
+                onSubmitted: (_) {
+                  final name = nameController.text.trim();
+                  final url = urlController.text.trim();
+                  if (url.isEmpty) return;
+                  Navigator.of(ctx).pop(UgeBookmark(
+                    name: name.isEmpty ? url : name,
+                    url: url,
+                    pageTitle: existing?.pageTitle ?? _title,
+                  ));
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final name = nameController.text.trim();
+              final url = urlController.text.trim();
+              if (url.isEmpty) return;
+              Navigator.of(ctx).pop(UgeBookmark(
+                name: name.isEmpty ? url : name,
+                url: url,
+                pageTitle: existing?.pageTitle ?? _title,
+              ));
+            },
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    );
+    nameController.dispose();
+    urlController.dispose();
+    return result;
+  }
+
+  Future<void> _saveBookmarks() async {
+    await UgeStore.instance.saveBookmarks(_bookmarks);
+  }
+
+  Future<void> _bookmarkCurrent() async {
+    final url = _pageUrl;
+    if (url.isEmpty || url == 'about:blank') {
+      _toast('当前没有可添加的页面');
+      return;
+    }
+    final bookmark = await _showBookmarkDialog();
+    if (bookmark == null || !mounted) return;
+    setState(() {
+      _bookmarks.removeWhere((b) => b.url == bookmark.url);
+      _bookmarks.insert(0, bookmark);
+    });
+    await _saveBookmarks();
+    _closePopover();
+    _toast('已添加书签：${bookmark.name}');
+  }
+
+  Future<void> _editBookmark(UgeBookmark bookmark) async {
+    final result = await _showBookmarkDialog(existing: bookmark);
+    if (result == null || !mounted) return;
+    final index = _bookmarks.indexOf(bookmark);
+    if (index < 0) return;
+    setState(() {
+      _bookmarks.removeAt(index);
+      _bookmarks.removeWhere((b) => b.url == result.url);
+      _bookmarks.insert(index.clamp(0, _bookmarks.length), result);
+    });
+    await _saveBookmarks();
+  }
+
+  Future<void> _removeBookmark(UgeBookmark bookmark) async {
+    setState(() => _bookmarks.remove(bookmark));
+    await _saveBookmarks();
+    if (mounted) _toast('已删除书签');
+  }
+
   void _showBookmarks(BuildContext anchor) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final fg = dark ? AppTokens.textPrimary : AppTokens.textPrimaryLight;
@@ -1822,7 +3186,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         dark ? AppTokens.textSecondary : const Color(0xFF8E8E93);
     _showPopover(
       anchor,
-      290,
+      310,
       Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1837,7 +3201,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                         color: fg)),
                 const Spacer(),
                 TextButton(
-                  onPressed: _bookmarkCurrent,
+                  onPressed: () => unawaited(_bookmarkCurrent()),
                   style: TextButton.styleFrom(
                     minimumSize: const Size(0, 24),
                     padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -1853,8 +3217,19 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           if (_bookmarks.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('暂无书签',
-                  style: TextStyle(fontSize: 11, color: secondary)),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('暂无书签',
+                      style: TextStyle(fontSize: 11.5, color: fg)),
+                  const SizedBox(height: 4),
+                  Text(
+                    '打开页面后点击「添加此页」保存到这里',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 10, color: secondary),
+                  ),
+                ],
+              ),
             )
           else
             Flexible(
@@ -1869,8 +3244,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                       unawaited(_navigate(b.url));
                     },
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 7),
+                      padding: const EdgeInsets.fromLTRB(12, 7, 4, 7),
                       child: Row(
                         children: [
                           Icon(Icons.book_outlined,
@@ -1880,7 +3254,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(b.title,
+                                Text(b.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(fontSize: 11.5, color: fg)),
@@ -1892,6 +3266,34 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                               ],
                             ),
                           ),
+                          IconButton(
+                            tooltip: '编辑',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 26,
+                            ),
+                            icon: Icon(Icons.edit_outlined,
+                                size: 13, color: secondary),
+                            onPressed: () {
+                              _closePopover();
+                              unawaited(_editBookmark(b));
+                            },
+                          ),
+                          IconButton(
+                            tooltip: '删除',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(
+                              minWidth: 26,
+                              minHeight: 26,
+                            ),
+                            icon: Icon(Icons.delete_outline,
+                                size: 13, color: secondary),
+                            onPressed: () {
+                              _closePopover();
+                              unawaited(_removeBookmark(b));
+                            },
+                          ),
                         ],
                       ),
                     ),
@@ -1901,22 +3303,8 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
             ),
         ],
       ),
-      maxHeight: 320,
+      maxHeight: 340,
     );
-  }
-
-  void _bookmarkCurrent() {
-    final url = _pageUrl;
-    if (url.isEmpty || url == 'about:blank') {
-      _toast('当前没有可添加的页面');
-      return;
-    }
-    final title = _title.isNotEmpty ? _title : url;
-    setState(() {
-      _bookmarks.removeWhere((b) => b.url == url);
-      _bookmarks.insert(0, _Bookmark(title, url));
-    });
-    _closePopover();
   }
 
   void _showOptions(BuildContext anchor) {
@@ -1926,9 +3314,15 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         dark ? AppTokens.textSecondary : const Color(0xFF8E8E93);
     _showPopover(
       anchor,
-      310,
+      330,
       StatefulBuilder(
         builder: (context, setLocal) {
+          void updatePrefs(VoidCallback mutate) {
+            setLocal(mutate);
+            if (mounted) setState(() {});
+            _persistPrefs();
+          }
+
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
             child: Column(
@@ -1948,42 +3342,140 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
+                    _uaChip('macos', 'macOS', dark, setLocal),
+                    _uaChip('ios', 'iOS', dark, setLocal),
                     _uaChip('chrome', 'Chrome', dark, setLocal),
-                    _uaChip('safari', 'Safari', dark, setLocal),
-                    _uaChip('mobile', 'iPhone', dark, setLocal),
-                    _uaChip('default', '默认', dark, setLocal),
+                    _uaChip('custom', '自定义', dark, setLocal),
                   ],
                 ),
-                const SizedBox(height: 12),
+                if (_uaMode == 'custom') ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _customUaController,
+                    style: TextStyle(fontSize: 11.5, color: fg),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: '输入自定义 User-Agent',
+                      hintStyle: TextStyle(fontSize: 11, color: secondary),
+                      border: const OutlineInputBorder(),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 7,
+                      ),
+                    ),
+                    onChanged: (value) {
+                      _customUa = value.trim();
+                      _persistPrefs();
+                    },
+                    onSubmitted: (_) => unawaited(_applyUa()),
+                  ),
+                ],
+                const SizedBox(height: 10),
                 _toggleRow(
                   '允许弹出窗口',
                   _popupsEnabled,
                   dark,
-                  (value) => setLocal(() => _popupsEnabled = value),
+                  (value) {
+                    updatePrefs(() {
+                      _popupsEnabled = value;
+                      if (value) _blockedPopups = 0;
+                    });
+                    _syncPopupFlag();
+                    unawaited(_applyUa(reload: false));
+                  },
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(top: 2, bottom: 4),
+                  padding: const EdgeInsets.only(top: 0, bottom: 4),
                   child: Text(
-                    'Google/Telegram 登录页打不开时，关闭「允许弹出窗口」并应用，'
-                    '登录页会在当前窗口打开。',
+                    '默认拦截弹窗；开启后弹窗会在应用内辅助窗口打开。',
                     style: TextStyle(fontSize: 10, color: secondary),
                   ),
                 ),
                 _toggleRow(
-                  '兼容模式',
+                  '浏览器兼容层',
                   _compatibility,
                   dark,
                   (value) {
-                    setLocal(() => _compatibility = value);
-                    _uaMode = value ? 'mobile' : 'chrome';
-                    unawaited(_applyUa());
+                    _closePopover();
+                    setState(() {
+                      _compatibility = value;
+                      _webViewGeneration++;
+                    });
+                    _persistPrefs();
                   },
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 0, bottom: 4),
+                  child: Text(
+                    '为 WKWebView 补齐 Safari 常见 API（部分站点需要）。',
+                    style: TextStyle(fontSize: 10, color: secondary),
+                  ),
                 ),
                 _toggleRow(
                   '合并相关 HLS 流',
                   _mergeHls,
                   dark,
-                  (value) => setLocal(() => _mergeHls = value),
+                  (value) {
+                    updatePrefs(() => _mergeHls = value);
+                    _closePopover();
+                  },
+                ),
+                _toggleRow(
+                  '关闭前提醒未添加结果',
+                  _warnOnClose,
+                  dark,
+                  (value) => updatePrefs(() => _warnOnClose = value),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text('图片清理',
+                        style: TextStyle(fontSize: 11, color: secondary)),
+                    const Spacer(),
+                    DropdownButton<int>(
+                      value: _imageClearingMode.clamp(0, 2),
+                      isDense: true,
+                      style: TextStyle(fontSize: 11.5, color: fg),
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: 0, child: Text('不自动清理')),
+                        DropdownMenuItem(value: 1, child: Text('切换页面时清理')),
+                        DropdownMenuItem(value: 2, child: Text('忽略图片')),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        updatePrefs(() {
+                          _imageClearingMode = value;
+                          if (value == 2) {
+                            _imageByteFutures.removeWhere(
+                                (key, _) => _images.containsKey(key));
+                            _images.clear();
+                          }
+                        });
+                      },
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Text('图片排序',
+                        style: TextStyle(fontSize: 11, color: secondary)),
+                    const Spacer(),
+                    DropdownButton<int>(
+                      value: _imageSortingMode.clamp(0, 1),
+                      isDense: true,
+                      style: TextStyle(fontSize: 11.5, color: fg),
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem(value: 0, child: Text('发现顺序')),
+                        DropdownMenuItem(value: 1, child: Text('按分辨率')),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        updatePrefs(() => _imageSortingMode = value);
+                      },
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 SizedBox(
@@ -1991,6 +3483,8 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                   height: 26,
                   child: FilledButton(
                     onPressed: () {
+                      _customUa = _customUaController.text.trim();
+                      _persistPrefs();
                       _closePopover();
                       unawaited(_applyUa());
                     },
@@ -1998,7 +3492,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                       padding: EdgeInsets.zero,
                       textStyle: const TextStyle(fontSize: 11),
                     ),
-                    child: const Text('应用'),
+                    child: const Text('应用并刷新'),
                   ),
                 ),
               ],
@@ -2006,7 +3500,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           );
         },
       ),
-      maxHeight: 360,
+      maxHeight: 440,
     );
   }
 
@@ -2019,8 +3513,9 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     final selected = _uaMode == value;
     return GestureDetector(
       onTap: () {
-        setLocal(() => _uaMode = value);
-        unawaited(_applyUa());
+        setLocal(() => _uaMode = _normalizeUaMode(value));
+        _persistPrefs();
+        if (_uaMode != 'custom') unawaited(_applyUa());
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -2080,7 +3575,12 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
 
   void _showHelp() {
     _closePopover();
-    HelpWindow.show(context);
+    _closeHistoryOverlay();
+    if (widget.request == null) {
+      unawaited(MacChildBridge.callMain('uge.help'));
+    } else {
+      HelpWindow.show(context);
+    }
   }
 }
 
@@ -2308,9 +3808,16 @@ class _UgeRow extends StatefulWidget {
   final bool added;
   final bool adding;
   final bool showAdd;
+  final bool showDownload;
+  final bool downloading;
+  final double? downloadProgress;
+  final bool downloaded;
   final String subtitle;
   final VoidCallback onAdd;
+  final VoidCallback onDownload;
   final VoidCallback onInfo;
+  final VoidCallback onRename;
+  final VoidCallback onRemove;
 
   const _UgeRow({
     super.key,
@@ -2322,6 +3829,13 @@ class _UgeRow extends StatefulWidget {
     required this.subtitle,
     required this.onAdd,
     required this.onInfo,
+    required this.onRename,
+    required this.onRemove,
+    this.showDownload = false,
+    this.downloading = false,
+    this.downloadProgress,
+    this.downloaded = false,
+    required this.onDownload,
   });
 
   @override
@@ -2330,6 +3844,57 @@ class _UgeRow extends StatefulWidget {
 
 class _UgeRowState extends State<_UgeRow> {
   bool _hover = false;
+
+  Future<void> _showContextMenu(BuildContext context, Offset position) async {
+    final selected = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        position.dx,
+        position.dy,
+        position.dx,
+        position.dy,
+      ),
+      items: <PopupMenuEntry<String>>[
+        if (widget.showAdd)
+          PopupMenuItem<String>(
+            value: 'add',
+            enabled: !widget.added && !widget.adding,
+            child: Text(widget.added ? '已加入下载队列' : '加入下载队列'),
+          ),
+        if (widget.showDownload)
+          PopupMenuItem<String>(
+            value: 'download',
+            enabled: !widget.downloaded && !widget.downloading,
+            child: Text(widget.downloaded ? '已下载' : '下载'),
+          ),
+        const PopupMenuItem<String>(value: 'rename', child: Text('重命名…')),
+        const PopupMenuItem<String>(value: 'info', child: Text('查看信息')),
+        const PopupMenuItem<String>(value: 'copy', child: Text('复制链接')),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(value: 'remove', child: Text('移除')),
+      ],
+    );
+    switch (selected) {
+      case 'add':
+        widget.onAdd();
+        break;
+      case 'download':
+        widget.onDownload();
+        break;
+      case 'rename':
+        widget.onRename();
+        break;
+      case 'info':
+        widget.onInfo();
+        break;
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: widget.item.url));
+        break;
+      case 'remove':
+        widget.onRemove();
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2340,100 +3905,138 @@ class _UgeRowState extends State<_UgeRow> {
     final tertiary =
         dark ? AppTokens.textTertiary : const Color(0xFF8E8E93);
     final divider = dark ? AppTokens.divider : const Color(0xFFE5E5E5);
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: Container(
-        height: 48,
-        decoration: BoxDecoration(
-          color: _hover
-              ? (dark ? const Color(0x14FFFFFF) : const Color(0x0A000000))
-              : Colors.transparent,
-          border: Border(bottom: BorderSide(color: divider)),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(11, 4, 4, 4),
+    final done = widget.added || widget.downloaded;
+    Widget trailingAction() {
+      if (widget.showAdd) {
+        if (widget.adding) {
+          return const SizedBox(
+            width: 12,
+            height: 12,
+            child: CircularProgressIndicator(
+              strokeWidth: 1.5,
+              color: _ugeAccent,
+            ),
+          );
+        }
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.added ? null : widget.onAdd,
+          child: Icon(
+            widget.added ? Icons.check_circle : Icons.add_circle_outline,
+            size: 15,
+            color: widget.added ? tertiary : _ugeAccent,
+          ),
+        );
+      }
+      if (widget.showDownload) {
+        if (widget.downloading) {
+          return SizedBox(
+            width: 13,
+            height: 13,
+            child: CircularProgressIndicator(
+              strokeWidth: 1.6,
+              value: (widget.downloadProgress ?? 0) > 0
+                  ? widget.downloadProgress
+                  : null,
+              color: _ugeAccent,
+            ),
+          );
+        }
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.downloaded ? null : widget.onDownload,
+          child: Icon(
+            widget.downloaded
+                ? Icons.check_circle
+                : Icons.download_outlined,
+            size: 15,
+            color: widget.downloaded ? tertiary : _ugeAccent,
+          ),
+        );
+      }
+      return const SizedBox.shrink();
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapDown: (details) =>
+          unawaited(_showContextMenu(context, details.globalPosition)),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Container(
+          height: 48,
+          decoration: BoxDecoration(
+            color: _hover
+                ? (dark ? const Color(0x14FFFFFF) : const Color(0x0A000000))
+                : Colors.transparent,
+            border: Border(bottom: BorderSide(color: divider)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(11, 4, 4, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        widget.item.displayTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.1,
+                          fontWeight: FontWeight.w500,
+                          color: done ? tertiary : fg,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        widget.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          height: 1.1,
+                          color: secondary,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        widget.item.host,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          height: 1.1,
+                          color: tertiary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 32,
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      widget.item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        height: 1.1,
-                        fontWeight: FontWeight.w500,
-                        color: widget.added ? tertiary : fg,
-                      ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onInfo,
+                      child: Icon(Icons.info_outline, size: 14, color: tertiary),
                     ),
-                    const SizedBox(height: 1),
-                    Text(
-                      widget.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        height: 1.1,
-                        color: secondary,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      widget.item.host,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        height: 1.1,
-                        color: tertiary,
-                      ),
-                    ),
+                    if (widget.showAdd || widget.showDownload) ...[
+                      const SizedBox(height: 3),
+                      trailingAction(),
+                    ],
                   ],
                 ),
               ),
-            ),
-            SizedBox(
-              width: 32,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.onInfo,
-                    child: Icon(Icons.info_outline, size: 14, color: tertiary),
-                  ),
-                  if (widget.showAdd) ...[
-                    const SizedBox(height: 3),
-                    widget.adding
-                        ? const SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.5,
-                              color: _ugeAccent,
-                            ),
-                          )
-                        : GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: widget.added ? null : widget.onAdd,
-                            child: Icon(
-                              widget.added
-                                  ? Icons.check_circle
-                                  : Icons.add_circle_outline,
-                              size: 15,
-                              color: widget.added ? tertiary : _ugeAccent,
-                            ),
-                          ),
-                  ],
-                ],
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2443,8 +4046,24 @@ class _UgeRowState extends State<_UgeRow> {
 class _ImageTile extends StatefulWidget {
   final _CapturedItem item;
   final bool dark;
+  final bool downloading;
+  final double? progress;
+  final bool downloaded;
+  final Future<Uint8List?> Function(_CapturedItem) imageLoader;
+  final VoidCallback onDownload;
+  final void Function(BuildContext context) onInfo;
 
-  const _ImageTile({required this.item, required this.dark});
+  const _ImageTile({
+    super.key,
+    required this.item,
+    required this.dark,
+    required this.downloading,
+    required this.progress,
+    required this.downloaded,
+    required this.imageLoader,
+    required this.onDownload,
+    required this.onInfo,
+  });
 
   @override
   State<_ImageTile> createState() => _ImageTileState();
@@ -2452,6 +4071,21 @@ class _ImageTile extends StatefulWidget {
 
 class _ImageTileState extends State<_ImageTile> {
   bool _hover = false;
+  Future<Uint8List?>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.imageLoader(widget.item);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ImageTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.item.url != widget.item.url) {
+      _future = widget.imageLoader(widget.item);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -2476,13 +4110,116 @@ class _ImageTileState extends State<_ImageTile> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: Image.network(
-                widget.item.url,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Center(
-                  child: Icon(Icons.image_not_supported_outlined,
-                      size: 22, color: secondary),
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  FutureBuilder<Uint8List?>(
+                    future: _future,
+                    builder: (context, snapshot) {
+                      final bytes = snapshot.data;
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return Center(
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.5,
+                              color: secondary,
+                            ),
+                          ),
+                        );
+                      }
+                      if (bytes != null && bytes.isNotEmpty) {
+                        return Image.memory(
+                          bytes,
+                          fit: BoxFit.cover,
+                          gaplessPlayback: true,
+                          errorBuilder: (_, _, _) => Center(
+                            child: Icon(
+                              Icons.image_not_supported_outlined,
+                              size: 22,
+                              color: secondary,
+                            ),
+                          ),
+                        );
+                      }
+                      return Center(
+                        child: Icon(
+                          Icons.image_not_supported_outlined,
+                          size: 22,
+                          color: secondary,
+                        ),
+                      );
+                    },
+                  ),
+                  if (widget.downloading)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                        value: (widget.progress ?? 0) > 0
+                            ? widget.progress
+                            : null,
+                        minHeight: 2.5,
+                        backgroundColor: Colors.black26,
+                        color: _ugeAccent,
+                      ),
+                    ),
+                  Positioned(
+                    right: 5,
+                    bottom: 5,
+                    child: Tooltip(
+                      message: widget.downloaded
+                          ? '已下载'
+                          : widget.downloading
+                              ? '下载中…'
+                              : '下载图片',
+                      child: GestureDetector(
+                        onTap: widget.downloaded || widget.downloading
+                            ? null
+                            : widget.onDownload,
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.58),
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            widget.downloaded
+                                ? Icons.check
+                                : Icons.download,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 4,
+                    top: 4,
+                    child: GestureDetector(
+                      onTap: () => widget.onInfo(context),
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.48),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.info_outline,
+                          size: 12,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             Padding(
@@ -2491,7 +4228,7 @@ class _ImageTileState extends State<_ImageTile> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.item.title,
+                    widget.item.displayTitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -2517,6 +4254,124 @@ class _ImageTileState extends State<_ImageTile> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _UgePopupWindow extends StatefulWidget {
+  final int windowId;
+  final URLRequest request;
+  final WebViewEnvironment? environment;
+  final String userAgent;
+
+  const _UgePopupWindow({
+    required this.windowId,
+    required this.request,
+    required this.environment,
+    required this.userAgent,
+  });
+
+  @override
+  State<_UgePopupWindow> createState() => _UgePopupWindowState();
+}
+
+class _UgePopupWindowState extends State<_UgePopupWindow> {
+  InAppWebViewController? _controller;
+  bool _loading = true;
+  String _title = '弹出窗口';
+  String _url = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final chrome = dark ? const Color(0xFF2A2A2A) : const Color(0xFFF3F3F3);
+    final fg = dark ? AppTokens.textPrimary : AppTokens.textPrimaryLight;
+    return Scaffold(
+      backgroundColor: dark ? const Color(0xFF1E1E1E) : Colors.white,
+      body: Column(
+        children: [
+          Container(
+            height: 34,
+            color: chrome,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: '关闭',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  icon: Icon(Icons.close, size: 15, color: fg),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    _title.isNotEmpty ? _title : _url,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: fg),
+                  ),
+                ),
+                IconButton(
+                  tooltip: '刷新',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+                  icon: Icon(Icons.refresh, size: 15, color: fg),
+                  onPressed: () => _controller?.reload(),
+                ),
+              ],
+            ),
+          ),
+          if (_loading)
+            const LinearProgressIndicator(minHeight: 2, color: _ugeAccent),
+          Expanded(
+            child: InAppWebView(
+              key: ValueKey('uge-popup-${widget.windowId}'),
+              windowId: widget.windowId,
+              webViewEnvironment: widget.environment,
+              initialSettings: InAppWebViewSettings(
+                javaScriptEnabled: true,
+                userAgent: widget.userAgent,
+                javaScriptCanOpenWindowsAutomatically: true,
+                supportMultipleWindows: true,
+                mediaPlaybackRequiresUserGesture: false,
+                allowsBackForwardNavigationGestures: true,
+              ),
+              onWebViewCreated: (controller) {
+                _controller = controller;
+              },
+              onLoadStart: (controller, url) {
+                if (!mounted) return;
+                setState(() {
+                  _loading = true;
+                  if (url != null) _url = url.toString();
+                });
+              },
+              onLoadStop: (controller, url) {
+                if (!mounted) return;
+                setState(() {
+                  _loading = false;
+                  if (url != null) _url = url.toString();
+                });
+              },
+              onTitleChanged: (controller, title) {
+                if (!mounted || title == null || title.isEmpty) return;
+                setState(() => _title = title);
+              },
+              onUpdateVisitedHistory: (controller, url, isReload) {
+                if (!mounted || url == null) return;
+                setState(() => _url = url.toString());
+              },
+              onCloseWindow: (controller) {
+                if (mounted) Navigator.of(context).maybePop();
+              },
+              onReceivedError: (controller, request, error) {
+                debugPrint('[UGE] 弹窗加载错误: ${error.description}');
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
