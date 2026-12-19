@@ -19,7 +19,8 @@ import 'macos/mac_uge_window_app.dart';
 import 'shared/branding/app_brand.dart';
 
 /// 窗口配置常量：macOS / Windows 统一使用紧凑主窗口。
-const Size _defaultWindowSize = Size(600, 500);
+/// 默认略大于原版主窗口，减少首次使用手动拖大的操作；仍可自由缩放。
+const Size _defaultWindowSize = Size(720, 600);
 const Size _minWindowSize = Size(560, 340);
 
 void main(List<String> args) async {
