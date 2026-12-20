@@ -86,12 +86,19 @@ class MacWindowBridge {
   }
 
 
-  /// 打开独立的帮助窗口；已经打开时只把它提到前面。
-  Future<void> openHelp() async {
+  /// 打开独立的帮助窗口；已经打开时把它提到前面。
+  ///
+  /// [topic] 为帮助主题的稳定 id（如 `kUgeHelpTopicId`），传入后会直接
+  /// 定位到该主题并滚动左侧列表。
+  Future<void> openHelp({String? topic}) async {
     _install();
+    final topicValue = (topic ?? '').trim();
     if (_helpOpen) {
       try {
-        await _channel.invokeMethod('focusWindow', {'sessionId': 'help'});
+        await _channel.invokeMethod('focusWindow', {
+          'sessionId': 'help',
+          if (topicValue.isNotEmpty) 'topic': topicValue,
+        });
       } catch (_) {}
       return;
     }
@@ -104,7 +111,10 @@ class MacWindowBridge {
         'fullSize': false,
         'width': 920.0,
         'height': 620.0,
-        'payload': jsonEncode({'type': 'help'}),
+        'payload': jsonEncode({
+          'type': 'help',
+          if (topicValue.isNotEmpty) 'topic': topicValue,
+        }),
       });
     } catch (e) {
       _helpOpen = false;
@@ -122,10 +132,12 @@ class MacWindowBridge {
       case 'windowCall':
         final method = args['method'] as String?;
         final payload = args['payload'];
-        if (method != null && !method.startsWith('uge.')) {
+        // 已注册的处理器优先（包括 uge.help 等命名以 uge. 开头但属于
+        // 主窗口功能的调用）；uge.add / uge.queuePage / uge.closed 没有
+        // 注册处理器，会继续走下面的 UGE 会话逻辑。
+        if (method != null) {
           final handler = _handlers[method];
           if (handler != null) return await handler(payload);
-          return null;
         }
         if (session == null) return null;
         if (method == 'uge.add' && payload is Map) {

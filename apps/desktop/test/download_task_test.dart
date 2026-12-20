@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:downie_test/core/storage/settings_storage.dart';
 import 'package:downie_test/data/models/download_task.dart';
 import 'package:downie_test/data/models/format_option.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,11 @@ DownloadTask _task() => DownloadTask(
 );
 
 void main() {
+  test('新任务默认不下载字幕和封面', () {
+    expect(AppSettings.defaults.defaultDownloadSubtitles, isFalse);
+    expect(AppSettings.defaults.defaultDownloadCover, isFalse);
+  });
+
   test('postprocessing and formats survive map round-trip', () {
     final task = _task().copyWith(
       postprocessing: PostprocessingMode.audio,

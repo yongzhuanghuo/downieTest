@@ -15,15 +15,19 @@ class HelpWindow extends StatefulWidget {
   /// 「联系支持」回调，由子窗口桥转给主窗口处理。
   final VoidCallback onSupport;
 
+  /// 打开时直接定位到的帮助主题（稳定 id 或标题）。
+  final String? initialTopic;
+
   const HelpWindow({
     super.key,
     required this.onClose,
     required this.onSupport,
+    this.initialTopic,
   });
 
-  static Future<void> show(BuildContext context) {
+  static Future<void> show(BuildContext context, {String? topic}) {
     // macOS / Windows 都在独立子窗口里打开，与主窗口互不嵌套。
-    return MacWindowBridge.instance.openHelp();
+    return MacWindowBridge.instance.openHelp(topic: topic);
   }
 
   @override
@@ -31,9 +35,72 @@ class HelpWindow extends StatefulWidget {
 }
 
 class _HelpWindowState extends State<HelpWindow> {
+  static const _bridge = MethodChannel('downie6/window_bridge');
+
+  final _searchController = TextEditingController();
+  final _contentScrollController = ScrollController();
+  final Map<String, GlobalKey> _topicKeys = <String, GlobalKey>{};
   HelpTopic? _selected;
   String _query = '';
   bool _closing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = findHelpTopic(widget.initialTopic);
+    _bridge.setMethodCallHandler(_onBridgeCall);
+    if (_selected != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealTopic(_selected!));
+    }
+  }
+
+  @override
+  void dispose() {
+    _bridge.setMethodCallHandler(null);
+    _searchController.dispose();
+    _contentScrollController.dispose();
+    super.dispose();
+  }
+
+  Future<dynamic> _onBridgeCall(MethodCall call) async {
+    if (call.method == 'selectTopic') {
+      final arg = call.arguments;
+      final topic = findHelpTopic(arg is String ? arg : null);
+      if (topic != null && mounted) {
+        _selectTopic(topic, scrollSidebar: true);
+      }
+    }
+    return null;
+  }
+
+  void _selectTopic(HelpTopic topic, {bool scrollSidebar = false}) {
+    if (!mounted) return;
+    setState(() {
+      _selected = topic;
+      if (scrollSidebar) {
+        _query = '';
+        _searchController.clear();
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_contentScrollController.hasClients) {
+        _contentScrollController.jumpTo(0);
+      }
+      if (scrollSidebar) _revealTopic(topic);
+    });
+  }
+
+  void _revealTopic(HelpTopic topic) {
+    final ctx = _topicKeys[topic.title]?.currentContext;
+    if (ctx == null) return;
+    Scrollable.ensureVisible(
+      ctx,
+      alignment: 0.3,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+    );
+  }
 
   void _close() {
     if (_closing || !mounted) return;
@@ -91,6 +158,7 @@ class _HelpWindowState extends State<HelpWindow> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
             child: TextField(
+              controller: _searchController,
               onChanged: (v) => setState(() => _query = v),
               decoration: InputDecoration(
                 hintText: '搜索帮助',
@@ -108,40 +176,47 @@ class _HelpWindowState extends State<HelpWindow> {
             ),
           ),
           Expanded(
-            child: ListView.builder(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-              itemCount: topics.length,
-              itemBuilder: (context, index) {
-                final topic = topics[index];
-                final selected = identical(_selected, topic);
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 1),
-                  child: Material(
-                    color: selected
-                        ? theme.colorScheme.primary.withValues(alpha: 0.12)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => setState(() => _selected = topic),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
-                        child: Text(
-                          topic.title,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: selected
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurface,
-                            fontWeight:
-                                selected ? FontWeight.w600 : FontWeight.normal,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final topic in topics)
+                    Padding(
+                      key: _topicKeys.putIfAbsent(
+                        topic.title,
+                        () => GlobalKey(),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 1),
+                      child: Material(
+                        color: identical(_selected, topic)
+                            ? theme.colorScheme.primary
+                                .withValues(alpha: 0.12)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => _selectTopic(topic),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            child: Text(
+                              topic.title,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: identical(_selected, topic)
+                                    ? theme.colorScheme.primary
+                                    : theme.colorScheme.onSurface,
+                                fontWeight: identical(_selected, topic)
+                                    ? FontWeight.w600
+                                    : FontWeight.normal,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                ],
+              ),
             ),
           ),
         ],
@@ -152,7 +227,9 @@ class _HelpWindowState extends State<HelpWindow> {
   Widget _buildContent(ThemeData theme) {
     final topic = _selected;
     return Scrollbar(
+      controller: _contentScrollController,
       child: SingleChildScrollView(
+        controller: _contentScrollController,
         padding: const EdgeInsets.fromLTRB(44, 36, 44, 48),
         child: Center(
           child: ConstrainedBox(
@@ -189,7 +266,7 @@ class _HelpWindowState extends State<HelpWindow> {
         ),
         const SizedBox(height: 24),
         FilledButton.icon(
-          onPressed: () => setState(() => _selected = kHelpTopics.first),
+          onPressed: () => _selectTopic(kHelpTopics.first),
           icon: const Icon(Icons.play_arrow),
           label: const Text('快速开始'),
         ),

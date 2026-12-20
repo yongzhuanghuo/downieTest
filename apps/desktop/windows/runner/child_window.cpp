@@ -190,10 +190,18 @@ void ChildWindow::Focus() {
   SetFocus(hwnd);
 }
 
+void ChildWindow::SelectTopic(const std::string& topic) {
+  if (!bridge_channel_ || destroying_ || topic.empty()) return;
+  bridge_channel_->InvokeMethod(
+      "selectTopic",
+      std::make_unique<flutter::EncodableValue>(topic));
+}
+
 void ChildWindow::HandleChildCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   if (call.method_name() == "closeSelf") {
+    allow_close_ = true;
     HWND hwnd = GetHandle();
     if (hwnd != nullptr) {
       PostMessage(hwnd, WM_CLOSE, 0, 0);
@@ -233,6 +241,12 @@ LRESULT ChildWindow::MessageHandler(HWND hwnd,
                                     UINT const message,
                                     WPARAM const wparam,
                                     LPARAM const lparam) noexcept {
+  if (message == WM_CLOSE && type_ == "uge" && !allow_close_ &&
+      !destroying_ && bridge_channel_) {
+    // 自定义提取窗口由 Dart 侧确认是否关闭（未添加结果提醒），确认后走 closeSelf。
+    bridge_channel_->InvokeMethod("requestClose", nullptr);
+    return 0;
+  }
   if (controller_ && !destroying_) {
     std::optional<LRESULT> result =
         controller_->HandleTopLevelWindowProc(hwnd, message, wparam, lparam);
@@ -358,7 +372,10 @@ void ChildWindowManager::HandleMainCall(
                            : std::get_if<flutter::EncodableMap>(arguments);
     const std::string session_id =
         args == nullptr ? std::string() : GetString(*args, "sessionId");
-    const bool focused = !session_id.empty() && FocusWindow(session_id);
+    const std::string topic =
+        args == nullptr ? std::string() : GetString(*args, "topic");
+    const bool focused =
+        !session_id.empty() && FocusWindow(session_id, topic);
     result->Success(flutter::EncodableValue(focused));
     return;
   }
@@ -418,10 +435,12 @@ std::string ChildWindowManager::CreateChildWindow(
   return window_id;
 }
 
-bool ChildWindowManager::FocusWindow(const std::string& session_id) {
+bool ChildWindowManager::FocusWindow(const std::string& session_id,
+                                     const std::string& topic) {
   for (auto& entry : windows_) {
     if (entry.second && entry.second->session_id() == session_id) {
       entry.second->Focus();
+      if (!topic.empty()) entry.second->SelectTopic(topic);
       return true;
     }
   }

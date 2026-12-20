@@ -609,7 +609,8 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
         url: task.url,
         now: task.createdAt,
       );
-      outputTemplate = '$targetDir/$baseName.${task.ext}';
+      final outputBase = stripTrailingExtension(baseName, task.ext);
+      outputTemplate = '$targetDir/$outputBase.${task.ext}';
       // 切换画质后旧 .part 是另一种编码，续传会拼坏文件，先丢弃。
       if (task.discardPartial) {
         try {

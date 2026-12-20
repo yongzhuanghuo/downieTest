@@ -723,6 +723,7 @@ const String kUgeCaptureJs = r'''
 
   setInterval(function() {
     try {
+      if (!window.__ugeAutoPlay) return;
       document.querySelectorAll('video, audio').forEach(function(v) {
         if (v.paused && !v.ended) v.play().catch(function(){});
       });
@@ -742,6 +743,63 @@ const String kUgeCaptureJs = r'''
   } catch (e) {}
 })();
 ''';
+
+/// 页面静音脚本：document-start 注入所有 frame。
+///
+/// 对应 Downie 的 `setMuted`：主窗口切换静音时通过 `postMessage` 广播到
+/// 所有 iframe，并拦截 play/playing/loadedmetadata 等事件，防止页面在
+/// 播放时把 `muted` 改回 false。新加载的 iframe 会向父 frame 查询当前状态。
+const String kUgeMuteJs = r"""
+(function() {
+  if (window.__ugeMuteInstalled) return;
+  window.__ugeMuteInstalled = true;
+
+  function isMedia(el) {
+    return !!el && (el.tagName === 'VIDEO' || el.tagName === 'AUDIO');
+  }
+  function apply(el) {
+    try {
+      if (window.__ugeMuted && isMedia(el)) el.muted = true;
+    } catch (e) {}
+  }
+  function applyAll() {
+    try {
+      document.querySelectorAll('video, audio').forEach(apply);
+    } catch (e) {}
+  }
+  function setMutedAll(flag) {
+    try {
+      document.querySelectorAll('video, audio').forEach(function(m) {
+        m.muted = flag;
+      });
+    } catch (e) {}
+  }
+  document.addEventListener('play', function(e) { apply(e.target); }, true);
+  document.addEventListener('playing', function(e) { apply(e.target); }, true);
+  document.addEventListener('loadedmetadata', function(e) { apply(e.target); }, true);
+  document.addEventListener('loadstart', function(e) { apply(e.target); }, true);
+  window.addEventListener('message', function(ev) {
+    var d = ev.data;
+    if (!d || typeof d !== 'object') return;
+    if (typeof d.__ugeMute === 'boolean') {
+      window.__ugeMuted = d.__ugeMute;
+      setMutedAll(d.__ugeMute);
+      for (var i = 0; i < window.frames.length; i++) {
+        try { window.frames[i].postMessage(d, '*'); } catch (e) {}
+      }
+    } else if (d.__ugeMuteQuery) {
+      try { ev.source.postMessage({__ugeMute: !!window.__ugeMuted}, '*'); } catch (e) {}
+    }
+  });
+  setInterval(applyAll, 1000);
+  applyAll();
+  try {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({__ugeMuteQuery: true}, '*');
+    }
+  } catch (e) {}
+})();
+""";
 
 /// 兼容层脚本：只在缺失时补齐 Safari/WKWebView 常见 API。
 ///

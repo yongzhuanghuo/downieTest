@@ -96,7 +96,7 @@ class UgePreferences {
   final bool sidebarVisible;
   final bool warnOnClose;
 
-  /// 图片自动清理：0=不自动清理，1=切换页面时清理，2=关闭窗口时清理。
+  /// 图片自动清理：0=任意导航时清理（默认），1=仅跨站导航时清理，2=从不清理。
   final int imageClearingMode;
 
   /// 图片排序：0=发现顺序，1=面积从大到小。
@@ -106,7 +106,7 @@ class UgePreferences {
     this.userAgentMode = '',
     this.customUserAgent = '',
     this.popupsEnabled = false,
-    this.compatibilityLayer = false,
+    this.compatibilityLayer = true,
     this.mergeHlsStreams = true,
     this.muted = false,
     this.sidebarVisible = true,
@@ -158,7 +158,7 @@ class UgePreferences {
         userAgentMode: (json['userAgentMode'] as String?) ?? '',
         customUserAgent: (json['customUserAgent'] as String?) ?? '',
         popupsEnabled: (json['popupsEnabled'] as bool?) ?? false,
-        compatibilityLayer: (json['compatibilityLayer'] as bool?) ?? false,
+        compatibilityLayer: (json['compatibilityLayer'] as bool?) ?? true,
         mergeHlsStreams: (json['mergeHlsStreams'] as bool?) ?? true,
         muted: (json['muted'] as bool?) ?? false,
         sidebarVisible: (json['sidebarVisible'] as bool?) ?? true,

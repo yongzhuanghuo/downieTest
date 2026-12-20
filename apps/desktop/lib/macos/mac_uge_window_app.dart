@@ -31,7 +31,7 @@ Future<void> runMacChildWindow(List<String> args) async {
     return;
   }
   if (type == 'help') {
-    runApp(const MacHelpWindowApp());
+    runApp(MacHelpWindowApp(initialTopic: data['topic'] as String?));
     return;
   }
   if (type != 'uge') {

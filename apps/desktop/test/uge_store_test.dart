@@ -18,6 +18,20 @@ void main() {
     } catch (_) {}
   });
 
+  test('默认选项与参考实现一致', () {
+    const prefs = UgePreferences();
+    expect(prefs.mergeHlsStreams, isTrue);
+    expect(prefs.compatibilityLayer, isTrue);
+    expect(prefs.muted, isFalse);
+    expect(prefs.sidebarVisible, isTrue);
+    expect(prefs.popupsEnabled, isFalse);
+    expect(prefs.warnOnClose, isTrue);
+    expect(prefs.imageClearingMode, 0);
+    final parsed = UgePreferences.fromJson(const {});
+    expect(parsed.compatibilityLayer, isTrue);
+    expect(parsed.mergeHlsStreams, isTrue);
+  });
+
   test('persists bookmarks, history and preferences across reload', () async {
     final store = UgeStore.instance;
     await store.ensureLoaded();

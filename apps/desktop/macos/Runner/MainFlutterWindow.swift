@@ -139,6 +139,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     let controller: FlutterViewController
     let bridge: FlutterMethodChannel
     var window: NSWindow?
+    var allowClose = false
 
     init(
       windowId: String,
@@ -216,12 +217,16 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     }
   }
 
-  private func payloadInfo(_ payload: String) -> (type: String, url: String) {
+  private func payloadInfo(_ payload: String) -> (type: String, url: String, topic: String) {
     guard let data = payload.data(using: .utf8),
           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-      return ("", "")
+      return ("", "", "")
     }
-    return ((json["type"] as? String) ?? "", (json["url"] as? String) ?? "")
+    return (
+      (json["type"] as? String) ?? "",
+      (json["url"] as? String) ?? "",
+      (json["topic"] as? String) ?? ""
+    )
   }
 
   private func buildWindow(_ entry: Entry) -> NSWindow {
@@ -252,6 +257,9 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
 
   private func present(_ entry: Entry) {
     let window = entry.window ?? buildWindow(entry)
+    if window.isMiniaturized {
+      window.deminiaturize(nil)
+    }
     window.center()
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
@@ -261,10 +269,14 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     if call.method == "focusWindow" {
       let arguments = call.arguments as? [String: Any]
       let sessionId = (arguments?["sessionId"] as? String) ?? ""
+      let topic = (arguments?["topic"] as? String) ?? ""
       if let entry = entries.values.first(where: {
-        $0.sessionId == sessionId && ($0.window?.isVisible ?? false)
+        $0.sessionId == sessionId && $0.window != nil
       }) {
         present(entry)
+        if !topic.isEmpty {
+          entry.bridge.invokeMethod("selectTopic", arguments: topic)
+        }
         result(true)
       } else {
         result(false)
@@ -285,7 +297,8 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     let info = payloadInfo(payload)
 
     // 已预热过的同类引擎直接显示，避免每次点击都等新引擎启动。
-    if info.type == "help", let entry = prewarmedHelp {
+    // 带初始主题时新建帮助引擎，避免预热引擎已经按空主题启动。
+    if info.type == "help", info.topic.isEmpty, let entry = prewarmedHelp {
       prewarmedHelp = nil
       entry.sessionId = sessionId
       present(entry)
@@ -371,6 +384,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     }
     switch call.method {
     case "closeSelf":
+      entry.allowClose = true
       if let window = entry.window {
         window.close()
       } else {
@@ -419,6 +433,18 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
         result(response)
       }
     }
+  }
+
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    guard let entry = entries.values.first(where: { $0.window === sender }) else {
+      return true
+    }
+    // 自定义提取窗口由 Dart 侧确认是否关闭（未添加结果提醒），确认后走 closeSelf。
+    if entry.type == "uge" && !entry.allowClose {
+      entry.bridge.invokeMethod("requestClose", arguments: nil)
+      return false
+    }
+    return true
   }
 
   func windowWillClose(_ notification: Notification) {

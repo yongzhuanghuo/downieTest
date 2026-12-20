@@ -60,3 +60,14 @@ String originalFileName(String url) {
   } catch (_) {}
   return name.replaceFirst(RegExp(r'\.[A-Za-z0-9]{1,5}$'), '');
 }
+
+/// 标题本身已带目标扩展名时避免生成 `name.mp4.mp4`。
+String stripTrailingExtension(String name, String ext) {
+  final cleanExt = ext.trim();
+  if (cleanExt.isEmpty) return name;
+  final suffix = '.${cleanExt.toLowerCase()}';
+  if (name.toLowerCase().endsWith(suffix)) {
+    return name.substring(0, name.length - suffix.length);
+  }
+  return name;
+}

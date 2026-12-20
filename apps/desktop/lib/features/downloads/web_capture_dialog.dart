@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -17,6 +18,7 @@ import '../../core/sites/search_engines.dart';
 import '../../core/sites/uge_media_probe.dart';
 import '../../core/storage/settings_storage.dart';
 import '../../core/storage/uge_store.dart';
+import '../../features/help/help_content.dart';
 import '../../features/help/help_window.dart';
 import '../../features/settings/settings_provider.dart';
 import '../../shared/theme/design_tokens.dart';
@@ -285,6 +287,8 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) '
       'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 '
       'Mobile/15E148 Safari/604.1';
+  static const MethodChannel _windowBridge =
+      MethodChannel('downie6/window_bridge');
 
   final _addressController = TextEditingController();
   final _addressFocus = FocusNode();
@@ -303,7 +307,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   bool _muted = false;
   bool _sidebarVisible = true;
   bool _popupsEnabled = false;
-  bool _compatibility = false;
+  bool _compatibility = true;
   bool _mergeHls = true;
   bool _warnOnClose = true;
   int _imageClearingMode = 0;
@@ -349,8 +353,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   final Map<String, Future<Uint8List?>> _imageByteFutures =
       <String, Future<Uint8List?>>{};
   final Set<String> _manifestRequested = <String>{};
-
-
+  final ValueNotifier<bool> _mutedNotifier = ValueNotifier<bool>(false);
 
   @override
   void initState() {
@@ -387,7 +390,16 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     if (request != null) {
       request.closeHandler = _handleCloseRequest;
       WindowCloseCoordinator.instance.push(this, _handleCloseRequest);
+    } else {
+      _windowBridge.setMethodCallHandler(_onWindowBridgeCall);
     }
+  }
+
+  Future<dynamic> _onWindowBridgeCall(MethodCall call) async {
+    if (call.method == 'requestClose') {
+      _handleCloseRequest();
+    }
+    return null;
   }
 
   void _applyPersistedState(UgePersistedState state) {
@@ -401,6 +413,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     _compatibility = prefs.compatibilityLayer;
     _mergeHls = prefs.mergeHlsStreams;
     _muted = prefs.muted;
+    _mutedNotifier.value = _muted;
     _sidebarVisible = prefs.sidebarVisible;
     _warnOnClose = prefs.warnOnClose;
     _imageClearingMode = prefs.imageClearingMode;
@@ -438,6 +451,10 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     _addressFocus.dispose();
     _customUaController.dispose();
     _searchController.dispose();
+    _mutedNotifier.dispose();
+    if (widget.request == null) {
+      _windowBridge.setMethodCallHandler(null);
+    }
     WindowCloseCoordinator.instance.pop(this);
     super.dispose();
   }
@@ -460,15 +477,14 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   }
 
   void _close() {
-    if (_closing || !mounted) return;
-    if (!_warnOnClose ||
-        _suppressCloseWarning ||
-        _confirmingClose ||
-        _unaddedCount() == 0) {
+    if (_closing || !mounted || _confirmingClose) return;
+    if (!_warnOnClose || _suppressCloseWarning || _unaddedCount() == 0) {
       _finishClose();
       return;
     }
     _confirmingClose = true;
+    _closePopover();
+    _closeHistoryOverlay();
     unawaited(_confirmClose());
   }
 
@@ -520,8 +536,14 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
 
   void _onAddressChanged() {
     if (mounted) setState(() {});
-    if (_historyOverlay != null) {
+    if (!_addressFocus.hasFocus) return;
+    final text = _addressController.text.trim();
+    if (text.isEmpty || text == _pageUrl) {
+      _closeHistoryOverlay();
+    } else if (_historyOverlay != null) {
       _historyOverlay?.markNeedsBuild();
+    } else {
+      _showHistoryOverlay();
     }
   }
 
@@ -534,7 +556,6 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           _addressController.selection =
               TextSelection(baseOffset: 0, extentOffset: text.length);
         }
-        _showHistoryOverlay();
       });
     }
   }
@@ -673,13 +694,40 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
 
   Future<void> _toggleMute() async {
     _muted = !_muted;
+    _mutedNotifier.value = _muted;
     _persistPrefs();
-    await _webController?.evaluateJavascript(
-      source: _muted
-          ? 'document.querySelectorAll("video,audio").forEach(function(m){m.muted=true;});'
-          : 'document.querySelectorAll("video,audio").forEach(function(m){m.muted=false;});',
-    );
     if (mounted) setState(() {});
+    await _applyMuteToPage();
+  }
+
+  Future<void> _applyMuteToPage() async {
+    final c = _webController;
+    if (c == null) return;
+    final flag = _muted ? 'true' : 'false';
+    try {
+      await c.evaluateJavascript(source: '''
+(function() {
+  window.__ugeMuted = $flag;
+  try {
+    document.querySelectorAll("video,audio").forEach(function(m) {
+      m.muted = $flag;
+    });
+  } catch (e) {}
+  try {
+    for (var i = 0; i < window.frames.length; i++) {
+      try { window.frames[i].postMessage({__ugeMute: $flag}, "*"); } catch (e) {}
+    }
+  } catch (e) {}
+})();
+''');
+    } catch (e) {
+      debugPrint('[UGE] 应用静音失败: $e');
+    }
+  }
+
+  void _toggleSidebar() {
+    setState(() => _sidebarVisible = !_sidebarVisible);
+    _persistPrefs();
   }
 
   String _fileName(String url) {
@@ -818,7 +866,6 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
             UgeMediaClassifier.kindFromUrl(url) ??
             'unknown');
     if (kind == 'image') {
-      if (_imageClearingMode == 2) return;
       if ((width > 0 || height > 0) && (width < 120 || height < 80)) return;
       if (_images.length >= 300 && !_images.containsKey(url)) return;
     } else if (kind == 'subtitle') {
@@ -1179,30 +1226,10 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   }
 
   Future<void> _renameItem(_CapturedItem item) async {
-    final controller = TextEditingController(text: item.displayTitle);
     final value = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('重命名'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          style: const TextStyle(fontSize: 13),
-          onSubmitted: (text) => Navigator.of(ctx).pop(text),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
+      builder: (_) => _UgeRenameDialog(initialTitle: item.displayTitle),
     );
-    controller.dispose();
     if (value == null || !mounted) return;
     final trimmed = value.trim();
     setState(() {
@@ -1994,7 +2021,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           icon: Icons.view_sidebar,
           tooltip: _sidebarVisible ? '隐藏边栏' : '显示边栏',
           color: fg,
-          onTap: () => setState(() => _sidebarVisible = !_sidebarVisible),
+          onTap: _toggleSidebar,
         ),
         // 独立窗口由系统标题栏/交通灯关闭，不再重复放右上角 X；
         // 仅主窗口内的嵌入面板保留关闭按钮。
@@ -2145,6 +2172,13 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   void _onMainFrameLoadStart(String? rawUrl) {
     final url = rawUrl ?? '';
     if (url.isEmpty) return;
+    final previousHost = Uri.tryParse(_pageUrl)?.host.toLowerCase() ?? '';
+    final nextHost = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    // 图片清理（对应 Downie 的 XUImageResultClearingPreference）：
+    // 0=任意导航时清理（默认），1=仅跨站导航时清理，2=从不清理。
+    final clearImages = _imageClearingMode == 0 ||
+        (_imageClearingMode == 1 &&
+            (previousHost.isEmpty || previousHost != nextHost));
     _syncAddress(url);
     _loadError = '';
     _blockedPopups = 0;
@@ -2161,7 +2195,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     _added.clear();
     _adding.clear();
     _downloadedAssets.removeAll(removedMedia);
-    if (_imageClearingMode == 1 || _imageClearingMode == 2) {
+    if (clearImages) {
       final removedImages = _images.keys.toSet();
       _imageByteFutures.removeWhere((key, _) => removedImages.contains(key));
       _images.clear();
@@ -2258,6 +2292,8 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
 
   Future<void> _openPopup(CreateWindowAction action) async {
     if (!mounted) return;
+    _closePopover();
+    _closeHistoryOverlay();
     try {
       await showDialog<void>(
         context: context,
@@ -2273,6 +2309,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
               request: action.request,
               environment: widget.environment,
               userAgent: _currentUa(),
+              muted: _mutedNotifier,
             ),
           ),
         ),
@@ -2333,9 +2370,17 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
 
   Widget _buildWebView(Color background) {
     if (_webView2Missing) return _buildWebView2Missing(background);
+    final flags = 'window.__ugeAllowPopups = ${_popupsEnabled ? 'true' : 'false'};\n'
+        'window.__ugeMuted = ${_muted ? 'true' : 'false'};\n'
+        'window.__ugeAutoPlay = ${widget.auto ? 'true' : 'false'};';
     final scripts = <UserScript>[
       UserScript(
-        source: 'window.__ugeAllowPopups = ${_popupsEnabled ? 'true' : 'false'};',
+        source: flags,
+        injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        forMainFrameOnly: false,
+      ),
+      UserScript(
+        source: kUgeMuteJs,
         injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
         forMainFrameOnly: false,
       ),
@@ -2451,12 +2496,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           });
         }
         unawaited(_updateNavState());
-        if (_muted) {
-          unawaited(controller.evaluateJavascript(
-            source:
-                'document.querySelectorAll("video,audio").forEach(function(m){m.muted=true;});',
-          ));
-        }
+        if (_muted) unawaited(_applyMuteToPage());
         _maybeAutoSelect();
       },
       onProgressChanged: (controller, progress) {
@@ -2603,7 +2643,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           downloaded: _downloadedAssets.contains(item.url),
           onAdd: () => _addItem(item),
           onDownload: () => _downloadAsset(item),
-          onInfo: () => _showItemDetails(item, context),
+          onInfo: (ctx) => _showItemDetails(item, ctx),
           onRename: () => unawaited(_renameItem(item)),
           onRemove: () => _removeItemSilently(item, toast: true),
           subtitle: _rowSubtitle(item),
@@ -2763,6 +2803,11 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     }
     final secondary =
         dark ? AppTokens.textSecondary : const Color(0xFF8E8E93);
+    final hasContent = switch (_mode) {
+      _SidebarMode.links => _links.isNotEmpty,
+      _SidebarMode.images => _images.isNotEmpty,
+      _SidebarMode.subtitles => _subtitles.isNotEmpty,
+    };
     return Container(
       height: 32,
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -2825,7 +2870,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
           _SidebarButton(
             label: '清除',
             dark: dark,
-            enabled: items.isNotEmpty,
+            enabled: hasContent,
             onTap: _clearMode,
           ),
         ],
@@ -3066,77 +3111,18 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     Overlay.of(context, rootOverlay: true).insert(entry);
   }
 
-  Future<UgeBookmark?> _showBookmarkDialog({UgeBookmark? existing}) async {
-    final nameController = TextEditingController(
-      text: existing?.name ??
-          (_title.isNotEmpty ? _title : (_pageUrl.isNotEmpty ? _pageUrl : '')),
-    );
-    final urlController =
-        TextEditingController(text: existing?.url ?? _pageUrl);
-    final result = await showDialog<UgeBookmark>(
+  Future<UgeBookmark?> _showBookmarkDialog({UgeBookmark? existing}) {
+    final defaultName = existing?.name ??
+        (_title.isNotEmpty ? _title : (_pageUrl.isNotEmpty ? _pageUrl : ''));
+    return showDialog<UgeBookmark>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? '添加书签' : '编辑书签'),
-        content: SizedBox(
-          width: 380,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                autofocus: true,
-                style: const TextStyle(fontSize: 13),
-                decoration: const InputDecoration(
-                  labelText: '名称',
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: urlController,
-                style: const TextStyle(fontSize: 13),
-                decoration: const InputDecoration(
-                  labelText: '网址',
-                  isDense: true,
-                ),
-                onSubmitted: (_) {
-                  final name = nameController.text.trim();
-                  final url = urlController.text.trim();
-                  if (url.isEmpty) return;
-                  Navigator.of(ctx).pop(UgeBookmark(
-                    name: name.isEmpty ? url : name,
-                    url: url,
-                    pageTitle: existing?.pageTitle ?? _title,
-                  ));
-                },
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final name = nameController.text.trim();
-              final url = urlController.text.trim();
-              if (url.isEmpty) return;
-              Navigator.of(ctx).pop(UgeBookmark(
-                name: name.isEmpty ? url : name,
-                url: url,
-                pageTitle: existing?.pageTitle ?? _title,
-              ));
-            },
-            child: const Text('保存'),
-          ),
-        ],
+      builder: (_) => _UgeBookmarkDialog(
+        isEdit: existing != null,
+        initialName: defaultName,
+        initialUrl: existing?.url ?? _pageUrl,
+        pageTitle: existing?.pageTitle ?? _title,
       ),
     );
-    nameController.dispose();
-    urlController.dispose();
-    return result;
   }
 
   Future<void> _saveBookmarks() async {
@@ -3407,7 +3393,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 0, bottom: 4),
                   child: Text(
-                    '为 WKWebView 补齐 Safari 常见 API（部分站点需要）。',
+                    '为内置浏览器补齐 Safari 常见 API（部分站点需要）。',
                     style: TextStyle(fontSize: 10, color: secondary),
                   ),
                 ),
@@ -3438,20 +3424,13 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                       style: TextStyle(fontSize: 11.5, color: fg),
                       underline: const SizedBox.shrink(),
                       items: const [
-                        DropdownMenuItem(value: 0, child: Text('不自动清理')),
-                        DropdownMenuItem(value: 1, child: Text('切换页面时清理')),
-                        DropdownMenuItem(value: 2, child: Text('忽略图片')),
+                        DropdownMenuItem(value: 0, child: Text('任意导航时清理')),
+                        DropdownMenuItem(value: 1, child: Text('仅跨站导航时清理')),
+                        DropdownMenuItem(value: 2, child: Text('从不清理')),
                       ],
                       onChanged: (value) {
                         if (value == null) return;
-                        updatePrefs(() {
-                          _imageClearingMode = value;
-                          if (value == 2) {
-                            _imageByteFutures.removeWhere(
-                                (key, _) => _images.containsKey(key));
-                            _images.clear();
-                          }
-                        });
+                        updatePrefs(() => _imageClearingMode = value);
                       },
                     ),
                   ],
@@ -3577,9 +3556,10 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     _closePopover();
     _closeHistoryOverlay();
     if (widget.request == null) {
+      // 子窗口交给主引擎打开/聚焦帮助窗口；主引擎会定位到自定义提取主题。
       unawaited(MacChildBridge.callMain('uge.help'));
     } else {
-      HelpWindow.show(context);
+      unawaited(HelpWindow.show(context, topic: kUgeHelpTopicId));
     }
   }
 }
@@ -3815,7 +3795,7 @@ class _UgeRow extends StatefulWidget {
   final String subtitle;
   final VoidCallback onAdd;
   final VoidCallback onDownload;
-  final VoidCallback onInfo;
+  final void Function(BuildContext context) onInfo;
   final VoidCallback onRename;
   final VoidCallback onRemove;
 
@@ -3885,7 +3865,7 @@ class _UgeRowState extends State<_UgeRow> {
         widget.onRename();
         break;
       case 'info':
-        widget.onInfo();
+        widget.onInfo(context);
         break;
       case 'copy':
         await Clipboard.setData(ClipboardData(text: widget.item.url));
@@ -4025,7 +4005,7 @@ class _UgeRowState extends State<_UgeRow> {
                   children: [
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: widget.onInfo,
+                      onTap: () => widget.onInfo(context),
                       child: Icon(Icons.info_outline, size: 14, color: tertiary),
                     ),
                     if (widget.showAdd || widget.showDownload) ...[
@@ -4259,17 +4239,162 @@ class _ImageTileState extends State<_ImageTile> {
   }
 }
 
+
+/// 重命名对话框自己持有输入控制器，避免退场动画期间提前 dispose。
+class _UgeRenameDialog extends StatefulWidget {
+  final String initialTitle;
+
+  const _UgeRenameDialog({required this.initialTitle});
+
+  @override
+  State<_UgeRenameDialog> createState() => _UgeRenameDialogState();
+}
+
+class _UgeRenameDialogState extends State<_UgeRenameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialTitle);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('重命名'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        style: const TextStyle(fontSize: 13),
+        decoration: const InputDecoration(isDense: true),
+        onSubmitted: (text) => Navigator.of(context).pop(text),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+
+/// 添加/编辑书签对话框。
+class _UgeBookmarkDialog extends StatefulWidget {
+  final bool isEdit;
+  final String initialName;
+  final String initialUrl;
+  final String pageTitle;
+
+  const _UgeBookmarkDialog({
+    required this.isEdit,
+    required this.initialName,
+    required this.initialUrl,
+    required this.pageTitle,
+  });
+
+  @override
+  State<_UgeBookmarkDialog> createState() => _UgeBookmarkDialogState();
+}
+
+class _UgeBookmarkDialogState extends State<_UgeBookmarkDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _urlController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.initialName);
+    _urlController = TextEditingController(text: widget.initialUrl);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _nameController.text.trim();
+    final url = _urlController.text.trim();
+    if (url.isEmpty) return;
+    Navigator.of(context).pop(UgeBookmark(
+      name: name.isEmpty ? url : name,
+      url: url,
+      pageTitle: widget.pageTitle,
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.isEdit ? '编辑书签' : '添加书签'),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameController,
+              autofocus: true,
+              style: const TextStyle(fontSize: 13),
+              decoration: const InputDecoration(
+                labelText: '名称',
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _urlController,
+              style: const TextStyle(fontSize: 13),
+              decoration: const InputDecoration(
+                labelText: '网址',
+                isDense: true,
+              ),
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+
 class _UgePopupWindow extends StatefulWidget {
   final int windowId;
   final URLRequest request;
   final WebViewEnvironment? environment;
   final String userAgent;
+  final ValueListenable<bool> muted;
 
   const _UgePopupWindow({
     required this.windowId,
     required this.request,
     required this.environment,
     required this.userAgent,
+    required this.muted,
   });
 
   @override
@@ -4281,6 +4406,43 @@ class _UgePopupWindowState extends State<_UgePopupWindow> {
   bool _loading = true;
   String _title = '弹出窗口';
   String _url = '';
+
+  @override
+  void initState() {
+    super.initState();
+    widget.muted.addListener(_onMutedChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.muted.removeListener(_onMutedChanged);
+    super.dispose();
+  }
+
+  void _onMutedChanged() {
+    unawaited(_applyMute());
+  }
+
+  Future<void> _applyMute() async {
+    final c = _controller;
+    if (c == null) return;
+    final flag = widget.muted.value ? 'true' : 'false';
+    try {
+      await c.evaluateJavascript(source: '''
+(function() {
+  window.__ugeMuted = $flag;
+  try {
+    document.querySelectorAll("video,audio").forEach(function(m) { m.muted = $flag; });
+  } catch (e) {}
+  try {
+    for (var i = 0; i < window.frames.length; i++) {
+      try { window.frames[i].postMessage({__ugeMute: $flag}, "*"); } catch (e) {}
+    }
+  } catch (e) {}
+})();
+''');
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -4338,8 +4500,16 @@ class _UgePopupWindowState extends State<_UgePopupWindow> {
                 mediaPlaybackRequiresUserGesture: false,
                 allowsBackForwardNavigationGestures: true,
               ),
+              initialUserScripts: UnmodifiableListView<UserScript>([
+                UserScript(
+                  source: 'window.__ugeMuted = ${widget.muted.value};\n$kUgeMuteJs',
+                  injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+                  forMainFrameOnly: false,
+                ),
+              ]),
               onWebViewCreated: (controller) {
                 _controller = controller;
+                unawaited(_applyMute());
               },
               onLoadStart: (controller, url) {
                 if (!mounted) return;

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:downie_test/features/help/help_content.dart';
 import 'package:downie_test/macos/mac_window_bridge.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +23,89 @@ void main() {
 
     await MacWindowBridge.instance.closeMenuBarPopover();
     expect(calls, ['closePopover']);
+  });
+
+
+  test('openHelp 携带主题创建帮助窗口，已打开时 focusWindow 携带主题', () async {
+    const channel = MethodChannel('downie6/windows');
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'createWindow') return 'help-win-1';
+      return null;
+    });
+    addTearDown(() async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      final close = const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('onWindowClosed', {
+          'windowId': 'help-win-1',
+          'sessionId': 'help',
+        }),
+      );
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage('downie6/windows', close, (_) {});
+    });
+
+    await MacWindowBridge.instance.openHelp(topic: kUgeHelpTopicId);
+    expect(calls, hasLength(1));
+    expect(calls.first.method, 'createWindow');
+    final args = Map<String, dynamic>.from(calls.first.arguments as Map);
+    expect(args['type'], 'help');
+    final payload = Map<String, dynamic>.from(
+      jsonDecode(args['payload'] as String) as Map,
+    );
+    expect(payload['type'], 'help');
+    expect(payload['topic'], kUgeHelpTopicId);
+
+    await MacWindowBridge.instance.openHelp(topic: kUgeHelpTopicId);
+    expect(calls, hasLength(2));
+    expect(calls.last.method, 'focusWindow');
+    final focusArgs = Map<String, dynamic>.from(calls.last.arguments as Map);
+    expect(focusArgs['sessionId'], 'help');
+    expect(focusArgs['topic'], kUgeHelpTopicId);
+  });
+
+  test('windowCall 中 uge.help 走已注册处理器', () async {
+    const channel = MethodChannel('downie6/windows');
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return call.method == 'createWindow' ? 'help-win-2' : null;
+    });
+    addTearDown(() async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+      MacWindowBridge.instance.unregisterHandler('uge.help');
+      final close = const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('onWindowClosed', {
+          'windowId': 'help-win-2',
+          'sessionId': 'help',
+        }),
+      );
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage('downie6/windows', close, (_) {});
+    });
+
+    var handled = 0;
+    MacWindowBridge.instance.registerHandler('uge.help', (_) async {
+      handled++;
+      await MacWindowBridge.instance.openHelp(topic: kUgeHelpTopicId);
+      return null;
+    });
+    final message = const StandardMethodCodec().encodeMethodCall(
+      const MethodCall('windowCall', {
+        'sessionId': 'uge-session',
+        'method': 'uge.help',
+        'payload': null,
+      }),
+    );
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage('downie6/windows', message, (_) {});
+    expect(handled, 1);
+    expect(calls, contains('createWindow'));
   });
 
   test('解析子窗口 uge.add 的嵌套 media payload', () {

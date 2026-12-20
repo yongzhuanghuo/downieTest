@@ -30,6 +30,7 @@ class ChildWindow : public Win32Window {
   ~ChildWindow() override;
 
   void Focus();
+  void SelectTopic(const std::string& topic);
   const std::string& session_id() const { return session_id_; }
 
  protected:
@@ -57,6 +58,7 @@ class ChildWindow : public Win32Window {
   bool created_ = false;
   bool destroying_ = false;
   bool destroy_notified_ = false;
+  bool allow_close_ = false;
 };
 
 /// 管理所有独立子窗口，并把子窗口调用转发给主引擎的 `downie6/windows` 通道。
@@ -85,7 +87,7 @@ class ChildWindowManager {
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   std::string CreateChildWindow(const flutter::EncodableMap& args,
                                 std::string* error);
-  bool FocusWindow(const std::string& session_id);
+  bool FocusWindow(const std::string& session_id, const std::string& topic);
   std::string GenerateWindowId();
 
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>

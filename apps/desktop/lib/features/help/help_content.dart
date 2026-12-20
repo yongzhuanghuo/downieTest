@@ -2,16 +2,22 @@ import '../../shared/branding/app_brand.dart';
 
 /// 帮助主题。
 class HelpTopic {
+  /// 稳定标识，供其他页面跳转定位到指定主题。
+  final String? id;
   final String title;
   final String summary;
   final List<String> paragraphs;
 
   const HelpTopic({
+    this.id,
     required this.title,
     required this.summary,
     required this.paragraphs,
   });
 }
+
+/// 自定义视频提取帮助主题的稳定 id。
+const String kUgeHelpTopicId = 'uge';
 
 /// 帮助内容为自有文案，布局参考常见下载器帮助窗口。
 final List<HelpTopic> kHelpTopics = [
@@ -153,14 +159,28 @@ final List<HelpTopic> kHelpTopics = [
     ],
   ),
   const HelpTopic(
+    id: kUgeHelpTopicId,
     title: '用户自定义视频提取',
-    summary: '用户自定义视频提取：抓取页面里的媒体地址。',
+    summary: '在内置浏览器中打开网页，自动捕获页面里的媒体地址。',
     paragraphs: [
-      '1. 点主窗口底部左侧的提取图标，或从右上角菜单选择「用户自定义视频提取…」。\n'
-          '2. 在「添加链接」浮层里粘贴页面链接，点「用户自定义视频提取」。\n'
-          '3. 在内置浏览器里播放视频，窗口下方会出现捕获到的 m3u8/mpd/mp4 地址。\n'
-          '4. 选中地址，点「使用此地址」，再选择下载。',
-      '用户自定义视频提取是兜底能力，DRM 保护的内容（如 Netflix 正片）无法下载。',
+      '打开方式：点主窗口底部左侧的指南针图标，或从右上角菜单选择「用户自定义视频提取…」；'
+          '在「添加链接」面板或「不支持的链接」提示里也可以直接进入。',
+      '在窗口顶部的地址栏输入或粘贴网页地址后回车。如果当前网站支持直接解析，'
+          '页面顶部会出现提示条，可以点「添加到队列」交回主窗口处理。',
+      '播放视频后，右侧「链接」列表会自动收集页面及 iframe 中的媒体地址'
+          '（m3u8 / mpd / mp4 / mkv / webm / 音频等）。点行内的信息按钮可以查看类型、'
+          '大小、清晰度或分片信息、来源页面和请求地址；右键可以复制链接、重命名或移除。'
+          '同一视频的多个 HLS 清晰度可以在「选项」里开关「合并相关 HLS 流」。',
+      '点行内的「+」把链接加入主窗口下载队列，也可以点底部「添加全部」。'
+          '页面弹出的新窗口默认会被拦截并在顶部提示；需要时在「选项」里开启「允许弹出窗口」，'
+          '弹窗会作为独立小窗口打开并继续捕获。',
+      '右侧还可以切换到「图片」和「字幕」：图片支持缩略图预览、单张或全部下载；'
+          '字幕支持直接下载。保存资源时会自动带上当前页面的 Referer、Cookie 和代理设置。'
+          '图片的清理时机和排序方式也在「选项」里设置。',
+      '「选项」里还可以切换 User-Agent（Safari / Chrome / 自定义）、开启兼容性脚本层、'
+          '开关关闭前未添加提醒。书签按钮可以保存常用页面，地址栏会记住访问历史。',
+      '点击窗口上方的问号会回到本帮助说明。自定义提取是兜底能力，'
+          'DRM 保护的内容（如 Netflix 正片）无法下载。',
     ],
   ),
   const HelpTopic(
@@ -248,3 +268,12 @@ final List<HelpTopic> kHelpTopics = [
     ],
   ),
 ];
+
+/// 按稳定 id 或标题查找帮助主题。
+HelpTopic? findHelpTopic(String? key) {
+  if (key == null || key.isEmpty) return null;
+  for (final topic in kHelpTopics) {
+    if (topic.id == key || topic.title == key) return topic;
+  }
+  return null;
+}

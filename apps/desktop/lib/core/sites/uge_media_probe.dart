@@ -169,8 +169,19 @@ class UgeMediaClassifier {
         ? segmentPath.substring(dot + 1)
         : '';
 
-    if (ext == 'm3u8' || ext == 'm3u' || lower.contains('.m3u8')) return 'hls';
-    if (ext == 'mpd' || lower.contains('.mpd')) return 'dash';
+    if (ext == 'm3u8' ||
+        ext == 'm3u' ||
+        lower.contains('.m3u8') ||
+        lower.contains('format=m3u8') ||
+        lower.contains('type=m3u8')) {
+      return 'hls';
+    }
+    if (ext == 'mpd' ||
+        lower.contains('.mpd') ||
+        lower.contains('format=mpd') ||
+        lower.contains('type=dash')) {
+      return 'dash';
+    }
     if (subtitleExtensions.contains(ext)) return 'subtitle';
     if (imageExtensions.contains(ext)) return 'image';
 

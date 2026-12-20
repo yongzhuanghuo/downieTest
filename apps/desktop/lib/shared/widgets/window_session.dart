@@ -27,6 +27,7 @@ import '../../features/downloads/web_capture_dialog.dart';
 import '../../data/models/download_task.dart';
 import '../../features/history/history_page.dart';
 import '../../features/history/history_window.dart';
+import '../../features/help/help_content.dart';
 import '../../features/help/support_dialog.dart';
 import '../../features/home/home_provider.dart';
 import '../../features/license/license_actions.dart';
@@ -57,7 +58,9 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         return null;
       });
       MacWindowBridge.instance.registerHandler('uge.help', (_) async {
-        unawaited(MacWindowBridge.instance.openHelp());
+        unawaited(
+          MacWindowBridge.instance.openHelp(topic: kUgeHelpTopicId),
+        );
         return null;
       });
     }

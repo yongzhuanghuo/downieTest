@@ -56,6 +56,13 @@ void main() {
       expect(name, 'video_${shortUrlId('https://example.com/v')}');
     });
 
+    test('strips duplicate extension from title', () {
+      expect(stripTrailingExtension('clip.mp4', 'mp4'), 'clip');
+      expect(stripTrailingExtension('clip.MP4', 'mp4'), 'clip');
+      expect(stripTrailingExtension('clip.webm', 'mp4'), 'clip.webm');
+      expect(stripTrailingExtension('clip', ''), 'clip');
+    });
+
     test('removes trailing dots/spaces and limits length', () {
       expect(sanitizePathSegment('name...  '), 'name');
       final long = renderFilenameTemplate(
