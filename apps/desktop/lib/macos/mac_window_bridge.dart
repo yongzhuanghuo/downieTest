@@ -70,6 +70,8 @@ class MacWindowBridge {
         'title': '用户自定义视频提取',
         'width': 1010.0,
         'height': 584.0,
+        'url': url,
+        'auto': auto,
         'payload': jsonEncode({
           'type': 'uge',
           'sessionId': sessionId,

@@ -38,6 +38,8 @@ bool FlutterWindow::OnCreate() {
   // registered. The following call ensures a frame is pending to ensure the
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
+  // 主窗口显示后延迟预热一个隐藏的自定义提取窗口，使首次打开几乎无延迟。
+  SetTimer(GetHandle(), kChildWindowPrewarmTimer, 1500, nullptr);
 
   return true;
 }
@@ -57,6 +59,15 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   if (message == kChildWindowClosedMessage) {
     ChildWindowManager::GetInstance().CleanupClosedWindows();
+    return 0;
+  }
+  if (message == kChildWindowSchedulePrewarmMessage) {
+    SetTimer(hwnd, kChildWindowPrewarmTimer, 1200, nullptr);
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == kChildWindowPrewarmTimer) {
+    KillTimer(hwnd, kChildWindowPrewarmTimer);
+    ChildWindowManager::GetInstance().Prewarm();
     return 0;
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.

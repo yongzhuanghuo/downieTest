@@ -27,6 +27,15 @@ std::string GetString(const flutter::EncodableMap& map,
   return fallback;
 }
 
+bool GetBool(const flutter::EncodableMap& map,
+             const char* key,
+             bool fallback) {
+  const auto* value = FindValue(map, key);
+  if (value == nullptr) return fallback;
+  if (const auto* flag = std::get_if<bool>(value)) return *flag;
+  return fallback;
+}
+
 double GetDouble(const flutter::EncodableMap& map,
                  const char* key,
                  double fallback) {
@@ -99,12 +108,14 @@ ChildWindow::ChildWindow(ChildWindowManager* manager,
                          std::string window_id,
                          std::string session_id,
                          std::string type,
-                         std::string payload)
+                         std::string payload,
+                         bool prewarmed)
     : manager_(manager),
       window_id_(std::move(window_id)),
       session_id_(std::move(session_id)),
       type_(std::move(type)),
-      payload_(std::move(payload)) {}
+      payload_(std::move(payload)),
+      prewarmed_(prewarmed) {}
 
 ChildWindow::~ChildWindow() = default;
 
@@ -134,7 +145,9 @@ bool ChildWindow::OnCreate() {
              std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
                  result) { HandleChildCall(call, std::move(result)); });
 
-  controller_->engine()->SetNextFrameCallback([hwnd = GetHandle()]() {
+  const bool prewarm = prewarmed_;
+  controller_->engine()->SetNextFrameCallback([hwnd = GetHandle(), prewarm]() {
+    if (prewarm) return;
     if (hwnd != nullptr && IsWindow(hwnd)) {
       ShowWindow(hwnd, SW_SHOWNORMAL);
       SetForegroundWindow(hwnd);
@@ -197,9 +210,32 @@ void ChildWindow::SelectTopic(const std::string& topic) {
       std::make_unique<flutter::EncodableValue>(topic));
 }
 
+void ChildWindow::RebindSession(const std::string& session_id) {
+  session_id_ = session_id;
+  allow_close_ = false;
+  destroy_notified_ = false;
+  prewarmed_ = false;
+  prewarm_ready_ = false;
+}
+
+void ChildWindow::SendOpenUge(const std::string& url, bool auto_open) {
+  if (!bridge_channel_ || destroying_) return;
+  flutter::EncodableMap args;
+  args[flutter::EncodableValue("url")] = flutter::EncodableValue(url);
+  args[flutter::EncodableValue("auto")] = flutter::EncodableValue(auto_open);
+  bridge_channel_->InvokeMethod(
+      "openUge",
+      std::make_unique<flutter::EncodableValue>(std::move(args)));
+}
+
 void ChildWindow::HandleChildCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (call.method_name() == "ugeReady") {
+    prewarm_ready_ = true;
+    result->Success();
+    return;
+  }
   if (call.method_name() == "closeSelf") {
     allow_close_ = true;
     HWND hwnd = GetHandle();
@@ -280,8 +316,38 @@ void ChildWindowManager::Initialize(flutter::BinaryMessenger* main_messenger,
                  result) { HandleMainCall(call, std::move(result)); });
 }
 
+void ChildWindowManager::Prewarm() {
+  if (shutting_down_ || main_window_ == nullptr) return;
+  if (!prewarmed_uge_window_id_.empty()) {
+    auto it = windows_.find(prewarmed_uge_window_id_);
+    if (it != windows_.end() && it->second && it->second->is_prewarmed()) {
+      return;
+    }
+    prewarmed_uge_window_id_.clear();
+  }
+  for (const auto& entry : windows_) {
+    if (entry.second && entry.second->type() == "uge" &&
+        !entry.second->is_prewarmed()) {
+      return;
+    }
+  }
+  flutter::EncodableMap args;
+  args[flutter::EncodableValue("sessionId")] = flutter::EncodableValue("");
+  args[flutter::EncodableValue("type")] = flutter::EncodableValue("uge");
+  args[flutter::EncodableValue("title")] =
+      flutter::EncodableValue("用户自定义视频提取");
+  args[flutter::EncodableValue("width")] = flutter::EncodableValue(1010.0);
+  args[flutter::EncodableValue("height")] = flutter::EncodableValue(584.0);
+  args[flutter::EncodableValue("payload")] = flutter::EncodableValue(
+      "{\"type\":\"uge\",\"url\":\"\",\"auto\":false}");
+  std::string error;
+  const std::string id = CreateChildWindow(args, &error, true);
+  if (!id.empty()) prewarmed_uge_window_id_ = id;
+}
+
 void ChildWindowManager::Shutdown() {
   shutting_down_ = true;
+  prewarmed_uge_window_id_.clear();
   if (main_channel_) {
     main_channel_->SetMethodCallHandler(nullptr);
     main_channel_.reset();
@@ -328,8 +394,12 @@ void ChildWindowManager::OnChildDestroyed(const std::string& window_id,
                                           const std::string& session_id) {
   if (shutting_down_) return;
   pending_removals_.push_back(window_id);
+  if (prewarmed_uge_window_id_ == window_id) {
+    prewarmed_uge_window_id_.clear();
+  }
   if (main_window_ != nullptr) {
     PostMessage(main_window_, kChildWindowClosedMessage, 0, 0);
+    PostMessage(main_window_, kChildWindowSchedulePrewarmMessage, 0, 0);
   }
   if (main_channel_) {
     flutter::EncodableMap args;
@@ -354,6 +424,26 @@ void ChildWindowManager::HandleMainCall(
     if (args == nullptr) {
       result->Error("BAD_ARGS", "创建窗口参数无效");
       return;
+    }
+    const std::string type = GetString(*args, "type");
+    if (type == "uge" && !prewarmed_uge_window_id_.empty()) {
+      auto it = windows_.find(prewarmed_uge_window_id_);
+      if (it != windows_.end() && it->second &&
+          it->second->is_prewarm_ready()) {
+        const std::string window_id = it->first;
+        const std::string session_id = GetString(*args, "sessionId");
+        const std::string url = GetString(*args, "url");
+        const bool auto_open = GetBool(*args, "auto", false);
+        ChildWindow* child = it->second.get();
+        child->RebindSession(session_id);
+        prewarmed_uge_window_id_.clear();
+        child->Focus();
+        if (!url.empty() || auto_open) {
+          child->SendOpenUge(url, auto_open);
+        }
+        result->Success(flutter::EncodableValue(window_id));
+        return;
+      }
     }
     std::string error;
     const std::string window_id = CreateChildWindow(*args, &error);
@@ -383,7 +473,7 @@ void ChildWindowManager::HandleMainCall(
 }
 
 std::string ChildWindowManager::CreateChildWindow(
-    const flutter::EncodableMap& args, std::string* error) {
+    const flutter::EncodableMap& args, std::string* error, bool prewarm) {
   const std::string session_id = GetString(args, "sessionId");
   const std::string type = GetString(args, "type");
   const std::string title_utf8 = GetString(args, "title");
@@ -426,7 +516,7 @@ std::string ChildWindowManager::CreateChildWindow(
 
   const std::string window_id = GenerateWindowId();
   auto child = std::make_unique<ChildWindow>(this, window_id, session_id, type,
-                                             payload);
+                                             payload, prewarm);
   if (!child->Create(title, origin, size)) {
     if (error != nullptr) *error = "创建 Flutter 子窗口失败";
     return std::string();

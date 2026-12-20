@@ -27,6 +27,27 @@ import 'webview_anti_debug.dart';
 
 const Color _ugeAccent = Color(0xFF0A84FF);
 
+/// Windows 不提供 macOS Safari UA；返回当前平台可选的 UA 预设顺序。
+@visibleForTesting
+List<String> ugeUaModesForPlatform({required bool isMacOS}) => isMacOS
+    ? const ['macos', 'ios', 'chrome', 'custom']
+    : const ['chrome', 'ios', 'custom'];
+
+String _ugeUaModeLabel(String mode) {
+  switch (mode) {
+    case 'macos':
+      return 'macOS';
+    case 'ios':
+      return 'iOS';
+    case 'chrome':
+      return 'Chrome';
+    case 'custom':
+      return '自定义';
+    default:
+      return mode;
+  }
+}
+
 /// 用户自定义视频提取抓到的媒体地址
 @immutable
 class CapturedMedia {
@@ -344,10 +365,12 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
   String? _resolvedProxy;
   DateTime _proxyResolvedAt = DateTime.fromMillisecondsSinceEpoch(0);
 
+  bool _autoMode = false;
   bool _autoActive = false;
   DateTime? _autoStartedAt;
   DateTime? _firstMediaAt;
   Timer? _autoTimer;
+  String? _queuedOpenUrl;
 
   final Map<String, String> _cookieCache = <String, String>{};
   final Map<String, Future<Uint8List?>> _imageByteFutures =
@@ -378,13 +401,9 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
         if (mounted) _addressFocus.requestFocus();
       });
     }
-    if (widget.auto && !_webView2Missing) {
-      _autoActive = true;
-      _autoStartedAt = DateTime.now();
-      _autoTimer = Timer.periodic(
-        const Duration(milliseconds: 500),
-        (_) => _tickAuto(),
-      );
+    _autoMode = widget.auto;
+    if (_autoMode && !_webView2Missing) {
+      _startAuto();
     }
     final request = widget.request;
     if (request != null) {
@@ -392,14 +411,67 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       WindowCloseCoordinator.instance.push(this, _handleCloseRequest);
     } else {
       _windowBridge.setMethodCallHandler(_onWindowBridgeCall);
+      unawaited(
+        _windowBridge.invokeMethod<void>('ugeReady').catchError((_) {}),
+      );
     }
+  }
+
+  void _startAuto() {
+    _autoTimer?.cancel();
+    _autoActive = true;
+    _autoStartedAt = DateTime.now();
+    _firstMediaAt = null;
+    _autoTimer = Timer.periodic(
+      const Duration(milliseconds: 500),
+      (_) => _tickAuto(),
+    );
+  }
+
+  void _stopAuto() {
+    _autoActive = false;
+    _autoTimer?.cancel();
+    _autoTimer = null;
   }
 
   Future<dynamic> _onWindowBridgeCall(MethodCall call) async {
     if (call.method == 'requestClose') {
       _handleCloseRequest();
+    } else if (call.method == 'openUge') {
+      final args = call.arguments;
+      final map = args is Map
+          ? Map<String, dynamic>.from(args)
+          : const <String, dynamic>{};
+      _handleExternalOpen(
+        map['url']?.toString() ?? '',
+        map['auto'] == true,
+      );
     }
     return null;
+  }
+
+  /// 预热窗口复用：原生创建窗口后通过通道补发 URL/自动模式。
+  void _handleExternalOpen(String rawUrl, bool auto) {
+    if (!mounted) return;
+    if (auto && !_autoMode) {
+      _autoMode = true;
+      if (!_webView2Missing) _startAuto();
+    } else if (!auto && _autoMode) {
+      _autoMode = false;
+      _stopAuto();
+    }
+    final target = rawUrl.trim();
+    if (target.isEmpty) {
+      if (mounted) setState(() {});
+      return;
+    }
+    if (_webController == null) {
+      _queuedOpenUrl = target;
+      _addressController.text = target;
+      if (mounted) setState(() {});
+      return;
+    }
+    unawaited(_navigate(target));
   }
 
   void _applyPersistedState(UgePersistedState state) {
@@ -566,7 +638,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     switch (mode) {
       case 'macos':
       case 'safari':
-        return 'macos';
+        return Platform.isMacOS ? 'macos' : 'chrome';
       case 'ios':
       case 'mobile':
         return 'ios';
@@ -2372,7 +2444,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     if (_webView2Missing) return _buildWebView2Missing(background);
     final flags = 'window.__ugeAllowPopups = ${_popupsEnabled ? 'true' : 'false'};\n'
         'window.__ugeMuted = ${_muted ? 'true' : 'false'};\n'
-        'window.__ugeAutoPlay = ${widget.auto ? 'true' : 'false'};';
+        'window.__ugeAutoPlay = ${_autoMode ? 'true' : 'false'};';
     final scripts = <UserScript>[
       UserScript(
         source: flags,
@@ -2448,6 +2520,13 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
             return true;
           },
         );
+        final queued = _queuedOpenUrl;
+        if (queued != null && queued.isNotEmpty) {
+          _queuedOpenUrl = null;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) unawaited(_navigate(queued));
+          });
+        }
       },
       onCreateWindow: (controller, action) async {
         final value = action.request.url?.toString() ?? '';
@@ -3328,10 +3407,10 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    _uaChip('macos', 'macOS', dark, setLocal),
-                    _uaChip('ios', 'iOS', dark, setLocal),
-                    _uaChip('chrome', 'Chrome', dark, setLocal),
-                    _uaChip('custom', '自定义', dark, setLocal),
+                    for (final mode in ugeUaModesForPlatform(
+                      isMacOS: Platform.isMacOS,
+                    ))
+                      _uaChip(mode, _ugeUaModeLabel(mode), dark, setLocal),
                   ],
                 ),
                 if (_uaMode == 'custom') ...[

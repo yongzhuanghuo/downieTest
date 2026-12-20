@@ -156,11 +156,11 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
             ),
           ),
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(0, 0, 12, 12),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: ColoredBox(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(10),
+              ),
+              child: ColoredBox(
                   color: palette.panel,
                   child: Column(
                     children: [
@@ -213,13 +213,11 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                   ),
                 ),
               ),
-            ),
           ),
         ],
       ),
     );
   }
-
   Widget _buildPaneContent(BuildContext context, int index) {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);

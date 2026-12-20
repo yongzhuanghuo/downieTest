@@ -16,6 +16,10 @@
 
 // 子窗口销毁后通知主窗口在消息循环里清理 Manager 的 entries。
 constexpr UINT kChildWindowClosedMessage = WM_APP + 0x51;
+// 子窗口关闭后通知主窗口重新预热空闲的自定义提取窗口。
+constexpr UINT kChildWindowSchedulePrewarmMessage = WM_APP + 0x52;
+// 主窗口定时器：延迟预热，避免抢占主窗口首帧。
+constexpr UINT kChildWindowPrewarmTimer = 0x52;
 
 class ChildWindowManager;
 
@@ -26,12 +30,18 @@ class ChildWindow : public Win32Window {
               std::string window_id,
               std::string session_id,
               std::string type,
-              std::string payload);
+              std::string payload,
+              bool prewarmed = false);
   ~ChildWindow() override;
 
   void Focus();
   void SelectTopic(const std::string& topic);
+  void RebindSession(const std::string& session_id);
+  void SendOpenUge(const std::string& url, bool auto_open);
   const std::string& session_id() const { return session_id_; }
+  const std::string& type() const { return type_; }
+  bool is_prewarmed() const { return prewarmed_; }
+  bool is_prewarm_ready() const { return prewarmed_ && prewarm_ready_; }
 
  protected:
   bool OnCreate() override;
@@ -59,6 +69,8 @@ class ChildWindow : public Win32Window {
   bool destroying_ = false;
   bool destroy_notified_ = false;
   bool allow_close_ = false;
+  bool prewarmed_ = false;
+  bool prewarm_ready_ = false;
 };
 
 /// 管理所有独立子窗口，并把子窗口调用转发给主引擎的 `downie6/windows` 通道。
@@ -69,6 +81,7 @@ class ChildWindowManager {
   void Initialize(flutter::BinaryMessenger* main_messenger, HWND main_window);
   void Shutdown();
   void CleanupClosedWindows();
+  void Prewarm();
 
   void ForwardToMain(
       const std::string& session_id,
@@ -86,7 +99,8 @@ class ChildWindowManager {
       const flutter::MethodCall<flutter::EncodableValue>& call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   std::string CreateChildWindow(const flutter::EncodableMap& args,
-                                std::string* error);
+                                std::string* error,
+                                bool prewarm = false);
   bool FocusWindow(const std::string& session_id, const std::string& topic);
   std::string GenerateWindowId();
 
@@ -97,6 +111,7 @@ class ChildWindowManager {
   bool shutting_down_ = false;
   std::map<std::string, std::unique_ptr<ChildWindow>> windows_;
   std::vector<std::string> pending_removals_;
+  std::string prewarmed_uge_window_id_;
 };
 
 #endif  // RUNNER_CHILD_WINDOW_H_

@@ -39,42 +39,13 @@ Future<void> runMacChildWindow(List<String> args) async {
     return;
   }
 
-  try {
-    await SettingsStorage.instance.init();
-  } catch (e) {
-    debugPrint('[子窗口] 设置初始化失败: $e');
-  }
-  try {
-    await UgeStore.instance.ensureLoaded();
-  } catch (e) {
-    debugPrint('[子窗口] 读取自定义提取状态失败: $e');
-  }
-  try {
-    await CustomIntegrationsStore.instance.load();
-  } catch (e) {
-    debugPrint('[子窗口] 自定义集成加载失败: $e');
-  }
-
-  WebViewEnvironment? environment;
-  if (Platform.isWindows) {
-    try {
-      final dir = await SettingsStorage.getStorageDir();
-      environment = await WebViewEnvironment.create(
-        settings: WebViewEnvironmentSettings(
-          userDataFolder: '${dir.path}\\WebView2',
-        ),
-      );
-    } catch (e) {
-      debugPrint('[子窗口] WebView2 环境创建失败: $e');
-    }
-  }
-
+  // 先启动 Flutter 并渲染首帧，让原生窗口尽快显示；设置、状态和
+  // WebView2 环境在首帧之后异步初始化，避免打开窗口时先卡顿再出现。
   runApp(
     ProviderScope(
       child: MacUgeWindowApp(
         url: (data['url'] as String?) ?? '',
         auto: (data['auto'] as bool?) ?? false,
-        environment: environment,
       ),
     ),
   );
@@ -83,13 +54,11 @@ Future<void> runMacChildWindow(List<String> args) async {
 class MacUgeWindowApp extends StatefulWidget {
   final String url;
   final bool auto;
-  final WebViewEnvironment? environment;
 
   const MacUgeWindowApp({
     super.key,
     required this.url,
     required this.auto,
-    this.environment,
   });
 
   @override
@@ -99,16 +68,64 @@ class MacUgeWindowApp extends StatefulWidget {
 class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
   static const _bridge = MethodChannel('downie6/window_bridge');
   final _navigatorKey = GlobalKey<NavigatorState>();
+  WebViewEnvironment? _environment;
+  bool _ready = false;
+  bool _opening = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_open()));
+    unawaited(_bootstrap());
+  }
+
+  Future<void> _bootstrap() async {
+    try {
+      await SettingsStorage.instance.init();
+    } catch (e) {
+      debugPrint('[子窗口] 设置初始化失败: $e');
+    }
+    try {
+      await UgeStore.instance.ensureLoaded();
+    } catch (e) {
+      debugPrint('[子窗口] 读取自定义提取状态失败: $e');
+    }
+    try {
+      await CustomIntegrationsStore.instance.load();
+    } catch (e) {
+      debugPrint('[子窗口] 自定义集成加载失败: $e');
+    }
+
+    WebViewEnvironment? environment;
+    if (Platform.isWindows) {
+      try {
+        final dir = await SettingsStorage.getStorageDir();
+        environment = await WebViewEnvironment.create(
+          settings: WebViewEnvironmentSettings(
+            userDataFolder: '${dir.path}\\WebView2',
+          ),
+        );
+      } catch (e) {
+        debugPrint('[子窗口] WebView2 环境创建失败: $e');
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _environment = environment;
+      _ready = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_open());
+    });
   }
 
   Future<void> _open() async {
+    if (_opening) return;
+    _opening = true;
     final navigator = _navigatorKey.currentState;
-    if (navigator == null) return;
+    if (navigator == null) {
+      _opening = false;
+      return;
+    }
     final pending = await navigator.push<List<CapturedMedia>>(
       PageRouteBuilder<List<CapturedMedia>>(
         opaque: true,
@@ -117,7 +134,7 @@ class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
         pageBuilder: (_, __, ___) => WebCaptureDialog(
           url: widget.url,
           auto: widget.auto,
-          environment: widget.environment,
+          environment: _environment,
           onAdd: _addToMain,
           onQueuePage: _queuePageInMain,
         ),
@@ -169,9 +186,33 @@ class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
       navigatorKey: _navigatorKey,
       theme: MacThemeData.forBrightness(Brightness.light),
       darkTheme: MacThemeData.forBrightness(Brightness.dark),
-      home: const Scaffold(
-        backgroundColor: Colors.white,
-        body: SizedBox.expand(),
+      home: _ready
+          ? const Scaffold(
+              backgroundColor: Colors.white,
+              body: SizedBox.expand(),
+            )
+          : const _UgeLoadingShell(),
+    );
+  }
+}
+
+class _UgeLoadingShell extends StatelessWidget {
+  const _UgeLoadingShell();
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      backgroundColor: dark ? const Color(0xFF1E1E1E) : const Color(0xFFF5F5F7),
+      body: Center(
+        child: SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: dark ? Colors.white70 : const Color(0xFF0A84FF),
+          ),
+        ),
       ),
     );
   }
