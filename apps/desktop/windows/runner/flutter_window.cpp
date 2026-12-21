@@ -38,8 +38,9 @@ bool FlutterWindow::OnCreate() {
   // registered. The following call ensures a frame is pending to ensure the
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
-  // 主窗口显示后延迟预热一个隐藏的自定义提取窗口，使首次打开几乎无延迟。
+  // 主窗口显示后错峰预热隐藏的自定义提取/帮助窗口，使打开几乎无延迟。
   SetTimer(GetHandle(), kChildWindowPrewarmTimer, 1500, nullptr);
+  SetTimer(GetHandle(), kChildWindowPrewarmHelpTimer, 2600, nullptr);
 
   return true;
 }
@@ -62,12 +63,19 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
   if (message == kChildWindowSchedulePrewarmMessage) {
-    SetTimer(hwnd, kChildWindowPrewarmTimer, 1200, nullptr);
+    // 窗口被复用/关闭后尽快补一个隐藏预热实例；两个类型错开创建避免卡顿。
+    SetTimer(hwnd, kChildWindowPrewarmTimer, 900, nullptr);
+    SetTimer(hwnd, kChildWindowPrewarmHelpTimer, 1700, nullptr);
     return 0;
   }
   if (message == WM_TIMER && wparam == kChildWindowPrewarmTimer) {
     KillTimer(hwnd, kChildWindowPrewarmTimer);
-    ChildWindowManager::GetInstance().Prewarm();
+    ChildWindowManager::GetInstance().PrewarmUge();
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == kChildWindowPrewarmHelpTimer) {
+    KillTimer(hwnd, kChildWindowPrewarmHelpTimer);
+    ChildWindowManager::GetInstance().PrewarmHelp();
     return 0;
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.

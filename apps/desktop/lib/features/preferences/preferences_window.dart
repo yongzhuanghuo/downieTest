@@ -27,10 +27,15 @@ class PreferencesWindow extends ConsumerStatefulWidget {
   const PreferencesWindow({super.key});
 
   static Future<void> show(BuildContext context) async {
-    await showMacFullWindow<void>(
+    // 以主窗口内的模态浮层打开，主窗口保持可见、不改变尺寸。
+    final screen = MediaQuery.sizeOf(context);
+    final width = (screen.width - 32).clamp(340.0, 940.0).toDouble();
+    final height = (screen.height - 32).clamp(340.0, 630.0).toDouble();
+    await showMacWindowPanel<void>(
       context: context,
       title: '偏好设置',
-      size: const Size(940, 630),
+      width: width,
+      height: height,
       child: const PreferencesWindow(),
     );
   }
@@ -89,12 +94,12 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
         ? _items
         : _items.where((i) => i.title.toLowerCase().contains(query)).toList();
 
-    return ColoredBox(
+    return Material(
       color: palette.windowBottom,
       child: Row(
         children: [
           SizedBox(
-            width: 256,
+            width: 220,
             child: Column(
               children: [
                 SizedBox(
@@ -128,7 +133,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                 ),
                 Expanded(
                   child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                     itemCount: items.length,
                     itemBuilder: (context, index) {
                       final item = items[index];
@@ -156,63 +161,59 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
             ),
           ),
           Expanded(
-            child: ColoredBox(
+            child: Material(
               color: palette.panel,
               child: Column(
-                    children: [
-                      SizedBox(
-                        height: 50,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
-                          child: Row(
-                            children: [
-                              const Spacer(),
-                              SizedBox(
-                                width: 190,
-                                child: TextField(
-                                  style: MacText.body(palette.textPrimary),
-                                  decoration: InputDecoration(
-                                    hintText: '搜索',
-                                    prefixIcon: Icon(
-                                      Icons.search,
-                                      size: 15,
-                                      color: palette.textTertiary,
-                                    ),
-                                    prefixIconConstraints:
-                                        const BoxConstraints(
-                                          minWidth: 30,
-                                          minHeight: 20,
-                                        ),
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                  ),
-                                  onChanged: (v) =>
-                                      setState(() => _macSearch = v),
+                children: [
+                  SizedBox(
+                    height: 50,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
+                      child: Row(
+                        children: [
+                          const Spacer(),
+                          SizedBox(
+                            width: 190,
+                            child: TextField(
+                              style: MacText.body(palette.textPrimary),
+                              decoration: InputDecoration(
+                                hintText: '搜索',
+                                prefixIcon: Icon(
+                                  Icons.search,
+                                  size: 15,
+                                  color: palette.textTertiary,
+                                ),
+                                prefixIconConstraints: const BoxConstraints(
+                                  minWidth: 30,
+                                  minHeight: 20,
+                                ),
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
                                 ),
                               ),
-                            ],
+                              onChanged: (v) => setState(() => _macSearch = v),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: _buildPaneContent(
-                            context,
-                            selected,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: _buildPaneContent(context, selected),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
     );
   }
+
   Widget _buildPaneContent(BuildContext context, int index) {
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
@@ -265,10 +266,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
               onChanged: (v) => notifier.setMaxConcurrent(v.round()),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text(
-              '有多种画质时',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('有多种画质时', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<int>(
               initialValue: settings.qualityPreference,
@@ -287,8 +285,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                 DropdownMenuItem(value: 5, child: Text('限制到 1080p')),
                 DropdownMenuItem(value: 6, child: Text('限制到 4K')),
               ],
-              onChanged: (value) =>
-                  notifier.setQualityPreference(value ?? 0),
+              onChanged: (value) => notifier.setQualityPreference(value ?? 0),
             ),
             SwitchListTile(
               dense: true,
@@ -343,10 +340,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.xl),
           children: [
-            Text(
-              '主题模式',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('主题模式', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.lg),
             SegmentedButton<int>(
               segments: const [
@@ -359,10 +353,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                   notifier.setThemeMode(values.first),
             ),
             const SizedBox(height: AppSpacing.xl),
-            Text(
-              '队列排序',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('队列排序', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<int>(
               initialValue: settings.queueSort,
@@ -435,18 +426,14 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
               onChanged: notifier.setAskForDestination,
             ),
             const SizedBox(height: AppSpacing.md),
-            Text(
-              '文件名模板',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('文件名模板', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.sm),
             TextFormField(
               initialValue: settings.filenameTemplate,
               style: const TextStyle(fontSize: 13),
               decoration: const InputDecoration(
                 hintText: '{title}',
-                helperText:
-                    '可用占位符：{title} {extractor} {id} {date} {original}',
+                helperText: '可用占位符：{title} {extractor} {id} {date} {original}',
               ),
               onChanged: notifier.setFilenameTemplate,
             ),
@@ -456,10 +443,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.xl),
           children: [
-            Text(
-              '历史记录保留时间',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('历史记录保留时间', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<int>(
               initialValue: settings.historyDays,
@@ -508,10 +492,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.xl),
           children: [
-            Text(
-              '浏览器扩展',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
+            Text('浏览器扩展', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: AppSpacing.sm),
             Text(
               'Downie 为常用浏览器提供扩展：在视频页点击工具栏按钮，'
@@ -519,7 +500,9 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpacing.lg),
-            Row(
+            Wrap(
+              spacing: AppSpacing.xl,
+              runSpacing: AppSpacing.md,
               children: [
                 _BrowserBadge(
                   label: 'Chrome',
@@ -527,21 +510,18 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                   icon: Icons.public,
                   onTap: () => _exportExtension(context),
                 ),
-                const SizedBox(width: AppSpacing.xl),
                 _BrowserBadge(
                   label: 'Edge',
                   color: const Color(0xFF0AA1DD),
                   icon: Icons.waves,
                   onTap: () => _exportExtension(context),
                 ),
-                const SizedBox(width: AppSpacing.xl),
                 _BrowserBadge(
                   label: 'Safari',
                   color: const Color(0xFF2F7CF6),
                   icon: Icons.explore_outlined,
                   onTap: () => _unsupportedBrowser(context, 'Safari'),
                 ),
-                const SizedBox(width: AppSpacing.xl),
                 _BrowserBadge(
                   label: 'Firefox',
                   color: const Color(0xFFFF7139),
@@ -560,10 +540,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
             const SizedBox(height: AppSpacing.xl),
             const Divider(height: 1),
             const SizedBox(height: AppSpacing.lg),
-            Text(
-              '读取浏览器登录状态',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('读取浏览器登录状态', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.sm),
             Text(
               '让 yt-dlp 直接复用本机浏览器里已登录的 cookie，适合 YouTube、'
@@ -587,8 +564,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                 DropdownMenuItem(value: 'firefox', child: Text('Firefox')),
                 DropdownMenuItem(value: 'brave', child: Text('Brave')),
               ],
-              onChanged: (value) =>
-                  notifier.setCookiesFromBrowser(value ?? ''),
+              onChanged: (value) => notifier.setCookiesFromBrowser(value ?? ''),
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
@@ -597,10 +573,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpacing.xxxl),
-            Text(
-              '浏览器书签',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('浏览器书签', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.sm),
             SwitchListTile(
               dense: true,
@@ -630,9 +603,9 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                     ),
                     IconButton(
                       onPressed: () async {
-                        await Clipboard.setData(ClipboardData(
-                          text: settings.browserBridgeToken,
-                        ));
+                        await Clipboard.setData(
+                          ClipboardData(text: settings.browserBridgeToken),
+                        );
                         if (context.mounted) {
                           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                             const SnackBar(content: Text('token 已复制')),
@@ -652,9 +625,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                 Container(
                   padding: const EdgeInsets.all(AppSpacing.md),
                   decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest
                         .withValues(alpha: 0.4),
                     borderRadius: BorderRadius.circular(AppRadius.button),
                   ),
@@ -667,15 +638,19 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                Row(
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
                   children: [
                     TextButton.icon(
                       onPressed: () async {
-                        await Clipboard.setData(ClipboardData(
-                          text: BrowserBridge.bookmarklet(
-                            token: settings.browserBridgeToken,
+                        await Clipboard.setData(
+                          ClipboardData(
+                            text: BrowserBridge.bookmarklet(
+                              token: settings.browserBridgeToken,
+                            ),
                           ),
-                        ));
+                        );
                         if (context.mounted) {
                           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
                             const SnackBar(content: Text('书签脚本已复制')),
@@ -714,21 +689,21 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.xl),
           children: [
-            Text(
-              '新任务默认后处理',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('新任务默认后处理', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.md),
-            SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 0, label: Text('无')),
-                ButtonSegment(value: 1, label: Text('转换为 MP4')),
-                ButtonSegment(value: 2, label: Text('仅音频 MP3')),
-                ButtonSegment(value: 3, label: Text('自定义脚本')),
-              ],
-              selected: {settings.defaultPostprocessing},
-              onSelectionChanged: (values) =>
-                  notifier.setDefaultPostprocessing(values.first),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(value: 0, label: Text('无')),
+                  ButtonSegment(value: 1, label: Text('转换为 MP4')),
+                  ButtonSegment(value: 2, label: Text('仅音频 MP3')),
+                  ButtonSegment(value: 3, label: Text('自定义脚本')),
+                ],
+                selected: {settings.defaultPostprocessing},
+                onSelectionChanged: (values) =>
+                    notifier.setDefaultPostprocessing(values.first),
+              ),
             ),
             const SizedBox(height: AppSpacing.lg),
             Text(
@@ -806,12 +781,14 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                     ),
                   ),
                   items: const [
-                    DropdownMenuItem(value: 0, child: Text('自动（音频→Music，视频→TV）')),
+                    DropdownMenuItem(
+                      value: 0,
+                      child: Text('自动（音频→Music，视频→TV）'),
+                    ),
                     DropdownMenuItem(value: 1, child: Text('Music')),
                     DropdownMenuItem(value: 2, child: Text('TV')),
                   ],
-                  onChanged: (value) =>
-                      notifier.setAppleMediaKind(value ?? 0),
+                  onChanged: (value) => notifier.setAppleMediaKind(value ?? 0),
                 ),
             ],
           ],
@@ -872,16 +849,11 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
             TextFormField(
               initialValue: settings.subtitleLangs,
               style: const TextStyle(fontSize: 13),
-              decoration: const InputDecoration(
-                hintText: 'zh,en',
-              ),
+              decoration: const InputDecoration(hintText: 'zh,en'),
               onChanged: notifier.setSubtitleLangs,
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text(
-              '字幕下载模式',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('字幕下载模式', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<int>(
               initialValue: settings.subtitleMode,
@@ -928,9 +900,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
             TextFormField(
               initialValue: settings.preferredAudioTrack,
               style: const TextStyle(fontSize: 13),
-              decoration: const InputDecoration(
-                hintText: 'zh,en 或 English',
-              ),
+              decoration: const InputDecoration(hintText: 'zh,en 或 English'),
               onChanged: notifier.setPreferredAudioTrack,
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -944,10 +914,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.xl),
           children: [
-            Text(
-              '代理服务器',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
+            Text('代理服务器', style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: AppSpacing.md),
             TextFormField(
               initialValue: settings.proxy,
@@ -971,10 +938,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.xl),
           children: [
-            Text(
-              '用户自定义视频提取地址栏',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('用户自定义视频提取地址栏', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.sm),
             Text(
               '在提取窗口输入关键词而不是网址时，用这个搜索引擎打开。',
@@ -998,10 +962,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.xl),
           children: [
-            Text(
-              '本地数据',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text('本地数据', style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: AppSpacing.sm),
             Text(
               '解析、下载和站点 cookie 都在本机处理；应用只会在授权校验、'
@@ -1067,16 +1028,11 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
               Icon(
                 Icons.construction_outlined,
                 size: 32,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurfaceVariant
+                color: Theme.of(context).colorScheme.onSurfaceVariant
                     .withValues(alpha: 0.5),
               ),
               const SizedBox(height: AppSpacing.md),
-              Text(
-                '开发中',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
+              Text('开发中', style: Theme.of(context).textTheme.bodyMedium),
             ],
           ),
         );
@@ -1084,28 +1040,22 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
   }
 
   void _unsupportedBrowser(BuildContext context, String name) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text('$name 扩展暂未提供，可以先用下方书签脚本')),
-    );
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text('$name 扩展暂未提供，可以先用下方书签脚本')));
   }
 
   Future<void> _exportExtension(BuildContext context) async {
     try {
       final path = await BrowserBridge.exportExtension();
-      await Process.run(
-        Platform.isMacOS ? 'open' : 'explorer',
-        [path],
-      );
+      await Process.run(Platform.isMacOS ? 'open' : 'explorer', [path]);
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text('扩展已导出到 $path')),
-        );
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text('扩展已导出到 $path')));
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text('导出扩展失败：$e')),
-        );
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text('导出扩展失败：$e')));
       }
     }
   }
@@ -1160,9 +1110,8 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
     if (ok != true) return;
     final removed = await SiteCookies.clearAllSites();
     if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('已清除 $removed 个站点的登录数据')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('已清除 $removed 个站点的登录数据')));
     }
   }
 
@@ -1170,9 +1119,8 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
     await ref.read(downloadListProvider.notifier).clearFinished();
     ref.invalidate(historyProvider);
     if (mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(content: Text('已清空结束的任务')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(const SnackBar(content: Text('已清空结束的任务')));
     }
   }
 
@@ -1221,18 +1169,16 @@ class _SupportedSitesPaneState extends ConsumerState<_SupportedSitesPane> {
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
       ),
-      error: (e, _) => Center(
-        child: Text(
-          '站点列表加载失败：$e',
-          style: theme.textTheme.bodySmall,
-        ),
-      ),
+      error: (e, _) =>
+          Center(child: Text('站点列表加载失败：$e', style: theme.textTheme.bodySmall)),
       data: (data) {
         final query = _search.text.trim();
-        final rows = data.sites.where((row) {
-          if (_filter != null && row.status != _filter) return false;
-          return row.matches(query);
-        }).toList(growable: false);
+        final rows = data.sites
+            .where((row) {
+              if (_filter != null && row.status != _filter) return false;
+              return row.matches(query);
+            })
+            .toList(growable: false);
         return Column(
           children: [
             Padding(
@@ -1249,10 +1195,7 @@ class _SupportedSitesPaneState extends ConsumerState<_SupportedSitesPane> {
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
-                  Text(
-                    '显示 ${rows.length}',
-                    style: theme.textTheme.labelSmall,
-                  ),
+                  Text('显示 ${rows.length}', style: theme.textTheme.labelSmall),
                 ],
               ),
             ),
@@ -1284,11 +1227,7 @@ class _SupportedSitesPaneState extends ConsumerState<_SupportedSitesPane> {
                 children: [
                   _filterChip(null, '全部', data.sites.length),
                   for (final status in SiteCoverageStatus.values)
-                    _filterChip(
-                      status,
-                      status.label,
-                      data.counts[status] ?? 0,
-                    ),
+                    _filterChip(status, status.label, data.counts[status] ?? 0),
                 ],
               ),
             ),
@@ -1296,19 +1235,13 @@ class _SupportedSitesPaneState extends ConsumerState<_SupportedSitesPane> {
             Expanded(
               child: rows.isEmpty
                   ? Center(
-                      child: Text(
-                        '没有匹配的站点',
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      child: Text('没有匹配的站点', style: theme.textTheme.bodySmall),
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       itemCount: rows.length,
-                      separatorBuilder: (_, __) => const Divider(
-                        height: 1,
-                        indent: 16,
-                        endIndent: 16,
-                      ),
+                      separatorBuilder: (_, __) =>
+                          const Divider(height: 1, indent: 16, endIndent: 16),
                       itemBuilder: (context, index) =>
                           _siteRow(context, rows[index]),
                     ),
@@ -1466,8 +1399,9 @@ class _AdvancedPaneState extends ConsumerState<_AdvancedPane> {
       _message = null;
     });
     try {
-      final result = await YtDlpRunner.update()
-          .timeout(const Duration(seconds: 60));
+      final result = await YtDlpRunner.update().timeout(
+        const Duration(seconds: 60),
+      );
       if (!mounted) return;
       setState(() {
         _updating = false;
@@ -1519,9 +1453,11 @@ class _AdvancedPaneState extends ConsumerState<_AdvancedPane> {
     try {
       final dir = await SettingsStorage.getStorageDir();
       final logDir = Directory('${dir.path}/logs');
-      lines.add(logDir.existsSync()
-          ? '✅ 日志目录：${logDir.path}'
-          : '⚠️ 日志目录尚未创建：${logDir.path}');
+      lines.add(
+        logDir.existsSync()
+            ? '✅ 日志目录：${logDir.path}'
+            : '⚠️ 日志目录尚未创建：${logDir.path}',
+      );
     } catch (e) {
       lines.add('❌ 日志目录：$e');
     }
@@ -1574,10 +1510,7 @@ class _AdvancedPaneState extends ConsumerState<_AdvancedPane> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : TextButton(
-                  onPressed: _update,
-                  child: const Text('检查更新'),
-                ),
+              : TextButton(onPressed: _update, child: const Text('检查更新')),
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
@@ -1701,10 +1634,7 @@ class _AdvancedPaneState extends ConsumerState<_AdvancedPane> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : TextButton(
-                  onPressed: _selfTest,
-                  child: const Text('开始'),
-                ),
+              : TextButton(onPressed: _selfTest, child: const Text('开始')),
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
@@ -1714,10 +1644,7 @@ class _AdvancedPaneState extends ConsumerState<_AdvancedPane> {
         ),
         if (_message != null) ...[
           const SizedBox(height: AppSpacing.md),
-          Text(
-            _message!,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+          Text(_message!, style: Theme.of(context).textTheme.bodySmall),
         ],
       ],
     );
@@ -1726,10 +1653,11 @@ class _AdvancedPaneState extends ConsumerState<_AdvancedPane> {
 
 final customIntegrationsProvider =
     AsyncNotifierProvider<CustomIntegrationsNotifier, List<CustomIntegration>>(
-  CustomIntegrationsNotifier.new,
-);
+      CustomIntegrationsNotifier.new,
+    );
 
-class CustomIntegrationsNotifier extends AsyncNotifier<List<CustomIntegration>> {
+class CustomIntegrationsNotifier
+    extends AsyncNotifier<List<CustomIntegration>> {
   @override
   Future<List<CustomIntegration>> build() async {
     final store = CustomIntegrationsStore.instance;
@@ -1789,8 +1717,9 @@ class _CustomIntegrationsPane extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final secondary =
-        dark ? AppTokens.textSecondary : AppTokens.textSecondaryLight;
+    final secondary = dark
+        ? AppTokens.textSecondary
+        : AppTokens.textSecondaryLight;
     final async = ref.watch(customIntegrationsProvider);
     return async.when(
       loading: () => const Center(
@@ -1801,8 +1730,7 @@ class _CustomIntegrationsPane extends ConsumerWidget {
         ),
       ),
       error: (error, _) => Center(
-        child: Text('自定义集成加载失败：$error',
-            style: theme.textTheme.bodySmall),
+        child: Text('自定义集成加载失败：$error', style: theme.textTheme.bodySmall),
       ),
       data: (items) {
         final notifier = ref.read(customIntegrationsProvider.notifier);
@@ -1858,10 +1786,7 @@ class _CustomIntegrationsPane extends ConsumerWidget {
             Expanded(
               child: items.isEmpty
                   ? Center(
-                      child: Text(
-                        '还没有自定义集成',
-                        style: theme.textTheme.bodySmall,
-                      ),
+                      child: Text('还没有自定义集成', style: theme.textTheme.bodySmall),
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1884,9 +1809,7 @@ class _CustomIntegrationsPane extends ConsumerWidget {
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
-                              color: item.enabled
-                                  ? null
-                                  : secondary,
+                              color: item.enabled ? null : secondary,
                             ),
                           ),
                           subtitle: Text(
@@ -1909,13 +1832,12 @@ class _CustomIntegrationsPane extends ConsumerWidget {
                               ),
                               IconButton(
                                 tooltip: '删除',
-                                onPressed: () => _delete(
-                                  context,
-                                  notifier,
-                                  item,
+                                onPressed: () =>
+                                    _delete(context, notifier, item),
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 16,
                                 ),
-                                icon: const Icon(Icons.delete_outline,
-                                    size: 16),
                                 constraints: const BoxConstraints.tightFor(
                                   width: 28,
                                   height: 28,
@@ -1986,9 +1908,9 @@ class _CustomIntegrationsPane extends ConsumerWidget {
     final json = CustomIntegrationsStore.encodeItems(items);
     await Clipboard.setData(ClipboardData(text: json));
     if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('已复制 ${items.length} 条集成到剪贴板')),
-      );
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('已复制 ${items.length} 条集成到剪贴板')));
     }
   }
 
@@ -1998,9 +1920,8 @@ class _CustomIntegrationsPane extends ConsumerWidget {
     final imported = CustomIntegrationsStore.decodeItems(raw);
     if (imported.isEmpty) {
       if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(content: Text('剪贴板里没有可用的集成 JSON')),
-        );
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(const SnackBar(content: Text('剪贴板里没有可用的集成 JSON')));
       }
       return;
     }
@@ -2008,9 +1929,8 @@ class _CustomIntegrationsPane extends ConsumerWidget {
         .read(customIntegrationsProvider.notifier)
         .appendImported(imported);
     if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('已导入 ${imported.length} 条集成')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('已导入 ${imported.length} 条集成')));
     }
   }
 }
@@ -2058,9 +1978,7 @@ if (media) {
     _regex = TextEditingController(text: item?.urlRegex ?? '');
     _ua = TextEditingController(text: item?.userAgent ?? '');
     _delay = TextEditingController(
-      text: (item?.postLoadDelayMs ?? 0) > 0
-          ? '${item!.postLoadDelayMs}'
-          : '',
+      text: (item?.postLoadDelayMs ?? 0) > 0 ? '${item!.postLoadDelayMs}' : '',
     );
     _js = TextEditingController(text: item?.js ?? '');
     _enabled = item?.enabled ?? true;
@@ -2171,10 +2089,7 @@ if (media) {
                   controller: _js,
                   minLines: 9,
                   maxLines: 14,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontFamily: 'Menlo',
-                  ),
+                  style: const TextStyle(fontSize: 12, fontFamily: 'Menlo'),
                   decoration: const InputDecoration(
                     labelText: '页面脚本（JavaScript）',
                     hintText:
@@ -2302,7 +2217,7 @@ class _MacSidebarItem extends StatelessWidget {
           onTap: onTap,
           child: Container(
             height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 7),
             decoration: BoxDecoration(
               color: selected ? palette.accent : Colors.transparent,
               borderRadius: BorderRadius.circular(8),

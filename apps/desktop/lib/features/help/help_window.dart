@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -49,8 +50,12 @@ class _HelpWindowState extends State<HelpWindow> {
     super.initState();
     _selected = findHelpTopic(widget.initialTopic);
     _bridge.setMethodCallHandler(_onBridgeCall);
+    // 通知原生层子引擎已完成 UI 初始化，预热窗口可以复用。
+    unawaited(_bridge.invokeMethod<void>('helpReady').catchError((_) {}));
     if (_selected != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _revealTopic(_selected!));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _revealTopic(_selected!),
+      );
     }
   }
 
@@ -115,20 +120,19 @@ class _HelpWindowState extends State<HelpWindow> {
     final topics = q.isEmpty
         ? kHelpTopics
         : kHelpTopics
-            .where((t) =>
-                t.title.toLowerCase().contains(q) ||
-                t.summary.toLowerCase().contains(q))
-            .toList();
+              .where(
+                (t) =>
+                    t.title.toLowerCase().contains(q) ||
+                    t.summary.toLowerCase().contains(q),
+              )
+              .toList();
 
     final isMac = Platform.isMacOS;
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.escape): _close,
-        SingleActivator(
-          LogicalKeyboardKey.keyW,
-          meta: isMac,
-          control: !isMac,
-        ): _close,
+        SingleActivator(LogicalKeyboardKey.keyW, meta: isMac, control: !isMac):
+            _close,
       },
       child: Focus(
         autofocus: true,
@@ -151,7 +155,7 @@ class _HelpWindowState extends State<HelpWindow> {
 
   Widget _buildSidebar(ThemeData theme, List<HelpTopic> topics) {
     return Container(
-      width: 260,
+      width: 228,
       color: theme.colorScheme.surfaceContainerLow.withValues(alpha: 0.55),
       child: Column(
         children: [
@@ -166,8 +170,10 @@ class _HelpWindowState extends State<HelpWindow> {
                 isDense: true,
                 filled: true,
                 fillColor: theme.colorScheme.surface,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
+                ),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(8),
                   borderSide: BorderSide.none,
@@ -190,8 +196,7 @@ class _HelpWindowState extends State<HelpWindow> {
                       padding: const EdgeInsets.symmetric(vertical: 1),
                       child: Material(
                         color: identical(_selected, topic)
-                            ? theme.colorScheme.primary
-                                .withValues(alpha: 0.12)
+                            ? theme.colorScheme.primary.withValues(alpha: 0.12)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(8),
                         child: InkWell(
@@ -199,7 +204,9 @@ class _HelpWindowState extends State<HelpWindow> {
                           onTap: () => _selectTopic(topic),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 10),
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
                             child: Text(
                               topic.title,
                               style: theme.textTheme.bodyMedium?.copyWith(
@@ -234,7 +241,9 @@ class _HelpWindowState extends State<HelpWindow> {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 860),
-            child: topic == null ? _buildHome(theme) : _buildTopic(theme, topic),
+            child: topic == null
+                ? _buildHome(theme)
+                : _buildTopic(theme, topic),
           ),
         ),
       ),
@@ -253,15 +262,17 @@ class _HelpWindowState extends State<HelpWindow> {
         const SizedBox(height: 24),
         Text(
           '${AppBrand.name} 帮助',
-          style: theme.textTheme.headlineMedium
-              ?.copyWith(fontWeight: FontWeight.w600),
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 12),
         Text(
           '选择左侧主题查看使用说明，或从「快速开始」开始。',
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 24),
@@ -280,14 +291,16 @@ class _HelpWindowState extends State<HelpWindow> {
       children: [
         Text(
           topic.title,
-          style: theme.textTheme.headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w600),
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 8),
         Text(
           topic.summary,
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 24),
         for (final paragraph in topic.paragraphs) ...[
@@ -323,22 +336,21 @@ class _HelpWindowState extends State<HelpWindow> {
               children: [
                 Text(
                   '需要更多帮助？',
-                  style: theme.textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '通过报告窗口提交链接、描述和诊断信息，通常 24 小时内回复。',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
           ),
-          TextButton(
-            onPressed: widget.onSupport,
-            child: const Text('联系支持'),
-          ),
+          TextButton(onPressed: widget.onSupport, child: const Text('联系支持')),
         ],
       ),
     );

@@ -20,6 +20,7 @@ constexpr UINT kChildWindowClosedMessage = WM_APP + 0x51;
 constexpr UINT kChildWindowSchedulePrewarmMessage = WM_APP + 0x52;
 // 主窗口定时器：延迟预热，避免抢占主窗口首帧。
 constexpr UINT kChildWindowPrewarmTimer = 0x52;
+constexpr UINT kChildWindowPrewarmHelpTimer = 0x53;
 
 class ChildWindowManager;
 
@@ -41,7 +42,7 @@ class ChildWindow : public Win32Window {
   const std::string& session_id() const { return session_id_; }
   const std::string& type() const { return type_; }
   bool is_prewarmed() const { return prewarmed_; }
-  bool is_prewarm_ready() const { return prewarmed_ && prewarm_ready_; }
+  bool is_prewarm_ready() const { return prewarmed_ && dart_ready_; }
 
  protected:
   bool OnCreate() override;
@@ -70,7 +71,12 @@ class ChildWindow : public Win32Window {
   bool destroy_notified_ = false;
   bool allow_close_ = false;
   bool prewarmed_ = false;
-  bool prewarm_ready_ = false;
+  bool dart_ready_ = false;
+  bool pending_open_ = false;
+  std::string pending_url_;
+  bool pending_auto_ = false;
+  bool pending_topic_ = false;
+  std::string pending_topic_value_;
 };
 
 /// 管理所有独立子窗口，并把子窗口调用转发给主引擎的 `downie6/windows` 通道。
@@ -81,7 +87,8 @@ class ChildWindowManager {
   void Initialize(flutter::BinaryMessenger* main_messenger, HWND main_window);
   void Shutdown();
   void CleanupClosedWindows();
-  void Prewarm();
+  void PrewarmUge();
+  void PrewarmHelp();
 
   void ForwardToMain(
       const std::string& session_id,
@@ -112,6 +119,7 @@ class ChildWindowManager {
   std::map<std::string, std::unique_ptr<ChildWindow>> windows_;
   std::vector<std::string> pending_removals_;
   std::string prewarmed_uge_window_id_;
+  std::string prewarmed_help_window_id_;
 };
 
 #endif  // RUNNER_CHILD_WINDOW_H_

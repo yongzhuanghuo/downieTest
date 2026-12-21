@@ -8,10 +8,15 @@ class HistoryWindow {
   HistoryWindow._();
 
   static Future<void> show(BuildContext context) async {
-    await showMacFullWindow<void>(
+    // 主窗口内模态浮层，避免打开历史记录时主窗口被整窗替换/改尺寸。
+    final screen = MediaQuery.sizeOf(context);
+    final width = (screen.width - 32).clamp(320.0, 756.0).toDouble();
+    final height = (screen.height - 32).clamp(280.0, 452.0).toDouble();
+    await showMacWindowPanel<void>(
       context: context,
       title: '历史记录',
-      size: const Size(756, 452),
+      width: width,
+      height: height,
       child: const MacHistoryWindow(),
     );
   }

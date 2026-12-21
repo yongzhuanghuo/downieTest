@@ -25,8 +25,7 @@ class MacWindowBridge {
   }
 
   final Map<String, _UgeSession> _sessions = {};
-  final Map<String, Future<dynamic> Function(dynamic payload)> _handlers =
-      {};
+  final Map<String, Future<dynamic> Function(dynamic payload)> _handlers = {};
   bool _installed = false;
   bool _helpOpen = false;
   int _nextId = 0;
@@ -60,7 +59,8 @@ class MacWindowBridge {
     Future<void> Function(String url)? onQueuePage,
   }) async {
     _install();
-    final sessionId = 'uge-${DateTime.now().microsecondsSinceEpoch}-${_nextId++}';
+    final sessionId =
+        'uge-${DateTime.now().microsecondsSinceEpoch}-${_nextId++}';
     final session = _UgeSession(onAdd: onAdd, onQueuePage: onQueuePage);
     _sessions[sessionId] = session;
     try {
@@ -87,7 +87,6 @@ class MacWindowBridge {
     return session.completer.future;
   }
 
-
   /// 打开独立的帮助窗口；已经打开时把它提到前面。
   ///
   /// [topic] 为帮助主题的稳定 id（如 `kUgeHelpTopicId`），传入后会直接
@@ -113,6 +112,7 @@ class MacWindowBridge {
         'fullSize': false,
         'width': 920.0,
         'height': 620.0,
+        if (topicValue.isNotEmpty) 'topic': topicValue,
         'payload': jsonEncode({
           'type': 'help',
           if (topicValue.isNotEmpty) 'topic': topicValue,
@@ -203,7 +203,6 @@ CapturedMedia? parseUgeAddMediaPayload(Object? payload) {
   final media = CapturedMedia.fromJson(mediaMap);
   return media.url.isEmpty ? null : media;
 }
-
 
 /// 子引擎（帮助、菜单栏浮层）调用主引擎和关闭自身用的通道。
 class MacChildBridge {
