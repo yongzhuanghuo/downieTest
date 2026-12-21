@@ -2,7 +2,7 @@ name: downie_test
 description: "4KDownle - 网页视频下载工具"
 publish_to: 'none'
 
-version: 4.0.8+75
+version: 4.0.9+76
 
 environment:
   sdk: ^3.13.0

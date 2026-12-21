@@ -29,6 +29,7 @@ class MacWindowBridge {
   bool _installed = false;
   bool _helpOpen = false;
   bool _preferencesOpen = false;
+  bool _historyOpen = false;
   int _nextId = 0;
 
   /// 主引擎注册给子窗口调用的处理器（帮助支持入口、菜单栏快照等）。
@@ -153,6 +154,32 @@ class MacWindowBridge {
     }
   }
 
+  /// 打开独立的历史记录窗口；已经打开时把它提到前面。
+  Future<void> openHistory() async {
+    _install();
+    if (_historyOpen) {
+      try {
+        await _channel.invokeMethod('focusWindow', {'sessionId': 'history'});
+      } catch (_) {}
+      return;
+    }
+    _historyOpen = true;
+    try {
+      await _channel.invokeMethod<String>('createWindow', {
+        'sessionId': 'history',
+        'type': 'history',
+        'title': '历史记录',
+        'fullSize': false,
+        'width': 940.0,
+        'height': 600.0,
+        'payload': jsonEncode({'type': 'history'}),
+      });
+    } catch (e) {
+      _historyOpen = false;
+      debugPrint('[窗口] 创建历史记录窗口失败: $e');
+    }
+  }
+
   Future<dynamic> _handleMainCall(MethodCall call) async {
     final args = call.arguments;
     if (args is! Map) return null;
@@ -200,6 +227,7 @@ class MacWindowBridge {
       case 'onWindowClosed':
         if (sessionId == 'help') _helpOpen = false;
         if (sessionId == 'preferences') _preferencesOpen = false;
+        if (sessionId == 'history') _historyOpen = false;
         if (session != null) session.complete(const []);
         if (sessionId != null) _sessions.remove(sessionId);
         onWindowsChanged?.call();

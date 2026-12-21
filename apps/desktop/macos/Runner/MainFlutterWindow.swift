@@ -51,6 +51,9 @@ class MainFlutterWindow: NSWindow {
     DispatchQueue.main.asyncAfter(deadline: .now() + 2.7) {
       ChildWindowManager.shared.prewarmPreferences()
     }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3.9) {
+      ChildWindowManager.shared.prewarmHistory()
+    }
     // 预热窗口不在屏幕上，但仍是 NSWindow；主窗口关闭时直接退出，
     // 避免进程被后台预热的子引擎拖住。
     NotificationCenter.default.addObserver(
@@ -151,6 +154,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     var hasPendingHelp = false
     var pendingHelpTopic = ""
     var pendingPrefs = false
+    var pendingHistory = false
     var closingForDestroy = false
 
     init(
@@ -181,6 +185,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
   private var prewarmedUge: Entry?
   private var prewarmedHelp: Entry?
   private var prewarmedPreferences: Entry?
+  private var prewarmedHistory: Entry?
 
   func attach(mainMessenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
@@ -234,6 +239,29 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
         height: 630,
         fullSize: false
       )
+    }
+  }
+
+  func prewarmHistory() {
+    let historyVisible = entries.values.contains { $0.type == "history" && $0.window != nil }
+    if prewarmedHistory == nil && !historyVisible {
+      prewarmedHistory = createEntry(
+        type: "history",
+        payload: "{\"type\":\"history\"}",
+        sessionId: "",
+        title: "历史记录",
+        width: 940,
+        height: 600,
+        fullSize: false
+      )
+    }
+  }
+
+  private func sendOpenHistory(_ entry: Entry) {
+    if entry.prewarmReady {
+      entry.bridge.invokeMethod("openHistory", arguments: nil)
+    } else {
+      entry.pendingHistory = true
     }
   }
 
@@ -384,6 +412,15 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
       result(entry.windowId)
       return
     }
+    if info.type == "history", let entry = prewarmedHistory {
+      prewarmedHistory = nil
+      entry.sessionId = sessionId
+      entry.allowClose = false
+      present(entry)
+      sendOpenHistory(entry)
+      result(entry.windowId)
+      return
+    }
 
     let entry = createEntry(
       type: info.type,
@@ -457,7 +494,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
       return
     }
     switch call.method {
-    case "ugeReady", "helpReady", "prefsReady":
+    case "ugeReady", "helpReady", "prefsReady", "historyReady":
       entry.prewarmReady = true
       result(nil)
       if entry.hasPendingUge {
@@ -474,6 +511,10 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
       if entry.pendingPrefs {
         entry.pendingPrefs = false
         entry.bridge.invokeMethod("openPrefs", arguments: nil)
+      }
+      if entry.pendingHistory {
+        entry.pendingHistory = false
+        entry.bridge.invokeMethod("openHistory", arguments: nil)
       }
     case "closeSelf":
       entry.allowClose = true
@@ -535,6 +576,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     entry.hasPendingUge = false
     entry.hasPendingHelp = false
     entry.pendingPrefs = false
+    entry.pendingHistory = false
     window.orderOut(nil)
     var kept = false
     switch entry.type {
@@ -551,6 +593,11 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     case "preferences":
       if prewarmedPreferences == nil || prewarmedPreferences?.windowId == entry.windowId {
         prewarmedPreferences = entry
+        kept = true
+      }
+    case "history":
+      if prewarmedHistory == nil || prewarmedHistory?.windowId == entry.windowId {
+        prewarmedHistory = entry
         kept = true
       }
     default:
@@ -589,6 +636,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     if prewarmedUge?.windowId == entry.windowId { prewarmedUge = nil }
     if prewarmedHelp?.windowId == entry.windowId { prewarmedHelp = nil }
     if prewarmedPreferences?.windowId == entry.windowId { prewarmedPreferences = nil }
+    if prewarmedHistory?.windowId == entry.windowId { prewarmedHistory = nil }
     mainBridge?.invokeMethod("onWindowClosed", arguments: [
       "windowId": entry.windowId,
       "sessionId": entry.sessionId,

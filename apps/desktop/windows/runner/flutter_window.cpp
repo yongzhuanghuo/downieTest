@@ -42,6 +42,7 @@ bool FlutterWindow::OnCreate() {
   SetTimer(GetHandle(), kChildWindowPrewarmTimer, 1500, nullptr);
   SetTimer(GetHandle(), kChildWindowPrewarmHelpTimer, 2600, nullptr);
   SetTimer(GetHandle(), kChildWindowPrewarmPreferencesTimer, 3600, nullptr);
+  SetTimer(GetHandle(), kChildWindowPrewarmHistoryTimer, 4400, nullptr);
 
   return true;
 }
@@ -68,6 +69,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     SetTimer(hwnd, kChildWindowPrewarmTimer, 900, nullptr);
     SetTimer(hwnd, kChildWindowPrewarmHelpTimer, 1700, nullptr);
     SetTimer(hwnd, kChildWindowPrewarmPreferencesTimer, 2500, nullptr);
+    SetTimer(hwnd, kChildWindowPrewarmHistoryTimer, 3300, nullptr);
     return 0;
   }
   if (message == WM_TIMER && wparam == kChildWindowPrewarmTimer) {
@@ -83,6 +85,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == WM_TIMER && wparam == kChildWindowPrewarmPreferencesTimer) {
     KillTimer(hwnd, kChildWindowPrewarmPreferencesTimer);
     ChildWindowManager::GetInstance().PrewarmPreferences();
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == kChildWindowPrewarmHistoryTimer) {
+    KillTimer(hwnd, kChildWindowPrewarmHistoryTimer);
+    ChildWindowManager::GetInstance().PrewarmHistory();
     return 0;
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.

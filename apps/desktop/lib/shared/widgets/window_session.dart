@@ -26,6 +26,7 @@ import '../../features/downloads/queue_search_panel.dart';
 import '../../features/downloads/quick_add.dart';
 import '../../features/downloads/web_capture_dialog.dart';
 import '../../data/models/download_task.dart';
+import '../../features/history/history_entry.dart';
 import '../../features/history/history_page.dart';
 import '../../features/history/history_window.dart';
 import '../../features/help/help_content.dart';
@@ -109,6 +110,65 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           unawaited(showLicenseFlow(ctx));
         }
         return null;
+      });
+      // 独立历史记录子窗口：查库与系统操作在主引擎执行，子窗口只展示。
+      MacWindowBridge.instance.registerHandler('history.init', (_) async {
+        return _historySnapshot();
+      });
+      MacWindowBridge.instance.registerHandler('history.refresh', (_) async {
+        return _historySnapshot();
+      });
+      MacWindowBridge.instance.registerHandler('history.delete', (
+        payload,
+      ) async {
+        final id = payload is Map ? (payload['id']?.toString() ?? '') : '';
+        if (id.isNotEmpty) {
+          await ref.read(historyProvider.notifier).delete(id);
+        }
+        return _historySnapshot();
+      });
+      MacWindowBridge.instance.registerHandler('history.clear', (_) async {
+        await ref.read(historyProvider.notifier).clearAll();
+        return _historySnapshot();
+      });
+      MacWindowBridge.instance.registerHandler('history.reveal', (
+        payload,
+      ) async {
+        final path = payload is Map ? (payload['path']?.toString() ?? '') : '';
+        if (path.trim().isEmpty || !File(path).existsSync()) {
+          return <String, dynamic>{'ok': false, 'notFound': true, 'path': path};
+        }
+        try {
+          await revealInFileManager(path);
+          return <String, dynamic>{'ok': true};
+        } catch (e) {
+          return <String, dynamic>{'ok': false, 'message': '$e'};
+        }
+      });
+      MacWindowBridge.instance.registerHandler('history.openUrl', (
+        payload,
+      ) async {
+        final raw = payload is Map ? (payload['url']?.toString() ?? '') : '';
+        final url = raw.trim();
+        final uri = Uri.tryParse(url);
+        if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+          return <String, dynamic>{
+            'ok': false,
+            'message': url.isEmpty ? '没有可打开的链接' : '链接地址无效',
+          };
+        }
+        try {
+          final opened = await launchUrl(
+            uri,
+            mode: LaunchMode.externalApplication,
+          );
+          if (!opened) {
+            return <String, dynamic>{'ok': false, 'message': '无法打开浏览器'};
+          }
+          return <String, dynamic>{'ok': true};
+        } catch (e) {
+          return <String, dynamic>{'ok': false, 'message': '无法打开浏览器：$e'};
+        }
       });
     }
     if (Platform.isMacOS) {
@@ -570,6 +630,12 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         'prefs.clearFinished',
         'prefs.customChanged',
         'prefs.license',
+        'history.init',
+        'history.refresh',
+        'history.delete',
+        'history.clear',
+        'history.reveal',
+        'history.openUrl',
         'menubar.snapshot',
         'menubar.show',
         'menubar.add',
@@ -599,6 +665,11 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         MacWindowBridge.instance.unregisterHandler(name);
       }
     }
+  }
+
+  Future<List<Map<String, dynamic>>> _historySnapshot() async {
+    final tasks = await ref.read(historyProvider.future);
+    return [for (final task in tasks) HistoryEntry.fromTask(task).toMap()];
   }
 
   /// 外壳设置变化时调用，控制浏览器接收端口和菜单栏图标。

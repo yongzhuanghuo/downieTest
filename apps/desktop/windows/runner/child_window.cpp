@@ -229,6 +229,7 @@ void ChildWindow::RebindSession(const std::string& session_id) {
   pending_help_ = false;
   pending_help_topic_.clear();
   pending_prefs_ = false;
+  pending_history_ = false;
 }
 
 void ChildWindow::SendOpenUge(const std::string& url, bool auto_open) {
@@ -269,12 +270,22 @@ void ChildWindow::SendOpenPrefs() {
   bridge_channel_->InvokeMethod("openPrefs", nullptr);
 }
 
+void ChildWindow::SendOpenHistory() {
+  if (destroying_) return;
+  if (!dart_ready_ || !bridge_channel_) {
+    pending_history_ = true;
+    return;
+  }
+  bridge_channel_->InvokeMethod("openHistory", nullptr);
+}
+
 void ChildWindow::HandleChildCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   if (call.method_name() == "ugeReady" ||
       call.method_name() == "helpReady" ||
-      call.method_name() == "prefsReady") {
+      call.method_name() == "prefsReady" ||
+      call.method_name() == "historyReady") {
     dart_ready_ = true;
     result->Success();
     if (pending_open_) {
@@ -300,6 +311,10 @@ void ChildWindow::HandleChildCall(
     if (pending_prefs_) {
       pending_prefs_ = false;
       SendOpenPrefs();
+    }
+    if (pending_history_) {
+      pending_history_ = false;
+      SendOpenHistory();
     }
     return;
   }
@@ -365,6 +380,7 @@ LRESULT ChildWindow::MessageHandler(HWND hwnd,
       pending_help_ = false;
       pending_help_topic_.clear();
       pending_prefs_ = false;
+      pending_history_ = false;
       session_id_.clear();
       manager_->NotifyRecycled(window_id_, old_session);
       return 0;
@@ -489,6 +505,34 @@ void ChildWindowManager::PrewarmPreferences() {
   if (!id.empty()) prewarmed_preferences_window_id_ = id;
 }
 
+void ChildWindowManager::PrewarmHistory() {
+  if (shutting_down_ || main_window_ == nullptr) return;
+  if (!prewarmed_history_window_id_.empty()) {
+    auto it = windows_.find(prewarmed_history_window_id_);
+    if (it != windows_.end() && it->second && it->second->is_prewarmed()) {
+      return;
+    }
+    prewarmed_history_window_id_.clear();
+  }
+  for (const auto& entry : windows_) {
+    if (entry.second && entry.second->type() == "history" &&
+        !entry.second->is_prewarmed()) {
+      return;
+    }
+  }
+  flutter::EncodableMap args;
+  args[flutter::EncodableValue("sessionId")] = flutter::EncodableValue("");
+  args[flutter::EncodableValue("type")] = flutter::EncodableValue("history");
+  args[flutter::EncodableValue("title")] = flutter::EncodableValue("历史记录");
+  args[flutter::EncodableValue("width")] = flutter::EncodableValue(940.0);
+  args[flutter::EncodableValue("height")] = flutter::EncodableValue(600.0);
+  args[flutter::EncodableValue("payload")] =
+      flutter::EncodableValue("{\"type\":\"history\"}");
+  std::string error;
+  const std::string id = CreateChildWindow(args, &error, true);
+  if (!id.empty()) prewarmed_history_window_id_ = id;
+}
+
 bool ChildWindowManager::RecycleChild(const std::string& window_id) {
   auto it = windows_.find(window_id);
   if (it == windows_.end() || !it->second) return false;
@@ -500,6 +544,8 @@ bool ChildWindowManager::RecycleChild(const std::string& window_id) {
     slot = &prewarmed_help_window_id_;
   } else if (type == "preferences") {
     slot = &prewarmed_preferences_window_id_;
+  } else if (type == "history") {
+    slot = &prewarmed_history_window_id_;
   } else {
     return false;
   }
@@ -532,6 +578,7 @@ void ChildWindowManager::Shutdown() {
   prewarmed_uge_window_id_.clear();
   prewarmed_help_window_id_.clear();
   prewarmed_preferences_window_id_.clear();
+  prewarmed_history_window_id_.clear();
   if (main_channel_) {
     main_channel_->SetMethodCallHandler(nullptr);
     main_channel_.reset();
@@ -586,6 +633,9 @@ void ChildWindowManager::OnChildDestroyed(const std::string& window_id,
   }
   if (prewarmed_preferences_window_id_ == window_id) {
     prewarmed_preferences_window_id_.clear();
+  }
+  if (prewarmed_history_window_id_ == window_id) {
+    prewarmed_history_window_id_.clear();
   }
   if (main_window_ != nullptr) {
     PostMessage(main_window_, kChildWindowClosedMessage, 0, 0);
@@ -666,6 +716,21 @@ void ChildWindowManager::HandleMainCall(
         return;
       }
     }
+    if (type == "history" && !prewarmed_history_window_id_.empty()) {
+      auto it = windows_.find(prewarmed_history_window_id_);
+      if (it != windows_.end() && it->second &&
+          it->second->is_prewarmed()) {
+        const std::string window_id = it->first;
+        const std::string session_id = GetString(*args, "sessionId");
+        ChildWindow* child = it->second.get();
+        child->RebindSession(session_id);
+        prewarmed_history_window_id_.clear();
+        child->Focus();
+        child->SendOpenHistory();
+        result->Success(flutter::EncodableValue(window_id));
+        return;
+      }
+    }
     std::string error;
     const std::string window_id = CreateChildWindow(*args, &error);
     if (window_id.empty()) {
@@ -708,7 +773,9 @@ std::string ChildWindowManager::CreateChildWindow(
                             ? "帮助"
                             : (type == "preferences"
                                    ? "偏好设置"
-                                   : "用户自定义视频提取"));
+                                   : (type == "history"
+                                          ? "历史记录"
+                                          : "用户自定义视频提取")));
   }
 
   HMONITOR monitor =

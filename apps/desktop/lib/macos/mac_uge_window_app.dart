@@ -12,6 +12,7 @@ import '../core/storage/settings_storage.dart';
 import '../core/storage/uge_store.dart';
 import '../features/downloads/web_capture_dialog.dart';
 import 'mac_help_window_app.dart';
+import 'mac_history_window_app.dart';
 import 'mac_menu_bar_app.dart';
 import 'mac_preferences_window_app.dart';
 import 'theme/mac_theme.dart';
@@ -37,6 +38,10 @@ Future<void> runMacChildWindow(List<String> args) async {
   }
   if (type == 'preferences') {
     runApp(const PreferencesChildApp());
+    return;
+  }
+  if (type == 'history') {
+    runApp(const HistoryChildApp());
     return;
   }
   if (type != 'uge') {
