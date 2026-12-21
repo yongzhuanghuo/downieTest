@@ -156,13 +156,9 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
             ),
           ),
           Expanded(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(10),
-              ),
-              child: ColoredBox(
-                  color: palette.panel,
-                  child: Column(
+            child: ColoredBox(
+              color: palette.panel,
+              child: Column(
                     children: [
                       SizedBox(
                         height: 50,
@@ -212,7 +208,6 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                     ],
                   ),
                 ),
-              ),
           ),
         ],
       ),
