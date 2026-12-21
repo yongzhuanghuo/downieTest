@@ -17,6 +17,7 @@ import '../../core/platform/tray_service.dart';
 import '../../core/server/browser_bridge.dart';
 import '../../core/sites/custom_integration.dart';
 import '../../core/sites/format_selector.dart';
+import '../../core/storage/downloads_dao.dart';
 import '../../core/storage/settings_storage.dart';
 import '../../core/version/version_check.dart';
 import '../../features/about/about_window.dart';
@@ -668,7 +669,9 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   Future<List<Map<String, dynamic>>> _historySnapshot() async {
-    final tasks = await ref.read(historyProvider.future);
+    // 直接查库而不是读 historyProvider 缓存：下载完成后 provider 可能还没
+    // 被 invalidate，历史窗口会拿到旧数据甚至空列表。
+    final tasks = await DownloadsDao.instance.findHistory(limit: 500);
     return [for (final task in tasks) HistoryEntry.fromTask(task).toMap()];
   }
 

@@ -451,7 +451,10 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
         downloadCover: task.downloadCover,
       );
     }
-    await _apply(id, (t) => t.copyWith(title: value, outputPath: newOutputPath));
+    await _apply(
+      id,
+      (t) => t.copyWith(title: value, outputPath: newOutputPath),
+    );
     _ref.invalidate(historyProvider);
   }
 
@@ -689,11 +692,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
           }
           // 成功：按最新选择执行后处理
           final current = _find(task.id) ?? task;
-          var resultPath = await _applyPostprocessing(
-            task.id,
-            current,
-            result,
-          );
+          var resultPath = await _applyPostprocessing(task.id, current, result);
           if (_cancelled.contains(task.id)) {
             await _markStopped(task.id);
             return;
@@ -713,8 +712,7 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
           }
           final latest = _find(task.id) ?? current;
           // 站点插件不走 yt-dlp，不写封面；勾选封面时用解析到的缩略图补一张。
-          final coverWanted =
-              task.downloadCover || latest.downloadCover;
+          final coverWanted = task.downloadCover || latest.downloadCover;
           if (coverWanted && normalizedSidecars.covers.isEmpty) {
             final coverUrl = latest.thumbnail.isNotEmpty
                 ? latest.thumbnail
@@ -993,10 +991,11 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
   /// 计算任务当前实际生效的字幕语言列表（与 YtDlpRunner 的规则保持一致）。
   String _effectiveSubtitleLangs(DownloadTask task) {
     final settings = SettingsStorage.instance.current;
-    final raw = (task.subtitleLangs.isNotEmpty
-            ? task.subtitleLangs
-            : settings.subtitleLangs)
-        .replaceAll(RegExp(r'\s+'), '');
+    final raw =
+        (task.subtitleLangs.isNotEmpty
+                ? task.subtitleLangs
+                : settings.subtitleLangs)
+            .replaceAll(RegExp(r'\s+'), '');
     if (raw.isEmpty) return '';
     if (settings.subtitleMode == 1) return raw.split(',').first;
     return raw;
@@ -1323,6 +1322,13 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
         if (t.id == id) after else t,
     ];
     await _dao.updateProgress(after);
+    // 历史记录只包含 completed；完成/离开完成状态时刷新历史 provider。
+    if ((before.status != DownloadStatus.completed &&
+            after.status == DownloadStatus.completed) ||
+        (before.status == DownloadStatus.completed &&
+            after.status != DownloadStatus.completed)) {
+      _ref.invalidate(historyProvider);
+    }
   }
 
   Future<void> _applyProgress(String id, DownloadProgress p) async {
