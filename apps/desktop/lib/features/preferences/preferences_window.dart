@@ -14,8 +14,8 @@ import '../../core/storage/settings_storage.dart';
 import '../../core/storage/site_cookies.dart';
 import '../../core/sites/search_engines.dart';
 import '../../core/sites/site_coverage.dart';
+import '../../macos/mac_window_bridge.dart';
 import '../../macos/theme/mac_theme.dart';
-import '../../macos/widgets/mac_window_panel.dart';
 import '../../shared/theme/design_tokens.dart';
 import '../downloads/download_provider.dart';
 import '../history/history_page.dart';
@@ -23,21 +23,28 @@ import '../license/license_actions.dart';
 import '../settings/settings_provider.dart';
 
 /// 「偏好设置」窗口：侧栏分类 + 右侧面板。
+///
+/// 与自定义提取、帮助一样是独立子窗口（单独 Flutter 引擎），
+/// 不嵌套主窗口、也不改变主窗口尺寸。
 class PreferencesWindow extends ConsumerStatefulWidget {
-  const PreferencesWindow({super.key});
+  /// 独立子窗口里把「授权…」交给主引擎处理，保证授权状态两边一致。
+  final VoidCallback? onShowLicense;
 
-  static Future<void> show(BuildContext context) async {
-    // 以主窗口内的模态浮层打开，主窗口保持可见、不改变尺寸。
-    final screen = MediaQuery.sizeOf(context);
-    final width = (screen.width - 32).clamp(340.0, 940.0).toDouble();
-    final height = (screen.height - 32).clamp(340.0, 630.0).toDouble();
-    await showMacWindowPanel<void>(
-      context: context,
-      title: '偏好设置',
-      width: width,
-      height: height,
-      child: const PreferencesWindow(),
-    );
+  /// 独立子窗口里把清空任务/历史交给主引擎处理。
+  final Future<void> Function()? onClearFinished;
+
+  /// 自定义集成增删改后通知主引擎重新加载。
+  final Future<void> Function()? onCustomIntegrationsChanged;
+
+  const PreferencesWindow({
+    super.key,
+    this.onShowLicense,
+    this.onClearFinished,
+    this.onCustomIntegrationsChanged,
+  });
+
+  static Future<void> show(BuildContext context) {
+    return MacWindowBridge.instance.openPreferences();
   }
 
   @override
@@ -151,7 +158,9 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
-                      onPressed: () => showLicenseFlow(context),
+                      onPressed:
+                          widget.onShowLicense ??
+                          () => showLicenseFlow(context),
                       icon: const Icon(Icons.key_outlined, size: 14),
                       label: const Text('授权…'),
                     ),
@@ -1019,7 +1028,9 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
       case 11:
         return const _AdvancedPane();
       case 12:
-        return const _CustomIntegrationsPane();
+        return _CustomIntegrationsPane(
+          onChanged: widget.onCustomIntegrationsChanged,
+        );
       default:
         return Center(
           child: Column(
@@ -1116,8 +1127,13 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
   }
 
   Future<void> _clearFinished(BuildContext context) async {
-    await ref.read(downloadListProvider.notifier).clearFinished();
-    ref.invalidate(historyProvider);
+    final handler = widget.onClearFinished;
+    if (handler != null) {
+      await handler();
+    } else {
+      await ref.read(downloadListProvider.notifier).clearFinished();
+      ref.invalidate(historyProvider);
+    }
     if (mounted) {
       ScaffoldMessenger.maybeOf(context)
           ?.showSnackBar(const SnackBar(content: Text('已清空结束的任务')));
@@ -1711,7 +1727,9 @@ class CustomIntegrationsNotifier
 
 /// 用户自定义集成：URL 正则 + 页面脚本，运行时在 WebView 里上报媒体地址。
 class _CustomIntegrationsPane extends ConsumerWidget {
-  const _CustomIntegrationsPane();
+  final Future<void> Function()? onChanged;
+
+  const _CustomIntegrationsPane({this.onChanged});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1827,8 +1845,10 @@ class _CustomIntegrationsPane extends ConsumerWidget {
                             children: [
                               Switch(
                                 value: item.enabled,
-                                onChanged: (value) =>
-                                    notifier.setEnabled(item.id, value),
+                                onChanged: (value) async {
+                                  await notifier.setEnabled(item.id, value);
+                                  await onChanged?.call();
+                                },
                               ),
                               IconButton(
                                 tooltip: '删除',
@@ -1873,6 +1893,7 @@ class _CustomIntegrationsPane extends ConsumerWidget {
     );
     if (result == null) return;
     await ref.read(customIntegrationsProvider.notifier).upsert(result);
+    await onChanged?.call();
   }
 
   Future<void> _delete(
@@ -1897,7 +1918,10 @@ class _CustomIntegrationsPane extends ConsumerWidget {
         ],
       ),
     );
-    if (ok == true) await notifier.remove(item.id);
+    if (ok == true) {
+      await notifier.remove(item.id);
+      await onChanged?.call();
+    }
   }
 
   Future<void> _export(
@@ -1928,6 +1952,7 @@ class _CustomIntegrationsPane extends ConsumerWidget {
     await ref
         .read(customIntegrationsProvider.notifier)
         .appendImported(imported);
+    await onChanged?.call();
     if (context.mounted) {
       ScaffoldMessenger.maybeOf(context)
           ?.showSnackBar(SnackBar(content: Text('已导入 ${imported.length} 条集成')));

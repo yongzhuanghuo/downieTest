@@ -28,6 +28,7 @@ class MacWindowBridge {
   final Map<String, Future<dynamic> Function(dynamic payload)> _handlers = {};
   bool _installed = false;
   bool _helpOpen = false;
+  bool _preferencesOpen = false;
   int _nextId = 0;
 
   /// 主引擎注册给子窗口调用的处理器（帮助支持入口、菜单栏快照等）。
@@ -124,6 +125,34 @@ class MacWindowBridge {
     }
   }
 
+  /// 打开独立的偏好设置窗口；已经打开时把它提到前面。
+  Future<void> openPreferences() async {
+    _install();
+    if (_preferencesOpen) {
+      try {
+        await _channel.invokeMethod('focusWindow', {
+          'sessionId': 'preferences',
+        });
+      } catch (_) {}
+      return;
+    }
+    _preferencesOpen = true;
+    try {
+      await _channel.invokeMethod<String>('createWindow', {
+        'sessionId': 'preferences',
+        'type': 'preferences',
+        'title': '偏好设置',
+        'fullSize': false,
+        'width': 940.0,
+        'height': 630.0,
+        'payload': jsonEncode({'type': 'preferences'}),
+      });
+    } catch (e) {
+      _preferencesOpen = false;
+      debugPrint('[窗口] 创建偏好设置窗口失败: $e');
+    }
+  }
+
   Future<dynamic> _handleMainCall(MethodCall call) async {
     final args = call.arguments;
     if (args is! Map) return null;
@@ -170,6 +199,7 @@ class MacWindowBridge {
         return null;
       case 'onWindowClosed':
         if (sessionId == 'help') _helpOpen = false;
+        if (sessionId == 'preferences') _preferencesOpen = false;
         if (session != null) session.complete(const []);
         if (sessionId != null) _sessions.remove(sessionId);
         onWindowsChanged?.call();

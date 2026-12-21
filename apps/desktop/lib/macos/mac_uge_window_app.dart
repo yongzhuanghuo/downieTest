@@ -13,6 +13,7 @@ import '../core/storage/uge_store.dart';
 import '../features/downloads/web_capture_dialog.dart';
 import 'mac_help_window_app.dart';
 import 'mac_menu_bar_app.dart';
+import 'mac_preferences_window_app.dart';
 import 'theme/mac_theme.dart';
 
 /// 子窗口引擎的启动入口（由 main 的 multi_window 参数分流）。
@@ -32,6 +33,10 @@ Future<void> runMacChildWindow(List<String> args) async {
   }
   if (type == 'help') {
     runApp(MacHelpWindowApp(initialTopic: data['topic'] as String?));
+    return;
+  }
+  if (type == 'preferences') {
+    runApp(const PreferencesChildApp());
     return;
   }
   if (type != 'uge') {
@@ -55,11 +60,7 @@ class MacUgeWindowApp extends StatefulWidget {
   final String url;
   final bool auto;
 
-  const MacUgeWindowApp({
-    super.key,
-    required this.url,
-    required this.auto,
-  });
+  const MacUgeWindowApp({super.key, required this.url, required this.auto});
 
   @override
   State<MacUgeWindowApp> createState() => _MacUgeWindowAppState();
@@ -71,10 +72,14 @@ class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
   WebViewEnvironment? _environment;
   bool _ready = false;
   bool _opening = false;
+  String _pendingUrl = '';
+  bool _pendingAuto = false;
 
   @override
   void initState() {
     super.initState();
+    _pendingUrl = widget.url;
+    _pendingAuto = widget.auto;
     unawaited(_bootstrap());
   }
 
@@ -119,7 +124,7 @@ class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
   }
 
   Future<void> _open() async {
-    if (_opening) return;
+    if (_opening || !_ready) return;
     _opening = true;
     final navigator = _navigatorKey.currentState;
     if (navigator == null) {
@@ -132,8 +137,8 @@ class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
         pageBuilder: (_, __, ___) => WebCaptureDialog(
-          url: widget.url,
-          auto: widget.auto,
+          url: _pendingUrl,
+          auto: _pendingAuto,
           environment: _environment,
           onAdd: _addToMain,
           onQueuePage: _queuePageInMain,
@@ -165,7 +170,30 @@ class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
     }
   }
 
+  void _installIdleHandler() {
+    if (!mounted || _opening) return;
+    _bridge.setMethodCallHandler(_onIdleBridgeCall);
+  }
+
+  Future<dynamic> _onIdleBridgeCall(MethodCall call) async {
+    if (call.method == 'openUge') {
+      final args = call.arguments;
+      final map = args is Map
+          ? Map<String, dynamic>.from(args)
+          : const <String, dynamic>{};
+      _pendingUrl = map['url']?.toString() ?? '';
+      _pendingAuto = map['auto'] == true;
+      if (!mounted || !_ready) return null;
+      setState(() {});
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_open());
+      });
+    }
+    return null;
+  }
+
   Future<void> _notifyClosed(List<CapturedMedia>? pending) async {
+    _opening = false;
     try {
       await _bridge.invokeMethod('callMain', {
         'method': 'uge.closed',
@@ -173,10 +201,18 @@ class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
           'pending': pending?.map((m) => m.toJson()).toList() ?? const [],
         },
       });
+    } catch (e) {
+      debugPrint('[子窗口] 关闭通知失败: $e');
+    }
+    // 原生层会隐藏并复用当前窗口而不是销毁引擎；先接管通道，等待下一次 openUge。
+    _installIdleHandler();
+    try {
       await _bridge.invokeMethod('closeSelf');
     } catch (e) {
       debugPrint('[子窗口] 关闭失败: $e');
     }
+    _installIdleHandler();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _installIdleHandler());
   }
 
   @override

@@ -15,6 +15,7 @@ import '../../core/platform/license_automation.dart';
 import '../../core/platform/single_instance.dart';
 import '../../core/platform/tray_service.dart';
 import '../../core/server/browser_bridge.dart';
+import '../../core/sites/custom_integration.dart';
 import '../../core/sites/format_selector.dart';
 import '../../core/storage/settings_storage.dart';
 import '../../core/version/version_check.dart';
@@ -46,6 +47,7 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   StreamSubscription<List<String>>? _instanceSub;
   Timer? _licenseCheckTimer;
+  Future<void> _prefsSaveQueue = Future<void>.value();
 
   void initWindowSession() {
     if (Platform.isMacOS || Platform.isWindows) {
@@ -58,9 +60,54 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         return null;
       });
       MacWindowBridge.instance.registerHandler('uge.help', (_) async {
-        unawaited(
-          MacWindowBridge.instance.openHelp(topic: kUgeHelpTopicId),
-        );
+        unawaited(MacWindowBridge.instance.openHelp(topic: kUgeHelpTopicId));
+        return null;
+      });
+      // 独立偏好设置子窗口：读取/保存设置与主引擎专属操作都转发到这里。
+      MacWindowBridge.instance.registerHandler('prefs.init', (_) async {
+        return SettingsStorage.instance.current.toMap();
+      });
+      MacWindowBridge.instance.registerHandler('prefs.save', (payload) async {
+        if (payload is! Map) return null;
+        final next = AppSettings.fromMap(Map<String, dynamic>.from(payload));
+        final done = Completer<void>();
+        _prefsSaveQueue = _prefsSaveQueue
+            .then((_) async {
+              try {
+                await SettingsStorage.instance.save(next);
+                if (mounted) {
+                  ref.read(settingsProvider.notifier).applyExternal(next);
+                }
+              } catch (e) {
+                debugPrint('[偏好设置] 保存设置失败: $e');
+              }
+            })
+            .whenComplete(done.complete);
+        await done.future;
+        return null;
+      });
+      MacWindowBridge.instance.registerHandler('prefs.clearFinished', (
+        _,
+      ) async {
+        if (!mounted) return null;
+        await ref.read(downloadListProvider.notifier).clearFinished();
+        ref.invalidate(historyProvider);
+        return null;
+      });
+      MacWindowBridge.instance.registerHandler('prefs.customChanged', (
+        _,
+      ) async {
+        if (!mounted) return null;
+        await CustomIntegrationsStore.instance.load();
+        ref.invalidate(customIntegrationsProvider);
+        return null;
+      });
+      MacWindowBridge.instance.registerHandler('prefs.license', (_) async {
+        final ctx = rootNavigatorKey.currentContext;
+        if (ctx != null) {
+          await showMainWindow();
+          unawaited(showLicenseFlow(ctx));
+        }
         return null;
       });
     }
@@ -128,7 +175,6 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     }());
   }
 
-
   void _registerMenuBarHandlers() {
     final bridge = MacWindowBridge.instance;
     bridge.registerHandler('menubar.snapshot', (_) async => _menuBarSnapshot());
@@ -155,13 +201,15 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           unawaited(showMainWindow());
         }
 
-        unawaited(quickAddText(
-          ctx,
-          ref,
-          text,
-          onParseFailed: bringMainForDialog,
-          onPrompt: bringMainForDialog,
-        ));
+        unawaited(
+          quickAddText(
+            ctx,
+            ref,
+            text,
+            onParseFailed: bringMainForDialog,
+            onPrompt: bringMainForDialog,
+          ),
+        );
       }
       return null;
     });
@@ -224,27 +272,27 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       return null;
     });
     bridge.registerHandler('menubar.pause', (payload) async {
-      await ref.read(downloadListProvider.notifier).pause(
-        _payloadString(payload, 'id'),
-      );
+      await ref
+          .read(downloadListProvider.notifier)
+          .pause(_payloadString(payload, 'id'));
       return null;
     });
     bridge.registerHandler('menubar.resume', (payload) async {
-      await ref.read(downloadListProvider.notifier).resume(
-        _payloadString(payload, 'id'),
-      );
+      await ref
+          .read(downloadListProvider.notifier)
+          .resume(_payloadString(payload, 'id'));
       return null;
     });
     bridge.registerHandler('menubar.retry', (payload) async {
-      await ref.read(downloadListProvider.notifier).retry(
-        _payloadString(payload, 'id'),
-      );
+      await ref
+          .read(downloadListProvider.notifier)
+          .retry(_payloadString(payload, 'id'));
       return null;
     });
     bridge.registerHandler('menubar.remove', (payload) async {
-      await ref.read(downloadListProvider.notifier).remove(
-        _payloadString(payload, 'id'),
-      );
+      await ref
+          .read(downloadListProvider.notifier)
+          .remove(_payloadString(payload, 'id'));
       return null;
     });
     bridge.registerHandler('menubar.setFormat', (payload) async {
@@ -263,22 +311,22 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     bridge.registerHandler('menubar.setPostprocessing', (payload) async {
       final id = _payloadString(payload, 'id');
       final mode = payload is Map ? (payload['mode'] as num?)?.toInt() : null;
-      if (mode == null || mode < 0 || mode >= PostprocessingMode.values.length) {
+      if (mode == null ||
+          mode < 0 ||
+          mode >= PostprocessingMode.values.length) {
         return null;
       }
-      await ref.read(downloadListProvider.notifier).setPostprocessing(
-        id,
-        PostprocessingMode.values[mode],
-      );
+      await ref
+          .read(downloadListProvider.notifier)
+          .setPostprocessing(id, PostprocessingMode.values[mode]);
       return null;
     });
     bridge.registerHandler('menubar.subtitles', (payload) async {
       final id = _payloadString(payload, 'id');
       final value = payload is Map && payload['value'] == true;
-      await ref.read(downloadListProvider.notifier).setDownloadSubtitles(
-        id,
-        value,
-      );
+      await ref
+          .read(downloadListProvider.notifier)
+          .setDownloadSubtitles(id, value);
       return null;
     });
     bridge.registerHandler('menubar.cover', (payload) async {
@@ -294,9 +342,8 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         return null;
       }
       unawaited(showMainWindow());
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(content: Text('文件不存在或已被移动')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(const SnackBar(content: Text('文件不存在或已被移动')));
       return null;
     });
     bridge.registerHandler('menubar.openUrl', (payload) async {
@@ -355,8 +402,7 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
               child: const Text('取消'),
             ),
             TextButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text),
+              onPressed: () => Navigator.of(dialogContext).pop(controller.text),
               child: const Text('好'),
             ),
           ],
@@ -394,9 +440,7 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       case DownloadStatus.cancelled:
         return '已取消';
       case DownloadStatus.paused:
-        return task.percentValue > 0
-            ? '已暂停 · ${task.percentValue}%'
-            : '已暂停';
+        return task.percentValue > 0 ? '已暂停 · ${task.percentValue}%' : '已暂停';
     }
   }
 
@@ -454,13 +498,9 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       String two(int v) => v.toString().padLeft(2, '0');
       final parts = <String>[
         if (t.extractor.isNotEmpty) t.extractor,
-        if (t.audioOnly)
-          '音频'
-        else if (t.ext.isNotEmpty)
-          t.ext.toUpperCase(),
+        if (t.audioOnly) '音频' else if (t.ext.isNotEmpty) t.ext.toUpperCase(),
         if (t.height > 0) '${t.height}p',
-        if (t.duration > 0)
-          '${two(t.duration ~/ 60)}:${two(t.duration % 60)}',
+        if (t.duration > 0) '${two(t.duration ~/ 60)}:${two(t.duration % 60)}',
         if (t.fileSize > 0) _formatBytes(t.fileSize),
       ];
       return {
@@ -478,31 +518,27 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       };
     }).toList();
     final shown = tasks.map((t) => t.id).toSet();
-    final recent = history
-        .where((t) => !shown.contains(t.id))
-        .take(8)
-        .map((t) {
-          final when = t.completedAt ?? t.createdAt;
-          String two(int v) => v.toString().padLeft(2, '0');
-          final stamp =
-              '${when.year}/${two(when.month)}/${two(when.day)} '
-              '${two(when.hour)}:${two(when.minute)}';
-          return {
-            'title': t.title,
-            'meta': [
-              if (t.extractor.isNotEmpty) t.extractor,
-              stamp,
-              if (t.fileSize > 0) _formatBytes(t.fileSize),
-            ].join(' · '),
-            'status': '已完成',
-            'percent': 100,
-            'thumbnail': t.thumbnail,
-            'done': true,
-            'failed': false,
-            ..._menuTaskActions(t),
-          };
-        })
-        .toList();
+    final recent = history.where((t) => !shown.contains(t.id)).take(8).map((t) {
+      final when = t.completedAt ?? t.createdAt;
+      String two(int v) => v.toString().padLeft(2, '0');
+      final stamp =
+          '${when.year}/${two(when.month)}/${two(when.day)} '
+          '${two(when.hour)}:${two(when.minute)}';
+      return {
+        'title': t.title,
+        'meta': [
+          if (t.extractor.isNotEmpty) t.extractor,
+          stamp,
+          if (t.fileSize > 0) _formatBytes(t.fileSize),
+        ].join(' · '),
+        'status': '已完成',
+        'percent': 100,
+        'thumbnail': t.thumbnail,
+        'done': true,
+        'failed': false,
+        ..._menuTaskActions(t),
+      };
+    }).toList();
     return jsonEncode({
       'queue': queue,
       'history': recent,
@@ -529,6 +565,11 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       for (final name in const [
         'help.support',
         'uge.help',
+        'prefs.init',
+        'prefs.save',
+        'prefs.clearFinished',
+        'prefs.customChanged',
+        'prefs.license',
         'menubar.snapshot',
         'menubar.show',
         'menubar.add',
@@ -561,10 +602,7 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   }
 
   /// 外壳设置变化时调用，控制浏览器接收端口和菜单栏图标。
-  void onWindowSettingsChanged(
-    AppSettings? previous,
-    AppSettings next,
-  ) {
+  void onWindowSettingsChanged(AppSettings? previous, AppSettings next) {
     unawaited(_syncBrowserBridge());
     if (previous?.showInMenuBar != next.showInMenuBar) {
       unawaited(TrayService.instance.setEnabled(next.showInMenuBar));
@@ -636,9 +674,8 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       await ref.read(settingsProvider.notifier).setHideLicenseCode(true);
     }
     if (!mounted) return;
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _handleAutomation(AutomationRequest request) async {
@@ -699,22 +736,43 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     required bool isMac,
   }) {
     return {
-      SingleActivator(LogicalKeyboardKey.keyO, meta: isMac, control: !isMac):
-          () => AddUrlsPanel.show(context, ref: ref),
-      SingleActivator(LogicalKeyboardKey.comma, meta: isMac, control: !isMac):
-          () => PreferencesWindow.show(context),
+      SingleActivator(
+        LogicalKeyboardKey.keyO,
+        meta: isMac,
+        control: !isMac,
+      ): () =>
+          AddUrlsPanel.show(context, ref: ref),
+      SingleActivator(
+        LogicalKeyboardKey.comma,
+        meta: isMac,
+        control: !isMac,
+      ): () =>
+          PreferencesWindow.show(context),
       SingleActivator(
         LogicalKeyboardKey.keyH,
         meta: isMac,
         control: !isMac,
         shift: true,
-      ): () => HistoryWindow.show(context),
-      SingleActivator(LogicalKeyboardKey.keyF, meta: isMac, control: !isMac):
-          () => QueueSearchPanel.show(context),
-      SingleActivator(LogicalKeyboardKey.keyE, meta: isMac, control: !isMac):
-          () => AddUrlsPanel.show(context, ref: ref),
-      SingleActivator(LogicalKeyboardKey.keyQ, meta: isMac, control: !isMac):
-          () => windowManager.close(),
+      ): () =>
+          HistoryWindow.show(context),
+      SingleActivator(
+        LogicalKeyboardKey.keyF,
+        meta: isMac,
+        control: !isMac,
+      ): () =>
+          QueueSearchPanel.show(context),
+      SingleActivator(
+        LogicalKeyboardKey.keyE,
+        meta: isMac,
+        control: !isMac,
+      ): () =>
+          AddUrlsPanel.show(context, ref: ref),
+      SingleActivator(
+        LogicalKeyboardKey.keyQ,
+        meta: isMac,
+        control: !isMac,
+      ): () =>
+          windowManager.close(),
       const SingleActivator(LogicalKeyboardKey.escape): () {
         // 根路由被对话框盖住时不要误关背后的提取面板。
         if (ModalRoute.of(context)?.isCurrent == false) return;

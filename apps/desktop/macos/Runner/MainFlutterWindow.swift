@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import file_picker
 import flutter_inappwebview_macos
 
 class MainFlutterWindow: NSWindow {
@@ -46,6 +47,9 @@ class MainFlutterWindow: NSWindow {
     )
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
       ChildWindowManager.shared.prewarm()
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2.7) {
+      ChildWindowManager.shared.prewarmPreferences()
     }
     // 预热窗口不在屏幕上，但仍是 NSWindow；主窗口关闭时直接退出，
     // 避免进程被后台预热的子引擎拖住。
@@ -140,6 +144,14 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     let bridge: FlutterMethodChannel
     var window: NSWindow?
     var allowClose = false
+    var prewarmReady = false
+    var hasPendingUge = false
+    var pendingUgeUrl = ""
+    var pendingUgeAuto = false
+    var hasPendingHelp = false
+    var pendingHelpTopic = ""
+    var pendingPrefs = false
+    var closingForDestroy = false
 
     init(
       windowId: String,
@@ -168,7 +180,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
   private var entries: [String: Entry] = [:]
   private var prewarmedUge: Entry?
   private var prewarmedHelp: Entry?
-  private var prewarming = false
+  private var prewarmedPreferences: Entry?
 
   func attach(mainMessenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
@@ -184,7 +196,9 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
   /// 提前把帮助/自定义提取的引擎在后台起好。
   /// 预热时不创建 NSWindow，避免隐藏窗口让主窗口关闭后进程不退出。
   func prewarm() {
-    if prewarmedHelp == nil {
+    let helpVisible = entries.values.contains { $0.type == "help" && $0.window != nil }
+    let ugeVisible = entries.values.contains { $0.type == "uge" && $0.window != nil }
+    if prewarmedHelp == nil && !helpVisible {
       prewarmedHelp = createEntry(
         type: "help",
         payload: "{\"type\":\"help\"}",
@@ -195,7 +209,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
         fullSize: false
       )
     }
-    if prewarmedUge == nil {
+    if prewarmedUge == nil && !ugeVisible {
       prewarmedUge = createEntry(
         type: "uge",
         payload: "{\"type\":\"uge\",\"url\":\"\",\"auto\":false}",
@@ -208,12 +222,45 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     }
   }
 
-  private func schedulePrewarm() {
-    if prewarming { return }
-    prewarming = true
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-      self?.prewarming = false
-      self?.prewarm()
+  func prewarmPreferences() {
+    let prefsVisible = entries.values.contains { $0.type == "preferences" && $0.window != nil }
+    if prewarmedPreferences == nil && !prefsVisible {
+      prewarmedPreferences = createEntry(
+        type: "preferences",
+        payload: "{\"type\":\"preferences\"}",
+        sessionId: "",
+        title: "偏好设置",
+        width: 940,
+        height: 630,
+        fullSize: false
+      )
+    }
+  }
+
+  private func sendOpenUge(_ entry: Entry, url: String, auto: Bool) {
+    if entry.prewarmReady {
+      entry.bridge.invokeMethod("openUge", arguments: ["url": url, "auto": auto])
+    } else {
+      entry.hasPendingUge = true
+      entry.pendingUgeUrl = url
+      entry.pendingUgeAuto = auto
+    }
+  }
+
+  private func sendOpenHelp(_ entry: Entry, topic: String) {
+    if entry.prewarmReady {
+      entry.bridge.invokeMethod("openHelp", arguments: topic)
+    } else {
+      entry.hasPendingHelp = true
+      entry.pendingHelpTopic = topic
+    }
+  }
+
+  private func sendOpenPrefs(_ entry: Entry) {
+    if entry.prewarmReady {
+      entry.bridge.invokeMethod("openPrefs", arguments: nil)
+    } else {
+      entry.pendingPrefs = true
     }
   }
 
@@ -256,11 +303,14 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
   }
 
   private func present(_ entry: Entry) {
+    let isNew = entry.window == nil
     let window = entry.window ?? buildWindow(entry)
     if window.isMiniaturized {
       window.deminiaturize(nil)
     }
-    window.center()
+    if isNew {
+      window.center()
+    }
     NSApp.activate(ignoringOtherApps: true)
     window.makeKeyAndOrderFront(nil)
   }
@@ -275,7 +325,12 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
       }) {
         present(entry)
         if !topic.isEmpty {
-          entry.bridge.invokeMethod("selectTopic", arguments: topic)
+          if entry.prewarmReady {
+            entry.bridge.invokeMethod("selectTopic", arguments: topic)
+          } else {
+            entry.hasPendingHelp = true
+            entry.pendingHelpTopic = topic
+          }
         }
         result(true)
       } else {
@@ -296,21 +351,36 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     let fullSize = (arguments["fullSize"] as? Bool) ?? true
     let info = payloadInfo(payload)
 
-    // 已预热过的同类引擎直接显示，避免每次点击都等新引擎启动。
-    // 带初始主题时新建帮助引擎，避免预热引擎已经按空主题启动。
-    if info.type == "help", info.topic.isEmpty, let entry = prewarmedHelp {
-      prewarmedHelp = nil
+    let urlArg = (arguments["url"] as? String) ?? info.url
+    let autoArg = (arguments["auto"] as? Bool) ?? false
+    let topicArg = (arguments["topic"] as? String) ?? info.topic
+
+    // 已预热/已回收的同类引擎直接复用；隐藏期间也保留引擎，
+    // 关闭只是隐藏窗口，下一次打开无需重新创建 Flutter 引擎。
+    if info.type == "uge", let entry = prewarmedUge {
+      prewarmedUge = nil
       entry.sessionId = sessionId
+      entry.allowClose = false
       present(entry)
-      schedulePrewarm()
+      sendOpenUge(entry, url: urlArg, auto: autoArg)
       result(entry.windowId)
       return
     }
-    if info.type == "uge", info.url.isEmpty, let entry = prewarmedUge {
-      prewarmedUge = nil
+    if info.type == "help", let entry = prewarmedHelp {
+      prewarmedHelp = nil
       entry.sessionId = sessionId
+      entry.allowClose = false
       present(entry)
-      schedulePrewarm()
+      sendOpenHelp(entry, topic: topicArg)
+      result(entry.windowId)
+      return
+    }
+    if info.type == "preferences", let entry = prewarmedPreferences {
+      prewarmedPreferences = nil
+      entry.sessionId = sessionId
+      entry.allowClose = false
+      present(entry)
+      sendOpenPrefs(entry)
       result(entry.windowId)
       return
     }
@@ -325,7 +395,6 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
       fullSize: fullSize
     )
     present(entry)
-    if info.type == "uge" || info.type == "help" { schedulePrewarm() }
     result(entry.windowId)
   }
 
@@ -344,10 +413,15 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     let controller = FlutterViewController(project: project)
     controller.backgroundColor = NSColor.windowBackgroundColor
 
-    // 自定义提取只需要 WebView；帮助和菜单栏浮层不需要额外插件。
+    // 自定义提取需要 WebView；偏好设置需要文件/目录选择插件。
     if type == "uge" {
       InAppWebViewFlutterPlugin.register(
         with: controller.registrar(forPlugin: "InAppWebViewFlutterPlugin")
+      )
+    }
+    if type == "preferences" {
+      FilePickerPlugin.register(
+        with: controller.registrar(forPlugin: "FilePickerPlugin")
       )
     }
 
@@ -383,13 +457,27 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
       return
     }
     switch call.method {
+    case "ugeReady", "helpReady", "prefsReady":
+      entry.prewarmReady = true
+      result(nil)
+      if entry.hasPendingUge {
+        entry.hasPendingUge = false
+        entry.bridge.invokeMethod("openUge", arguments: [
+          "url": entry.pendingUgeUrl,
+          "auto": entry.pendingUgeAuto,
+        ])
+      }
+      if entry.hasPendingHelp {
+        entry.hasPendingHelp = false
+        entry.bridge.invokeMethod("openHelp", arguments: entry.pendingHelpTopic)
+      }
+      if entry.pendingPrefs {
+        entry.pendingPrefs = false
+        entry.bridge.invokeMethod("openPrefs", arguments: nil)
+      }
     case "closeSelf":
       entry.allowClose = true
-      if let window = entry.window {
-        window.close()
-      } else {
-        entries.removeValue(forKey: windowId)
-      }
+      recycleEntry(entry)
       result(nil)
     case "callMain":
       guard let arguments = call.arguments as? [String: Any],
@@ -435,16 +523,63 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     }
   }
 
+  private func recycleEntry(_ entry: Entry) {
+    guard let window = entry.window else {
+      entries.removeValue(forKey: entry.windowId)
+      return
+    }
+    let oldSession = entry.sessionId
+    entry.sessionId = ""
+    entry.allowClose = false
+    entry.closingForDestroy = false
+    entry.hasPendingUge = false
+    entry.hasPendingHelp = false
+    entry.pendingPrefs = false
+    window.orderOut(nil)
+    var kept = false
+    switch entry.type {
+    case "uge":
+      if prewarmedUge == nil || prewarmedUge?.windowId == entry.windowId {
+        prewarmedUge = entry
+        kept = true
+      }
+    case "help":
+      if prewarmedHelp == nil || prewarmedHelp?.windowId == entry.windowId {
+        prewarmedHelp = entry
+        kept = true
+      }
+    case "preferences":
+      if prewarmedPreferences == nil || prewarmedPreferences?.windowId == entry.windowId {
+        prewarmedPreferences = entry
+        kept = true
+      }
+    default:
+      break
+    }
+    if !kept {
+      entry.closingForDestroy = true
+      entries.removeValue(forKey: entry.windowId)
+      window.delegate = nil
+      window.close()
+    }
+    mainBridge?.invokeMethod("onWindowClosed", arguments: [
+      "windowId": entry.windowId,
+      "sessionId": oldSession,
+    ])
+  }
+
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     guard let entry = entries.values.first(where: { $0.window === sender }) else {
       return true
     }
+    if entry.closingForDestroy { return true }
     // 自定义提取窗口由 Dart 侧确认是否关闭（未添加结果提醒），确认后走 closeSelf。
     if entry.type == "uge" && !entry.allowClose {
       entry.bridge.invokeMethod("requestClose", arguments: nil)
       return false
     }
-    return true
+    recycleEntry(entry)
+    return false
   }
 
   func windowWillClose(_ notification: Notification) {
@@ -453,6 +588,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     entries.removeValue(forKey: entry.windowId)
     if prewarmedUge?.windowId == entry.windowId { prewarmedUge = nil }
     if prewarmedHelp?.windowId == entry.windowId { prewarmedHelp = nil }
+    if prewarmedPreferences?.windowId == entry.windowId { prewarmedPreferences = nil }
     mainBridge?.invokeMethod("onWindowClosed", arguments: [
       "windowId": entry.windowId,
       "sessionId": entry.sessionId,

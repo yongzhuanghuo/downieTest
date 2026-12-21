@@ -77,15 +77,15 @@ class CustomIntegration {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'urlRegex': urlRegex,
-        'userAgent': userAgent,
-        'postLoadDelayMs': postLoadDelayMs,
-        'js': js,
-        'enabled': enabled,
-        'updatedAt': updatedAt,
-      };
+    'id': id,
+    'name': name,
+    'urlRegex': urlRegex,
+    'userAgent': userAgent,
+    'postLoadDelayMs': postLoadDelayMs,
+    'js': js,
+    'enabled': enabled,
+    'updatedAt': updatedAt,
+  };
 
   factory CustomIntegration.fromJson(Map<String, dynamic> json) {
     return CustomIntegration(
@@ -139,8 +139,7 @@ class CustomIntegrationReport {
       uri = base.resolveUri(uri);
       url = uri.toString();
     }
-    if ((uri.scheme != 'http' && uri.scheme != 'https') ||
-        uri.host.isEmpty) {
+    if ((uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
       return null;
     }
     return CustomIntegrationReport(
@@ -217,6 +216,11 @@ class CustomIntegrationsStore {
 
   List<CustomIntegration> get items => List.unmodifiable(_items);
   bool get isLoaded => _loaded;
+
+  /// 标记缓存失效；下次 [CustomIntegrationsProvider] 构建时重新读盘。
+  void markStale() {
+    _loaded = false;
+  }
 
   Future<void> load() async {
     try {

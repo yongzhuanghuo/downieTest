@@ -226,6 +226,9 @@ void ChildWindow::RebindSession(const std::string& session_id) {
   pending_auto_ = false;
   pending_topic_ = false;
   pending_topic_value_.clear();
+  pending_help_ = false;
+  pending_help_topic_.clear();
+  pending_prefs_ = false;
 }
 
 void ChildWindow::SendOpenUge(const std::string& url, bool auto_open) {
@@ -245,11 +248,33 @@ void ChildWindow::SendOpenUge(const std::string& url, bool auto_open) {
       std::make_unique<flutter::EncodableValue>(std::move(args)));
 }
 
+void ChildWindow::SendOpenHelp(const std::string& topic) {
+  if (destroying_) return;
+  if (!dart_ready_ || !bridge_channel_) {
+    pending_help_ = true;
+    pending_help_topic_ = topic;
+    return;
+  }
+  bridge_channel_->InvokeMethod(
+      "openHelp",
+      std::make_unique<flutter::EncodableValue>(topic));
+}
+
+void ChildWindow::SendOpenPrefs() {
+  if (destroying_) return;
+  if (!dart_ready_ || !bridge_channel_) {
+    pending_prefs_ = true;
+    return;
+  }
+  bridge_channel_->InvokeMethod("openPrefs", nullptr);
+}
+
 void ChildWindow::HandleChildCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   if (call.method_name() == "ugeReady" ||
-      call.method_name() == "helpReady") {
+      call.method_name() == "helpReady" ||
+      call.method_name() == "prefsReady") {
     dart_ready_ = true;
     result->Success();
     if (pending_open_) {
@@ -265,6 +290,16 @@ void ChildWindow::HandleChildCall(
       pending_topic_ = false;
       pending_topic_value_.clear();
       SelectTopic(topic);
+    }
+    if (pending_help_) {
+      const std::string topic = pending_help_topic_;
+      pending_help_ = false;
+      pending_help_topic_.clear();
+      SendOpenHelp(topic);
+    }
+    if (pending_prefs_) {
+      pending_prefs_ = false;
+      SendOpenPrefs();
     }
     return;
   }
@@ -309,11 +344,31 @@ LRESULT ChildWindow::MessageHandler(HWND hwnd,
                                     UINT const message,
                                     WPARAM const wparam,
                                     LPARAM const lparam) noexcept {
-  if (message == WM_CLOSE && type_ == "uge" && !allow_close_ &&
-      !destroying_ && bridge_channel_) {
-    // 自定义提取窗口由 Dart 侧确认是否关闭（未添加结果提醒），确认后走 closeSelf。
-    bridge_channel_->InvokeMethod("requestClose", nullptr);
-    return 0;
+  if (message == WM_CLOSE && !destroying_) {
+    if (type_ == "uge" && !allow_close_ && bridge_channel_) {
+      // 自定义提取窗口由 Dart 侧确认是否关闭（未添加结果提醒），确认后走 closeSelf。
+      bridge_channel_->InvokeMethod("requestClose", nullptr);
+      return 0;
+    }
+    const std::string old_session = session_id_;
+    if (manager_ != nullptr && manager_->RecycleChild(window_id_)) {
+      // 关闭改为隐藏并复用：Flutter 引擎与 WebView 保持存活，关闭立即生效，
+      // 下次打开也无需重新创建引擎。
+      ShowWindow(hwnd, SW_HIDE);
+      prewarmed_ = true;
+      allow_close_ = false;
+      pending_open_ = false;
+      pending_url_.clear();
+      pending_auto_ = false;
+      pending_topic_ = false;
+      pending_topic_value_.clear();
+      pending_help_ = false;
+      pending_help_topic_.clear();
+      pending_prefs_ = false;
+      session_id_.clear();
+      manager_->NotifyRecycled(window_id_, old_session);
+      return 0;
+    }
   }
   if (controller_ && !destroying_) {
     std::optional<LRESULT> result =
@@ -357,6 +412,12 @@ void ChildWindowManager::PrewarmUge() {
     }
     prewarmed_uge_window_id_.clear();
   }
+  for (const auto& entry : windows_) {
+    if (entry.second && entry.second->type() == "uge" &&
+        !entry.second->is_prewarmed()) {
+      return;
+    }
+  }
   flutter::EncodableMap args;
   args[flutter::EncodableValue("sessionId")] = flutter::EncodableValue("");
   args[flutter::EncodableValue("type")] = flutter::EncodableValue("uge");
@@ -380,6 +441,12 @@ void ChildWindowManager::PrewarmHelp() {
     }
     prewarmed_help_window_id_.clear();
   }
+  for (const auto& entry : windows_) {
+    if (entry.second && entry.second->type() == "help" &&
+        !entry.second->is_prewarmed()) {
+      return;
+    }
+  }
   flutter::EncodableMap args;
   args[flutter::EncodableValue("sessionId")] = flutter::EncodableValue("");
   args[flutter::EncodableValue("type")] = flutter::EncodableValue("help");
@@ -393,10 +460,78 @@ void ChildWindowManager::PrewarmHelp() {
   if (!id.empty()) prewarmed_help_window_id_ = id;
 }
 
+void ChildWindowManager::PrewarmPreferences() {
+  if (shutting_down_ || main_window_ == nullptr) return;
+  if (!prewarmed_preferences_window_id_.empty()) {
+    auto it = windows_.find(prewarmed_preferences_window_id_);
+    if (it != windows_.end() && it->second && it->second->is_prewarmed()) {
+      return;
+    }
+    prewarmed_preferences_window_id_.clear();
+  }
+  for (const auto& entry : windows_) {
+    if (entry.second && entry.second->type() == "preferences" &&
+        !entry.second->is_prewarmed()) {
+      return;
+    }
+  }
+  flutter::EncodableMap args;
+  args[flutter::EncodableValue("sessionId")] = flutter::EncodableValue("");
+  args[flutter::EncodableValue("type")] =
+      flutter::EncodableValue("preferences");
+  args[flutter::EncodableValue("title")] = flutter::EncodableValue("偏好设置");
+  args[flutter::EncodableValue("width")] = flutter::EncodableValue(940.0);
+  args[flutter::EncodableValue("height")] = flutter::EncodableValue(630.0);
+  args[flutter::EncodableValue("payload")] =
+      flutter::EncodableValue("{\"type\":\"preferences\"}");
+  std::string error;
+  const std::string id = CreateChildWindow(args, &error, true);
+  if (!id.empty()) prewarmed_preferences_window_id_ = id;
+}
+
+bool ChildWindowManager::RecycleChild(const std::string& window_id) {
+  auto it = windows_.find(window_id);
+  if (it == windows_.end() || !it->second) return false;
+  const std::string type = it->second->type();
+  std::string* slot = nullptr;
+  if (type == "uge") {
+    slot = &prewarmed_uge_window_id_;
+  } else if (type == "help") {
+    slot = &prewarmed_help_window_id_;
+  } else if (type == "preferences") {
+    slot = &prewarmed_preferences_window_id_;
+  } else {
+    return false;
+  }
+  if (!slot->empty()) {
+    auto current = windows_.find(*slot);
+    if (current != windows_.end() && current->second &&
+        current->second->is_prewarmed()) {
+      return *slot == window_id;
+    }
+    slot->clear();
+  }
+  *slot = window_id;
+  return true;
+}
+
+void ChildWindowManager::NotifyRecycled(const std::string& window_id,
+                                        const std::string& old_session_id) {
+  if (shutting_down_ || !main_channel_) return;
+  flutter::EncodableMap args;
+  args[flutter::EncodableValue("windowId")] = flutter::EncodableValue(window_id);
+  args[flutter::EncodableValue("sessionId")] =
+      flutter::EncodableValue(old_session_id);
+  main_channel_->InvokeMethod(
+      "onWindowClosed",
+      std::make_unique<flutter::EncodableValue>(std::move(args)));
+}
+
 void ChildWindowManager::Shutdown() {
   shutting_down_ = true;
   prewarmed_uge_window_id_.clear();
   prewarmed_help_window_id_.clear();
+  prewarmed_preferences_window_id_.clear();
   if (main_channel_) {
     main_channel_->SetMethodCallHandler(nullptr);
     main_channel_.reset();
@@ -449,6 +584,9 @@ void ChildWindowManager::OnChildDestroyed(const std::string& window_id,
   if (prewarmed_help_window_id_ == window_id) {
     prewarmed_help_window_id_.clear();
   }
+  if (prewarmed_preferences_window_id_ == window_id) {
+    prewarmed_preferences_window_id_.clear();
+  }
   if (main_window_ != nullptr) {
     PostMessage(main_window_, kChildWindowClosedMessage, 0, 0);
     PostMessage(main_window_, kChildWindowSchedulePrewarmMessage, 0, 0);
@@ -478,8 +616,8 @@ void ChildWindowManager::HandleMainCall(
       return;
     }
     const std::string type = GetString(*args, "type");
-    // 复用预热窗口时即使子引擎尚未 ready 也可以先显示窗口，URL/主题会先排队，
-    // 等 Dart 侧 ugeReady/helpReady 后补发；这样首次点击也不用等新引擎启动。
+    // 复用预热/已回收窗口时即使子引擎尚未 ready 也先显示窗口，
+    // 打开参数会排队到 Dart 侧 ready 后再补发；关闭只是隐藏，不销毁引擎。
     if (type == "uge" && !prewarmed_uge_window_id_.empty()) {
       auto it = windows_.find(prewarmed_uge_window_id_);
       if (it != windows_.end() && it->second &&
@@ -492,13 +630,7 @@ void ChildWindowManager::HandleMainCall(
         child->RebindSession(session_id);
         prewarmed_uge_window_id_.clear();
         child->Focus();
-        if (!url.empty() || auto_open) {
-          child->SendOpenUge(url, auto_open);
-        }
-        if (main_window_ != nullptr) {
-          // 窗口一打开就在后台准备下一个预热实例，避免「下一次」又变慢。
-          PostMessage(main_window_, kChildWindowSchedulePrewarmMessage, 0, 0);
-        }
+        child->SendOpenUge(url, auto_open);
         result->Success(flutter::EncodableValue(window_id));
         return;
       }
@@ -513,11 +645,23 @@ void ChildWindowManager::HandleMainCall(
         ChildWindow* child = it->second.get();
         child->RebindSession(session_id);
         prewarmed_help_window_id_.clear();
-        if (!topic.empty()) child->SelectTopic(topic);
         child->Focus();
-        if (main_window_ != nullptr) {
-          PostMessage(main_window_, kChildWindowSchedulePrewarmMessage, 0, 0);
-        }
+        child->SendOpenHelp(topic);
+        result->Success(flutter::EncodableValue(window_id));
+        return;
+      }
+    }
+    if (type == "preferences" && !prewarmed_preferences_window_id_.empty()) {
+      auto it = windows_.find(prewarmed_preferences_window_id_);
+      if (it != windows_.end() && it->second &&
+          it->second->is_prewarmed()) {
+        const std::string window_id = it->first;
+        const std::string session_id = GetString(*args, "sessionId");
+        ChildWindow* child = it->second.get();
+        child->RebindSession(session_id);
+        prewarmed_preferences_window_id_.clear();
+        child->Focus();
+        child->SendOpenPrefs();
         result->Success(flutter::EncodableValue(window_id));
         return;
       }
@@ -560,7 +704,11 @@ std::string ChildWindowManager::CreateChildWindow(
 
   std::wstring title = Utf8ToWide(title_utf8);
   if (title.empty()) {
-    title = Utf8ToWide(type == "help" ? "帮助" : "用户自定义视频提取");
+    title = Utf8ToWide(type == "help"
+                            ? "帮助"
+                            : (type == "preferences"
+                                   ? "偏好设置"
+                                   : "用户自定义视频提取"));
   }
 
   HMONITOR monitor =

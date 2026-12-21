@@ -74,6 +74,27 @@ class _HelpWindowState extends State<HelpWindow> {
       if (topic != null && mounted) {
         _selectTopic(topic, scrollSidebar: true);
       }
+    } else if (call.method == 'openHelp') {
+      // 复用隐藏窗口：重置搜索/滚动/关闭状态，再定位到指定主题（空主题回到首页）。
+      final arg = call.arguments;
+      final rawTopic = arg is Map
+          ? arg['topic']?.toString()
+          : (arg is String ? arg : null);
+      final topic = findHelpTopic(rawTopic);
+      if (!mounted) return null;
+      setState(() {
+        _closing = false;
+        _selected = topic;
+        _query = '';
+        _searchController.clear();
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_contentScrollController.hasClients) {
+          _contentScrollController.jumpTo(0);
+        }
+        if (topic != null) _revealTopic(topic);
+      });
     }
     return null;
   }

@@ -388,10 +388,14 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
 
   Future<void> setHistoryDays(int days) async {
     final allowed = {0, 7, 30, 90, 365};
-    final next = state.copyWith(
-      historyDays: allowed.contains(days) ? days : 0,
-    );
+    final next = state.copyWith(historyDays: allowed.contains(days) ? days : 0);
     await SettingsStorage.instance.save(next);
+    state = next;
+  }
+
+  /// 子窗口（偏好设置引擎）保存设置后，主引擎同步内存状态并触发监听。
+  /// 调用方负责已经写入 [SettingsStorage]。
+  void applyExternal(AppSettings next) {
     state = next;
   }
 
@@ -402,9 +406,9 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
   }
 }
 
-final settingsProvider =
-    StateNotifierProvider<SettingsNotifier, AppSettings>(
-        (ref) => SettingsNotifier());
+final settingsProvider = StateNotifierProvider<SettingsNotifier, AppSettings>(
+  (ref) => SettingsNotifier(),
+);
 
 /// 主题模式（响应式）
 final themeModeProvider = Provider<ThemeMode>((ref) {

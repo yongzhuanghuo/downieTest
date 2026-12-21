@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
@@ -361,23 +363,17 @@ class AppSettings {
       defaultDownloadCover: defaultDownloadCover ?? this.defaultDownloadCover,
       historyDays: historyDays ?? this.historyDays,
       searchEngine: searchEngine ?? this.searchEngine,
-      cookiesFromBrowser:
-          cookiesFromBrowser ?? this.cookiesFromBrowser,
-      browserBridgeEnabled:
-          browserBridgeEnabled ?? this.browserBridgeEnabled,
+      cookiesFromBrowser: cookiesFromBrowser ?? this.cookiesFromBrowser,
+      browserBridgeEnabled: browserBridgeEnabled ?? this.browserBridgeEnabled,
       browserBridgeToken: browserBridgeToken ?? this.browserBridgeToken,
       notifyOnComplete: notifyOnComplete ?? this.notifyOnComplete,
       subtitleLangs: subtitleLangs ?? this.subtitleLangs,
       filenameTemplate: filenameTemplate ?? this.filenameTemplate,
       subfolderBySite: subfolderBySite ?? this.subfolderBySite,
-      subfolderByPlaylist:
-          subfolderByPlaylist ?? this.subfolderByPlaylist,
-      askForDestination:
-          askForDestination ?? this.askForDestination,
-      autoUgeUnsupported:
-          autoUgeUnsupported ?? this.autoUgeUnsupported,
-      qualityPreference:
-          qualityPreference ?? this.qualityPreference,
+      subfolderByPlaylist: subfolderByPlaylist ?? this.subfolderByPlaylist,
+      askForDestination: askForDestination ?? this.askForDestination,
+      autoUgeUnsupported: autoUgeUnsupported ?? this.autoUgeUnsupported,
+      qualityPreference: qualityPreference ?? this.qualityPreference,
       preferMp4: preferMp4 ?? this.preferMp4,
       forceMp4: forceMp4 ?? this.forceMp4,
       duplicatePrompt: duplicatePrompt ?? this.duplicatePrompt,
@@ -390,39 +386,159 @@ class AppSettings {
       throttleKbps: throttleKbps ?? this.throttleKbps,
       saveMetadataJson: saveMetadataJson ?? this.saveMetadataJson,
       playSounds: playSounds ?? this.playSounds,
-      autoStartDownloads:
-          autoStartDownloads ?? this.autoStartDownloads,
+      autoStartDownloads: autoStartDownloads ?? this.autoStartDownloads,
       showThumbnails: showThumbnails ?? this.showThumbnails,
-      clearMissingHistory:
-          clearMissingHistory ?? this.clearMissingHistory,
+      clearMissingHistory: clearMissingHistory ?? this.clearMissingHistory,
       deleteOriginalAfterConversion:
           deleteOriginalAfterConversion ?? this.deleteOriginalAfterConversion,
-      postprocessingScript:
-          postprocessingScript ?? this.postprocessingScript,
+      postprocessingScript: postprocessingScript ?? this.postprocessingScript,
       addToAppleMedia: addToAppleMedia ?? this.addToAppleMedia,
       appleMediaKind: appleMediaKind ?? this.appleMediaKind,
-      includeAutoSubtitles:
-          includeAutoSubtitles ?? this.includeAutoSubtitles,
+      includeAutoSubtitles: includeAutoSubtitles ?? this.includeAutoSubtitles,
       subtitleMode: subtitleMode ?? this.subtitleMode,
       skipSubtitlePrompt: skipSubtitlePrompt ?? this.skipSubtitlePrompt,
-      keepSubtitleFormat:
-          keepSubtitleFormat ?? this.keepSubtitleFormat,
-      preferredAudioTrack:
-          preferredAudioTrack ?? this.preferredAudioTrack,
+      keepSubtitleFormat: keepSubtitleFormat ?? this.keepSubtitleFormat,
+      preferredAudioTrack: preferredAudioTrack ?? this.preferredAudioTrack,
       forceReencode: forceReencode ?? this.forceReencode,
       nativeHlsEngine: nativeHlsEngine ?? this.nativeHlsEngine,
       showInMenuBar: showInMenuBar ?? this.showInMenuBar,
       autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
-      disableLoginDialogs:
-          disableLoginDialogs ?? this.disableLoginDialogs,
+      disableLoginDialogs: disableLoginDialogs ?? this.disableLoginDialogs,
       automatedMode: automatedMode ?? this.automatedMode,
       blockAdultSites: blockAdultSites ?? this.blockAdultSites,
       keepFailedFiles: keepFailedFiles ?? this.keepFailedFiles,
       hideLicenseCode: hideLicenseCode ?? this.hideLicenseCode,
-      preferredAudioFormat:
-          preferredAudioFormat ?? this.preferredAudioFormat,
+      preferredAudioFormat: preferredAudioFormat ?? this.preferredAudioFormat,
     );
   }
+
+  factory AppSettings.fromMap(Map<String, dynamic> raw) {
+    // 旧版本默认关闭提示音并会把 false 写入存档；升级后默认开启一次，
+    // 之后用户如果主动关闭，会带着 playSoundsConfigured 一起保存并生效。
+    final playSounds = raw['playSoundsConfigured'] == true
+        ? ((raw['playSounds'] as bool?) ?? true)
+        : true;
+    return AppSettings(
+      downloadDir: (raw['downloadDir'] as String?) ?? '',
+      maxConcurrent: (raw['maxConcurrent'] as num?)?.toInt() ?? 3,
+      themeMode: (raw['themeMode'] as num?)?.toInt() ?? 0,
+      autoStart: (raw['autoStart'] as bool?) ?? false,
+      autoOpenFolder: (raw['autoOpenFolder'] as bool?) ?? false,
+      proxy: (raw['proxy'] as String?) ?? '',
+      defaultPostprocessing:
+          (raw['defaultPostprocessing'] as num?)?.toInt() ?? 0,
+      defaultDownloadSubtitles:
+          (raw['defaultDownloadSubtitles'] as bool?) ?? false,
+      defaultDownloadCover: (raw['defaultDownloadCover'] as bool?) ?? false,
+      historyDays: (raw['historyDays'] as num?)?.toInt() ?? 0,
+      searchEngine: (raw['searchEngine'] as num?)?.toInt() ?? 1,
+      cookiesFromBrowser: (raw['cookiesFromBrowser'] as String?) ?? '',
+      browserBridgeEnabled: (raw['browserBridgeEnabled'] as bool?) ?? false,
+      browserBridgeToken: (raw['browserBridgeToken'] as String?) ?? '',
+      notifyOnComplete: (raw['notifyOnComplete'] as bool?) ?? true,
+      subtitleLangs: (raw['subtitleLangs'] as String?) ?? '',
+      filenameTemplate: (raw['filenameTemplate'] as String?) ?? '{title}',
+      subfolderBySite: (raw['subfolderBySite'] as bool?) ?? false,
+      subfolderByPlaylist: (raw['subfolderByPlaylist'] as bool?) ?? false,
+      askForDestination: (raw['askForDestination'] as bool?) ?? false,
+      autoUgeUnsupported: (raw['autoUgeUnsupported'] as bool?) ?? false,
+      qualityPreference: (raw['qualityPreference'] as num?)?.toInt() ?? 0,
+      preferMp4: (raw['preferMp4'] as bool?) ?? true,
+      forceMp4: (raw['forceMp4'] as bool?) ?? false,
+      duplicatePrompt: (raw['duplicatePrompt'] as bool?) ?? true,
+      queueSort: (raw['queueSort'] as num?)?.toInt() ?? 0,
+      queueSortDesc: (raw['queueSortDesc'] as bool?) ?? false,
+      quitWhenDone: (raw['quitWhenDone'] as bool?) ?? false,
+      connectionsPerDownload:
+          (raw['connectionsPerDownload'] as num?)?.toInt() ?? 4,
+      chunkSizeMb: (raw['chunkSizeMb'] as num?)?.toInt() ?? 0,
+      throttleKbps: (raw['throttleKbps'] as num?)?.toInt() ?? 0,
+      saveMetadataJson: (raw['saveMetadataJson'] as bool?) ?? false,
+      playSounds: playSounds,
+      autoStartDownloads: (raw['autoStartDownloads'] as bool?) ?? true,
+      showThumbnails: (raw['showThumbnails'] as bool?) ?? true,
+      clearMissingHistory: (raw['clearMissingHistory'] as bool?) ?? false,
+      deleteOriginalAfterConversion:
+          (raw['deleteOriginalAfterConversion'] as bool?) ?? false,
+      postprocessingScript: (raw['postprocessingScript'] as String?) ?? '',
+      addToAppleMedia: (raw['addToAppleMedia'] as bool?) ?? false,
+      appleMediaKind: (raw['appleMediaKind'] as num?)?.toInt() ?? 0,
+      includeAutoSubtitles: (raw['includeAutoSubtitles'] as bool?) ?? true,
+      subtitleMode: (raw['subtitleMode'] as num?)?.toInt() ?? 0,
+      skipSubtitlePrompt: (raw['skipSubtitlePrompt'] as bool?) ?? false,
+      keepSubtitleFormat: (raw['keepSubtitleFormat'] as bool?) ?? false,
+      preferredAudioTrack: (raw['preferredAudioTrack'] as String?) ?? '',
+      forceReencode: (raw['forceReencode'] as bool?) ?? false,
+      nativeHlsEngine: (raw['nativeHlsEngine'] as bool?) ?? false,
+      showInMenuBar: (raw['showInMenuBar'] as bool?) ?? true,
+      autoCheckUpdates: (raw['autoCheckUpdates'] as bool?) ?? true,
+      disableLoginDialogs: (raw['disableLoginDialogs'] as bool?) ?? false,
+      automatedMode: (raw['automatedMode'] as bool?) ?? false,
+      blockAdultSites: (raw['blockAdultSites'] as bool?) ?? false,
+      keepFailedFiles: (raw['keepFailedFiles'] as bool?) ?? true,
+      hideLicenseCode: (raw['hideLicenseCode'] as bool?) ?? false,
+      preferredAudioFormat: (raw['preferredAudioFormat'] as String?) ?? 'mp3',
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+    'downloadDir': downloadDir,
+    'maxConcurrent': maxConcurrent,
+    'themeMode': themeMode,
+    'autoStart': autoStart,
+    'autoOpenFolder': autoOpenFolder,
+    'proxy': proxy,
+    'defaultPostprocessing': defaultPostprocessing,
+    'defaultDownloadSubtitles': defaultDownloadSubtitles,
+    'defaultDownloadCover': defaultDownloadCover,
+    'historyDays': historyDays,
+    'searchEngine': searchEngine,
+    'cookiesFromBrowser': cookiesFromBrowser,
+    'browserBridgeEnabled': browserBridgeEnabled,
+    'browserBridgeToken': browserBridgeToken,
+    'notifyOnComplete': notifyOnComplete,
+    'subtitleLangs': subtitleLangs,
+    'filenameTemplate': filenameTemplate,
+    'subfolderBySite': subfolderBySite,
+    'subfolderByPlaylist': subfolderByPlaylist,
+    'askForDestination': askForDestination,
+    'autoUgeUnsupported': autoUgeUnsupported,
+    'qualityPreference': qualityPreference,
+    'preferMp4': preferMp4,
+    'forceMp4': forceMp4,
+    'duplicatePrompt': duplicatePrompt,
+    'queueSort': queueSort,
+    'queueSortDesc': queueSortDesc,
+    'quitWhenDone': quitWhenDone,
+    'connectionsPerDownload': connectionsPerDownload,
+    'chunkSizeMb': chunkSizeMb,
+    'throttleKbps': throttleKbps,
+    'saveMetadataJson': saveMetadataJson,
+    'playSounds': playSounds,
+    'playSoundsConfigured': true,
+    'autoStartDownloads': autoStartDownloads,
+    'showThumbnails': showThumbnails,
+    'clearMissingHistory': clearMissingHistory,
+    'deleteOriginalAfterConversion': deleteOriginalAfterConversion,
+    'postprocessingScript': postprocessingScript,
+    'addToAppleMedia': addToAppleMedia,
+    'appleMediaKind': appleMediaKind,
+    'includeAutoSubtitles': includeAutoSubtitles,
+    'subtitleMode': subtitleMode,
+    'skipSubtitlePrompt': skipSubtitlePrompt,
+    'keepSubtitleFormat': keepSubtitleFormat,
+    'preferredAudioTrack': preferredAudioTrack,
+    'forceReencode': forceReencode,
+    'nativeHlsEngine': nativeHlsEngine,
+    'showInMenuBar': showInMenuBar,
+    'autoCheckUpdates': autoCheckUpdates,
+    'disableLoginDialogs': disableLoginDialogs,
+    'automatedMode': automatedMode,
+    'blockAdultSites': blockAdultSites,
+    'keepFailedFiles': keepFailedFiles,
+    'hideLicenseCode': hideLicenseCode,
+    'preferredAudioFormat': preferredAudioFormat,
+  };
 
   /// 实际生效的下载目录（空则取系统默认）
   Future<String> resolveDownloadDir() async {
@@ -458,6 +574,24 @@ class SettingsStorage {
   Box? _box;
   AppSettings _cache = AppSettings.defaults;
   bool _initialized = false;
+  bool _remoteMode = false;
+  Future<void> Function(AppSettings settings)? _remoteSave;
+
+  /// 子窗口引擎（偏好设置）不直接读写 Hive：设置变更交给主引擎落盘并广播。
+  bool get isRemote => _remoteMode;
+
+  void configureRemote({
+    required Future<void> Function(AppSettings settings) onSave,
+  }) {
+    _remoteMode = true;
+    _remoteSave = onSave;
+    _initialized = true;
+  }
+
+  /// 用主引擎返回的快照更新子窗口缓存（不触发保存）。
+  void primeRemote(AppSettings settings) {
+    _cache = settings;
+  }
 
   /// 初始化（main 中调用一次）
   Future<void> init() async {
@@ -474,89 +608,7 @@ class SettingsStorage {
 
     final raw = _box?.get(_key);
     if (raw is Map) {
-      // 旧版本默认关闭提示音并会把 false 写入存档；升级后默认开启一次，
-      // 之后用户如果主动关闭，会带着 playSoundsConfigured 一起保存并生效。
-      final playSounds = raw['playSoundsConfigured'] == true
-          ? ((raw['playSounds'] as bool?) ?? true)
-          : true;
-      _cache = AppSettings(
-        downloadDir: (raw['downloadDir'] as String?) ?? '',
-        maxConcurrent: (raw['maxConcurrent'] as num?)?.toInt() ?? 3,
-        themeMode: (raw['themeMode'] as num?)?.toInt() ?? 0,
-        autoStart: (raw['autoStart'] as bool?) ?? false,
-        autoOpenFolder: (raw['autoOpenFolder'] as bool?) ?? false,
-        proxy: (raw['proxy'] as String?) ?? '',
-        defaultPostprocessing:
-            (raw['defaultPostprocessing'] as num?)?.toInt() ?? 0,
-        defaultDownloadSubtitles:
-            (raw['defaultDownloadSubtitles'] as bool?) ?? false,
-        defaultDownloadCover:
-            (raw['defaultDownloadCover'] as bool?) ?? false,
-        historyDays: (raw['historyDays'] as num?)?.toInt() ?? 0,
-        searchEngine: (raw['searchEngine'] as num?)?.toInt() ?? 1,
-        cookiesFromBrowser: (raw['cookiesFromBrowser'] as String?) ?? '',
-        browserBridgeEnabled:
-            (raw['browserBridgeEnabled'] as bool?) ?? false,
-        browserBridgeToken:
-            (raw['browserBridgeToken'] as String?) ?? '',
-        notifyOnComplete: (raw['notifyOnComplete'] as bool?) ?? true,
-        subtitleLangs: (raw['subtitleLangs'] as String?) ?? '',
-        filenameTemplate:
-            (raw['filenameTemplate'] as String?) ?? '{title}',
-        subfolderBySite: (raw['subfolderBySite'] as bool?) ?? false,
-        subfolderByPlaylist:
-            (raw['subfolderByPlaylist'] as bool?) ?? false,
-        askForDestination:
-            (raw['askForDestination'] as bool?) ?? false,
-        autoUgeUnsupported:
-            (raw['autoUgeUnsupported'] as bool?) ?? false,
-        qualityPreference:
-            (raw['qualityPreference'] as num?)?.toInt() ?? 0,
-        preferMp4: (raw['preferMp4'] as bool?) ?? true,
-        forceMp4: (raw['forceMp4'] as bool?) ?? false,
-        duplicatePrompt: (raw['duplicatePrompt'] as bool?) ?? true,
-        queueSort: (raw['queueSort'] as num?)?.toInt() ?? 0,
-        queueSortDesc: (raw['queueSortDesc'] as bool?) ?? false,
-        quitWhenDone: (raw['quitWhenDone'] as bool?) ?? false,
-        connectionsPerDownload:
-            (raw['connectionsPerDownload'] as num?)?.toInt() ?? 4,
-        chunkSizeMb: (raw['chunkSizeMb'] as num?)?.toInt() ?? 0,
-        throttleKbps: (raw['throttleKbps'] as num?)?.toInt() ?? 0,
-        saveMetadataJson: (raw['saveMetadataJson'] as bool?) ?? false,
-        playSounds: playSounds,
-        autoStartDownloads:
-            (raw['autoStartDownloads'] as bool?) ?? true,
-        showThumbnails: (raw['showThumbnails'] as bool?) ?? true,
-        clearMissingHistory:
-            (raw['clearMissingHistory'] as bool?) ?? false,
-        deleteOriginalAfterConversion:
-            (raw['deleteOriginalAfterConversion'] as bool?) ?? false,
-        postprocessingScript:
-            (raw['postprocessingScript'] as String?) ?? '',
-        addToAppleMedia: (raw['addToAppleMedia'] as bool?) ?? false,
-        appleMediaKind: (raw['appleMediaKind'] as num?)?.toInt() ?? 0,
-        includeAutoSubtitles:
-            (raw['includeAutoSubtitles'] as bool?) ?? true,
-        subtitleMode: (raw['subtitleMode'] as num?)?.toInt() ?? 0,
-        skipSubtitlePrompt:
-            (raw['skipSubtitlePrompt'] as bool?) ?? false,
-        keepSubtitleFormat:
-            (raw['keepSubtitleFormat'] as bool?) ?? false,
-        preferredAudioTrack:
-            (raw['preferredAudioTrack'] as String?) ?? '',
-        forceReencode: (raw['forceReencode'] as bool?) ?? false,
-        nativeHlsEngine: (raw['nativeHlsEngine'] as bool?) ?? false,
-        showInMenuBar: (raw['showInMenuBar'] as bool?) ?? true,
-        autoCheckUpdates: (raw['autoCheckUpdates'] as bool?) ?? true,
-        disableLoginDialogs:
-            (raw['disableLoginDialogs'] as bool?) ?? false,
-        automatedMode: (raw['automatedMode'] as bool?) ?? false,
-        blockAdultSites: (raw['blockAdultSites'] as bool?) ?? false,
-        keepFailedFiles: (raw['keepFailedFiles'] as bool?) ?? true,
-        hideLicenseCode: (raw['hideLicenseCode'] as bool?) ?? false,
-        preferredAudioFormat:
-            (raw['preferredAudioFormat'] as String?) ?? 'mp3',
-      );
+      _cache = AppSettings.fromMap(Map<String, dynamic>.from(raw));
     }
     debugPrint('[Settings] loaded: $_cache');
   }
@@ -590,7 +642,8 @@ class SettingsStorage {
     } catch (e) {
       debugPrint('[Storage] Application Support 不可用，回退到 ~/.downie_test: $e');
       // 回退到用户主目录（Windows 没有 HOME 环境变量，用 USERPROFILE）
-      final home = Platform.environment['HOME'] ??
+      final home =
+          Platform.environment['HOME'] ??
           (Platform.isWindows ? Platform.environment['USERPROFILE'] : null) ??
           '.';
       final fallback = Directory('$home/.downie_test');
@@ -604,65 +657,19 @@ class SettingsStorage {
   /// 保存（覆盖）
   Future<void> save(AppSettings settings) async {
     _cache = settings;
-    await _box?.put(_key, {
-      'downloadDir': settings.downloadDir,
-      'maxConcurrent': settings.maxConcurrent,
-      'themeMode': settings.themeMode,
-      'autoStart': settings.autoStart,
-      'autoOpenFolder': settings.autoOpenFolder,
-      'proxy': settings.proxy,
-      'defaultPostprocessing': settings.defaultPostprocessing,
-      'defaultDownloadSubtitles': settings.defaultDownloadSubtitles,
-      'defaultDownloadCover': settings.defaultDownloadCover,
-      'historyDays': settings.historyDays,
-      'searchEngine': settings.searchEngine,
-      'cookiesFromBrowser': settings.cookiesFromBrowser,
-      'browserBridgeEnabled': settings.browserBridgeEnabled,
-      'browserBridgeToken': settings.browserBridgeToken,
-      'notifyOnComplete': settings.notifyOnComplete,
-      'subtitleLangs': settings.subtitleLangs,
-      'filenameTemplate': settings.filenameTemplate,
-      'subfolderBySite': settings.subfolderBySite,
-      'subfolderByPlaylist': settings.subfolderByPlaylist,
-      'askForDestination': settings.askForDestination,
-      'autoUgeUnsupported': settings.autoUgeUnsupported,
-      'qualityPreference': settings.qualityPreference,
-      'preferMp4': settings.preferMp4,
-      'forceMp4': settings.forceMp4,
-      'duplicatePrompt': settings.duplicatePrompt,
-      'queueSort': settings.queueSort,
-      'queueSortDesc': settings.queueSortDesc,
-      'quitWhenDone': settings.quitWhenDone,
-      'connectionsPerDownload': settings.connectionsPerDownload,
-      'chunkSizeMb': settings.chunkSizeMb,
-      'throttleKbps': settings.throttleKbps,
-      'saveMetadataJson': settings.saveMetadataJson,
-      'playSounds': settings.playSounds,
-      'playSoundsConfigured': true,
-      'autoStartDownloads': settings.autoStartDownloads,
-      'showThumbnails': settings.showThumbnails,
-      'clearMissingHistory': settings.clearMissingHistory,
-      'deleteOriginalAfterConversion':
-          settings.deleteOriginalAfterConversion,
-      'postprocessingScript': settings.postprocessingScript,
-      'addToAppleMedia': settings.addToAppleMedia,
-      'appleMediaKind': settings.appleMediaKind,
-      'includeAutoSubtitles': settings.includeAutoSubtitles,
-      'subtitleMode': settings.subtitleMode,
-      'skipSubtitlePrompt': settings.skipSubtitlePrompt,
-      'keepSubtitleFormat': settings.keepSubtitleFormat,
-      'preferredAudioTrack': settings.preferredAudioTrack,
-      'forceReencode': settings.forceReencode,
-      'nativeHlsEngine': settings.nativeHlsEngine,
-      'showInMenuBar': settings.showInMenuBar,
-      'autoCheckUpdates': settings.autoCheckUpdates,
-      'disableLoginDialogs': settings.disableLoginDialogs,
-      'automatedMode': settings.automatedMode,
-      'blockAdultSites': settings.blockAdultSites,
-      'keepFailedFiles': settings.keepFailedFiles,
-      'hideLicenseCode': settings.hideLicenseCode,
-      'preferredAudioFormat': settings.preferredAudioFormat,
-    });
+    if (_remoteMode) {
+      final handler = _remoteSave;
+      if (handler != null) {
+        // 不阻塞子窗口 UI（滑块/文本连续修改）；主引擎按消息顺序串行落盘。
+        unawaited(
+          handler(settings).catchError((Object e) {
+            debugPrint('[Settings] 同步主引擎失败: $e');
+          }),
+        );
+      }
+      return;
+    }
+    await _box?.put(_key, settings.toMap());
     debugPrint('[Settings] saved: $settings');
   }
 }

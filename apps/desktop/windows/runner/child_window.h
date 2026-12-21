@@ -21,6 +21,7 @@ constexpr UINT kChildWindowSchedulePrewarmMessage = WM_APP + 0x52;
 // 主窗口定时器：延迟预热，避免抢占主窗口首帧。
 constexpr UINT kChildWindowPrewarmTimer = 0x52;
 constexpr UINT kChildWindowPrewarmHelpTimer = 0x53;
+constexpr UINT kChildWindowPrewarmPreferencesTimer = 0x54;
 
 class ChildWindowManager;
 
@@ -39,6 +40,8 @@ class ChildWindow : public Win32Window {
   void SelectTopic(const std::string& topic);
   void RebindSession(const std::string& session_id);
   void SendOpenUge(const std::string& url, bool auto_open);
+  void SendOpenHelp(const std::string& topic);
+  void SendOpenPrefs();
   const std::string& session_id() const { return session_id_; }
   const std::string& type() const { return type_; }
   bool is_prewarmed() const { return prewarmed_; }
@@ -77,6 +80,9 @@ class ChildWindow : public Win32Window {
   bool pending_auto_ = false;
   bool pending_topic_ = false;
   std::string pending_topic_value_;
+  bool pending_help_ = false;
+  std::string pending_help_topic_;
+  bool pending_prefs_ = false;
 };
 
 /// 管理所有独立子窗口，并把子窗口调用转发给主引擎的 `downie6/windows` 通道。
@@ -89,6 +95,10 @@ class ChildWindowManager {
   void CleanupClosedWindows();
   void PrewarmUge();
   void PrewarmHelp();
+  void PrewarmPreferences();
+  bool RecycleChild(const std::string& window_id);
+  void NotifyRecycled(const std::string& window_id,
+                      const std::string& old_session_id);
 
   void ForwardToMain(
       const std::string& session_id,
@@ -120,6 +130,7 @@ class ChildWindowManager {
   std::vector<std::string> pending_removals_;
   std::string prewarmed_uge_window_id_;
   std::string prewarmed_help_window_id_;
+  std::string prewarmed_preferences_window_id_;
 };
 
 #endif  // RUNNER_CHILD_WINDOW_H_

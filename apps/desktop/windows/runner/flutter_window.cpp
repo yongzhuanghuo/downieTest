@@ -38,9 +38,10 @@ bool FlutterWindow::OnCreate() {
   // registered. The following call ensures a frame is pending to ensure the
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
-  // 主窗口显示后错峰预热隐藏的自定义提取/帮助窗口，使打开几乎无延迟。
+  // 主窗口显示后错峰预热隐藏的自定义提取/帮助/偏好设置窗口，使打开几乎无延迟。
   SetTimer(GetHandle(), kChildWindowPrewarmTimer, 1500, nullptr);
   SetTimer(GetHandle(), kChildWindowPrewarmHelpTimer, 2600, nullptr);
+  SetTimer(GetHandle(), kChildWindowPrewarmPreferencesTimer, 3600, nullptr);
 
   return true;
 }
@@ -63,9 +64,10 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     return 0;
   }
   if (message == kChildWindowSchedulePrewarmMessage) {
-    // 窗口被复用/关闭后尽快补一个隐藏预热实例；两个类型错开创建避免卡顿。
+    // 只有窗口被真正销毁时才补预热；正常关闭会隐藏并复用原窗口。
     SetTimer(hwnd, kChildWindowPrewarmTimer, 900, nullptr);
     SetTimer(hwnd, kChildWindowPrewarmHelpTimer, 1700, nullptr);
+    SetTimer(hwnd, kChildWindowPrewarmPreferencesTimer, 2500, nullptr);
     return 0;
   }
   if (message == WM_TIMER && wparam == kChildWindowPrewarmTimer) {
@@ -76,6 +78,11 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   if (message == WM_TIMER && wparam == kChildWindowPrewarmHelpTimer) {
     KillTimer(hwnd, kChildWindowPrewarmHelpTimer);
     ChildWindowManager::GetInstance().PrewarmHelp();
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == kChildWindowPrewarmPreferencesTimer) {
+    KillTimer(hwnd, kChildWindowPrewarmPreferencesTimer);
+    ChildWindowManager::GetInstance().PrewarmPreferences();
     return 0;
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.
