@@ -121,6 +121,56 @@ void main() {
     } catch (_) {}
   });
 
+  group('SiteCookies.youTubeCookieStateFromContent', () {
+    final now = DateTime.utc(2026, 12, 22);
+
+    test('游客 Cookie 没有登录态', () {
+      const content =
+          '.youtube.com\tTRUE\t/\tTRUE\t2000000000\t__Secure-YNID\tguest\n'
+          '.youtube.com\tTRUE\t/\tFALSE\t0\tPREF\thl=en\n';
+      final state = SiteCookies.youTubeCookieStateFromContent(
+        content,
+        now: now,
+      );
+      expect(state.hasLogin, isFalse);
+      expect(state.fingerprint, isEmpty);
+    });
+
+    test('登录 Cookie 指纹稳定，不受游客 Cookie、顺序与轮换字段影响', () {
+      const a =
+          '.youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\tsid-a\n'
+          '.youtube.com\tTRUE\t/\tTRUE\t2000000000\tLOGIN_INFO\tlogin-a\n'
+          '.youtube.com\tTRUE\t/\tTRUE\t2000000000\t__Secure-1PSID\tpsid-a\n';
+      const b =
+          '#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t2000000000\t__Secure-1PSID\tpsid-a\n'
+          '.youtube.com\tTRUE\t/\tTRUE\t2000000000\tLOGIN_INFO\tlogin-a\n'
+          '.youtube.com\tTRUE\t/\tTRUE\t2000000000\t__Secure-1PSIDTS\trotated\n'
+          '.youtube.com\tTRUE\t/\tFALSE\t0\tPREF\thl=en\n'
+          '.youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\tsid-a\n';
+      final stateA = SiteCookies.youTubeCookieStateFromContent(a, now: now);
+      final stateB = SiteCookies.youTubeCookieStateFromContent(b, now: now);
+      expect(stateA.hasLogin, isTrue);
+      expect(stateB.hasLogin, isTrue);
+      expect(stateA.fingerprint, isNotEmpty);
+      expect(stateA.fingerprint, stateB.fingerprint);
+    });
+
+    test('换账号登录或登录 Cookie 过期后指纹与登录态失效', () {
+      const a = '.youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\tsid-a\n';
+      const b = '.youtube.com\tTRUE\t/\tTRUE\t2000000000\tSID\tsid-b\n';
+      const expired = '.youtube.com\tTRUE\t/\tTRUE\t1000\tSID\tsid-a\n';
+      final stateA = SiteCookies.youTubeCookieStateFromContent(a, now: now);
+      final stateB = SiteCookies.youTubeCookieStateFromContent(b, now: now);
+      final stateExpired = SiteCookies.youTubeCookieStateFromContent(
+        expired,
+        now: now,
+      );
+      expect(stateA.fingerprint, isNot(stateB.fingerprint));
+      expect(stateExpired.hasLogin, isFalse);
+      expect(stateExpired.fingerprint, isEmpty);
+    });
+  });
+
   group('SiteCookies.netscapeExpirySeconds', () {
     test('handles millisecond expiry from macOS', () {
       expect(SiteCookies.netscapeExpirySeconds(1831855915000), 1831855915);

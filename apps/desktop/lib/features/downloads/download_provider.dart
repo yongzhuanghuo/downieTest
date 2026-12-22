@@ -799,7 +799,10 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
             final dialogSettings = SettingsStorage.instance.current;
             if (!dialogSettings.disableLoginDialogs &&
                 !dialogSettings.automatedMode) {
-              final loggedIn = await promptSiteLogin(task.url);
+              final loggedIn = await promptSiteLogin(
+                task.url,
+                error: e.message,
+              );
               if (loggedIn) await retry(task.id);
             }
             return;
@@ -872,7 +875,10 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
             final dialogSettings = SettingsStorage.instance.current;
             if (!dialogSettings.disableLoginDialogs &&
                 !dialogSettings.automatedMode) {
-              final loggedIn = await promptSiteLogin(task.url);
+              final loggedIn = await promptSiteLogin(
+                task.url,
+                error: e.message,
+              );
               if (loggedIn) await retry(task.id);
             }
             return;

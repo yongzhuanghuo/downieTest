@@ -156,7 +156,7 @@ class ParseNotifier extends StateNotifier<ParseState> {
               autoLogin &&
               !SettingsStorage.instance.current.disableLoginDialogs &&
               !SettingsStorage.instance.current.automatedMode) {
-            final loggedIn = await promptSiteLogin(target);
+            final loggedIn = await promptSiteLogin(target, error: e.message);
             if (loggedIn) {
               await _doParse(url, autoLogin: false, loginAttempted: true);
             }
@@ -220,7 +220,7 @@ class ParseNotifier extends StateNotifier<ParseState> {
           autoLogin &&
           !SettingsStorage.instance.current.disableLoginDialogs &&
           !SettingsStorage.instance.current.automatedMode) {
-        final loggedIn = await promptSiteLogin(target);
+        final loggedIn = await promptSiteLogin(target, error: e.message);
         if (loggedIn) {
           // 登录成功，自动重新解析一次（不再自动弹登录，避免死循环）
           await _doParse(url, autoLogin: false, loginAttempted: true);

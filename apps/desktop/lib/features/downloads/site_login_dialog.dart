@@ -313,6 +313,15 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
         );
       }
       await SiteCookies.saveCookies(widget.site.id, cookies);
+      if (widget.site.id == 'youtube') {
+        final state = await SiteCookies.youTubeCookieState();
+        if (state.fingerprint.isNotEmpty) {
+          debugPrint(
+            '[登录] YouTube Cookie 指纹 ${state.fingerprint.substring(0, 12)}'
+            '（登录态=${state.hasLogin ? '有' : '无'}）',
+          );
+        }
+      }
 
       // YouTube 配置了「读取浏览器登录状态」时，yt-dlp 只会用浏览器 cookie，
       // 会忽略刚刚应用内登录保存的 youtube.txt；用户明确在应用内登录成功后，

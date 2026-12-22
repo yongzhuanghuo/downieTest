@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:path/path.dart' as p;
@@ -51,6 +53,85 @@ class SiteCookies {
     if (value <= 0) return 0;
     // 1e11 秒约等于公元 5138 年，毫秒时间戳则从 1973 年起就超过该值。
     return value >= 100000000000 ? value ~/ 1000 : value;
+  }
+
+  /// YouTube 用来识别账号登录身份的稳定 Cookie（不含会频繁轮换的
+  /// `__Secure-*PSIDTS` / `SIDCC` 等，避免指纹因正常刷新而误判）。
+  static const _youTubeIdentityCookieNames = <String>{
+    'SID',
+    'HSID',
+    'SSID',
+    'APISID',
+    'SAPISID',
+    'LOGIN_INFO',
+    '__Secure-1PSID',
+    '__Secure-3PSID',
+    '__Secure-1PAPISID',
+    '__Secure-3PAPISID',
+  };
+
+  /// 有其中任意一个才算仍有 YouTube 登录态，否则只是游客 Cookie。
+  static const _youTubeLoginCookieNames = <String>{
+    'SID',
+    'LOGIN_INFO',
+    '__Secure-1PSID',
+    '__Secure-3PSID',
+  };
+
+  /// 从 Netscape Cookie 文本中提取 YouTube 登录态指纹。
+  ///
+  /// 参考 Downie 4 的 `youTubeCookieFingerprint` 思路：只对登录身份相关的
+  /// Cookie 计算稳定哈希，忽略游客 Cookie 与频繁轮换字段；同时判断是否
+  /// 还存在未过期的登录 Cookie，供登录前清理旧 Cookie 使用。
+  @visibleForTesting
+  static ({String fingerprint, bool hasLogin}) youTubeCookieStateFromContent(
+    String content, {
+    DateTime? now,
+  }) {
+    final nowSec = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
+    final values = <String, String>{};
+    var hasLogin = false;
+    for (final raw in content.split('\n')) {
+      final line = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
+      if (line.trim().isEmpty) continue;
+      final httpOnly = line.startsWith('#HttpOnly_');
+      if (!httpOnly && line.startsWith('#')) continue;
+      final fields = line.split('\t');
+      if (fields.length < 7) continue;
+      final domain =
+          (httpOnly ? fields[0].substring('#HttpOnly_'.length) : fields[0])
+              .toLowerCase()
+              .replaceFirst(RegExp(r'^\.'), '');
+      if (domain != 'youtube.com' && !domain.endsWith('.youtube.com')) {
+        continue;
+      }
+      final name = fields[5];
+      if (!_youTubeIdentityCookieNames.contains(name)) continue;
+      final value = fields[6];
+      if (value.isEmpty) continue;
+      final expiry = int.tryParse(fields[4]) ?? 0;
+      if (expiry > 0 && expiry <= nowSec) continue;
+      if (_youTubeLoginCookieNames.contains(name)) hasLogin = true;
+      values['$name|$domain|${fields[2]}'] = value;
+    }
+    if (values.isEmpty) return (fingerprint: '', hasLogin: false);
+    final canonical =
+        (values.entries.map((e) => '${e.key}=${e.value}').toList()..sort())
+            .join('\n');
+    final fingerprint = sha256.convert(utf8.encode(canonical)).toString();
+    return (fingerprint: fingerprint, hasLogin: hasLogin);
+  }
+
+  /// 读取当前 `cookies/youtube.txt` 的登录状态指纹。
+  static Future<({String fingerprint, bool hasLogin})>
+  youTubeCookieState() async {
+    try {
+      final file = await cookieFile('youtube');
+      if (!await file.exists()) return (fingerprint: '', hasLogin: false);
+      return youTubeCookieStateFromContent(await file.readAsString());
+    } catch (_) {
+      return (fingerprint: '', hasLogin: false);
+    }
   }
 
   /// 把 webview 抓到的 cookie 写成 Netscape 格式
