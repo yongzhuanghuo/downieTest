@@ -12,14 +12,8 @@ void main() {
       detectMediaKind('https://x/video?mime_type=video_mp4&a=1'),
       'direct',
     );
-    expect(
-      detectMediaKind('https://x/media-video-avc1/?a=1'),
-      'direct',
-    );
-    expect(
-      detectMediaKind('https://x/media-audio-und-mp4a/?a=1'),
-      isNull,
-    );
+    expect(detectMediaKind('https://x/media-video-avc1/?a=1'), 'direct');
+    expect(detectMediaKind('https://x/media-audio-und-mp4a/?a=1'), isNull);
     expect(detectMediaKind('https://x/a.ts'), isNull);
     expect(detectMediaKind('https://x/a.m4s'), isNull);
     expect(detectMediaKind('https://x/a.jpg'), isNull);
@@ -43,8 +37,38 @@ void main() {
       plugin!.matches(Uri.parse('https://example.com/a.mp4'), ''),
       isFalse,
     );
+    expect(PluginRegistry.instance.find('https://example.com/a.mp4'), isNull);
+  });
+
+  test('youtubePageUrlForCapturedMedia 识别 YouTube 页面捕获的 googlevideo 地址', () {
     expect(
-      PluginRegistry.instance.find('https://example.com/a.mp4'),
+      youtubePageUrlForCapturedMedia(
+        mediaUrl: 'https://manifest.googlevideo.com/api/manifest/hls_variant/id/abc/file/index.m3u8',
+        pageUrl: 'https://www.youtube.com/watch?v=JjNta9Vyrck',
+        referer: 'https://www.youtube.com/watch?v=JjNta9Vyrck',
+      ),
+      'https://www.youtube.com/watch?v=JjNta9Vyrck',
+    );
+    expect(
+      youtubePageUrlForCapturedMedia(
+        mediaUrl: 'https://rr1---sn-test.googlevideo.com/videoplayback?id=1',
+        referer: 'https://youtu.be/abc',
+      ),
+      'https://youtu.be/abc',
+    );
+    expect(
+      youtubePageUrlForCapturedMedia(
+        mediaUrl: 'https://manifest.googlevideo.com/api/manifest/x.m3u8',
+        pageUrl: 'https://example.com/embed',
+        referer: 'https://example.com/embed',
+      ),
+      isNull,
+    );
+    expect(
+      youtubePageUrlForCapturedMedia(
+        mediaUrl: 'https://cdn.example.com/video.m3u8',
+        pageUrl: 'https://www.youtube.com/watch?v=abc',
+      ),
       isNull,
     );
   });

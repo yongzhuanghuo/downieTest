@@ -1,5 +1,13 @@
 # 更新日志
 
+## 4.0.11（2026-12-22）
+
+### 自定义提取
+
+- 修复自定义提取捕获 YouTube 视频后下载失败（yt-dlp generic 报 manifest.googlevideo.com SSL UNEXPECTED_EOF）：识别源页面为 YouTube 的 googlevideo HLS/DASH/直链，改用原 YouTube 页面地址走正常 YouTube 下载管线，重新获取签名地址并正确处理音视频合并、YouTube 专用参数、代理与 Cookie
+- HLS 下载器识别 master 清单中的独立音轨（EXT-X-MEDIA TYPE=AUDIO）并交给 yt-dlp 处理，避免只下载视频轨导致无声
+
+
 ## 4.0.10（2026-12-21）
 
 ### 历史记录

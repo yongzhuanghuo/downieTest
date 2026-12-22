@@ -78,6 +78,37 @@ String mediaExtensionForUrl(String url, String kind) {
   return 'mp4';
 }
 
+/// 判断捕获到的媒体是否来自 YouTube 页面里的 googlevideo 地址
+/// （HLS/DASH 清单或直链）；是则返回应改用普通 YouTube 流程下载的页面地址。
+///
+/// googlevideo 的清单地址通常绑定捕获时的 IP/会话且很快过期，直接交给
+/// HlsDownloader 或 yt-dlp generic 容易 TLS/SSL 中断或拿到分离音轨。
+String? youtubePageUrlForCapturedMedia({
+  required String mediaUrl,
+  String? pageUrl,
+  String? referer,
+}) {
+  final mediaHost = Uri.tryParse(mediaUrl.trim())?.host.toLowerCase() ?? '';
+  if (mediaHost != 'googlevideo.com' &&
+      !mediaHost.endsWith('.googlevideo.com')) {
+    return null;
+  }
+  bool isYouTubeHost(String host) {
+    final h = host.toLowerCase();
+    return h == 'youtu.be' || h == 'youtube.com' || h.endsWith('.youtube.com');
+  }
+
+  for (final raw in [pageUrl, referer]) {
+    final value = raw?.trim() ?? '';
+    if (value.isEmpty) continue;
+    final uri = Uri.tryParse(value);
+    if (uri == null) continue;
+    if (uri.scheme != 'http' && uri.scheme != 'https') continue;
+    if (isYouTubeHost(uri.host)) return value;
+  }
+  return null;
+}
+
 /// 通用用户自定义视频提取下载插件。
 ///
 /// 它不参与 URL 匹配（[matches] 永远 false），只由「用户自定义视频提取」对话框手动选中后
@@ -147,6 +178,35 @@ class GenericWebPlugin extends SitePlugin {
     // 被 TLS 拦截/绕路（Windows 上已出现 HandshakeException），优先直连。
     final hlsProxy = _isDomesticHlsHost(url) ? null : proxy;
 
+    // 从 YouTube 页面捕获到的 googlevideo 清单/直链：改走原页面地址和
+    // 正常 YouTube 下载管线（重新签名、音视频合并、YouTube 专用参数），
+    // 不再直接请求会过期且绑定 IP 的 manifest 地址。
+    final youtubePage = youtubePageUrlForCapturedMedia(
+      mediaUrl: url,
+      pageUrl: spec['pageUrl']?.toString(),
+      referer: referer,
+    );
+    if (youtubePage != null) {
+      debugPrint('[GenericWeb] YouTube 捕获媒体改用页面下载: $youtubePage');
+      final hasCapturedCookie = cookie != null && cookie.trim().isNotEmpty;
+      try {
+        return await YtDlpRunner.download(
+          url: youtubePage,
+          formatId: 'bv*+ba/b',
+          outputPath: request.outputPath,
+          onProgress: request.onProgress,
+          shouldCancel: request.shouldCancel,
+          cookieHeader: hasCapturedCookie ? cookie : null,
+          passCookies: !hasCapturedCookie,
+          connections: request.task.connections,
+          throttleKbps: request.task.throttleKbps,
+          logPath: await _taskLogPath(request.task.id),
+        );
+      } on YtDlpException catch (e) {
+        throw SitePluginException(e.message, retryable: false);
+      }
+    }
+
     // HLS：Dart 多连接拉分片 + 本地 ffmpeg 解密。
     //
     // 绝对不能再回退到「ffmpeg 直接拉网络」：ffmpeg 遇到失败分片会
@@ -167,32 +227,33 @@ class GenericWebPlugin extends SitePlugin {
           proxy: hlsProxy,
           shouldCancel: request.shouldCancel,
           onProgress: (done, total, bytes, speed) {
-            request.onProgress(DownloadProgress(
-              downloadedBytes: bytes,
-              speed: speed,
-              percent: total > 0 ? done / total : null,
-              stage: DownloadStage.downloading,
-              detail: 'HLS 分片 $done/$total',
-            ));
+            request.onProgress(
+              DownloadProgress(
+                downloadedBytes: bytes,
+                speed: speed,
+                percent: total > 0 ? done / total : null,
+                stage: DownloadStage.downloading,
+                detail: 'HLS 分片 $done/$total',
+              ),
+            );
           },
         );
-        request.onProgress(const DownloadProgress(
-          downloadedBytes: 0,
-          speed: 0,
-          percent: 1,
-          stage: DownloadStage.merging,
-          detail: '解密并合并 HLS',
-        ));
+        request.onProgress(
+          const DownloadProgress(
+            downloadedBytes: 0,
+            speed: 0,
+            percent: 1,
+            stage: DownloadStage.merging,
+            detail: '解密并合并 HLS',
+          ),
+        );
         try {
           return await FFmpegRunner.remuxHls(
             playlistPath: result.playlistPath,
             outputPath: request.outputPath,
           );
         } on FFmpegException catch (e) {
-          throw SitePluginException(
-            'HLS 合并失败: ${e.message}',
-            retryable: false,
-          );
+          throw SitePluginException('HLS 合并失败: ${e.message}', retryable: false);
         } finally {
           await result.cleanup();
         }
@@ -274,16 +335,18 @@ class GenericWebPlugin extends SitePlugin {
           proxy: proxy,
           shouldCancel: request.shouldCancel,
           onProgress: (downloaded, total, speed) {
-            request.onProgress(DownloadProgress(
-              downloadedBytes: downloaded,
-              totalBytes: total,
-              speed: speed,
-              percent: total != null && total > 0
-                  ? (downloaded / total).clamp(0.0, 1.0)
-                  : null,
-              stage: DownloadStage.downloading,
-              detail: '分块下载',
-            ));
+            request.onProgress(
+              DownloadProgress(
+                downloadedBytes: downloaded,
+                totalBytes: total,
+                speed: speed,
+                percent: total != null && total > 0
+                    ? (downloaded / total).clamp(0.0, 1.0)
+                    : null,
+                stage: DownloadStage.downloading,
+                detail: '分块下载',
+              ),
+            );
           },
         );
         return request.outputPath;

@@ -129,8 +129,8 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
     // 一次粘贴多条链接时逐条解析入队；没有 URL 的纯文本仍交给解析器判断。
     final whole = wholeHttpUrl(text);
     final urls = whole != null ? [whole] : extractUrls(text);
-    final targets = imported?.map((e) => e.url).toList() ??
-        (urls.isEmpty ? [text] : urls);
+    final targets =
+        imported?.map((e) => e.url).toList() ?? (urls.isEmpty ? [text] : urls);
 
     setState(() {
       _busy = true;
@@ -168,8 +168,9 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
       }
 
       final target = targets[i];
-      final importedEntry =
-          imported != null && i < imported.length ? imported[i] : null;
+      final importedEntry = imported != null && i < imported.length
+          ? imported[i]
+          : null;
       try {
         // B 站多 P 视频：展开播放列表时逐 P 入队。
         if (importedEntry == null &&
@@ -280,10 +281,10 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
       _error = trialBlocked
           ? '14 天试用已结束，请输入授权码'
           : failures.isEmpty
-              ? '解析失败，请检查链接'
-              : failures.length == 1
-                  ? failures.first
-                  : '全部 ${failures.length} 条链接都解析失败：${failures.first}';
+          ? '解析失败，请检查链接'
+          : failures.length == 1
+          ? failures.first
+          : '全部 ${failures.length} 条链接都解析失败：${failures.first}';
     });
     if (trialBlocked) {
       await showLicenseFlow(context);
@@ -313,7 +314,9 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
     if (!mounted) return '页面已关闭';
     final subtitleChoice = await chooseSubtitlesForVideo(context, ref, info);
     if (!mounted) return '页面已关闭';
-    final added = await ref.read(downloadListProvider.notifier).startDownload(
+    final added = await ref
+        .read(downloadListProvider.notifier)
+        .startDownload(
           videoInfo: info,
           format: format,
           downloadSubtitles: subtitleChoice.downloadSubtitles,
@@ -363,9 +366,8 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
         await _startInfo(_infoFor(media));
         return;
       }
-      Navigator.of(context).pop(
-        _UgeExtractRequest(url, _downloadSubtitles, _downloadCover),
-      );
+      Navigator.of(context)
+          .pop(_UgeExtractRequest(url, _downloadSubtitles, _downloadCover));
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -393,6 +395,7 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
           formatId: jsonEncode({
             'url': media.url,
             'kind': media.kind,
+            'pageUrl': media.pageUrl,
             'referer': media.referer,
             'cookie': media.cookie,
             'userAgent': media.userAgent,
@@ -425,8 +428,9 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final text = dark ? AppTokens.textPrimary : AppTokens.textPrimaryLight;
-    final secondary =
-        dark ? AppTokens.textSecondary : AppTokens.textSecondaryLight;
+    final secondary = dark
+        ? AppTokens.textSecondary
+        : AppTokens.textSecondaryLight;
     final error = dark ? AppTokens.error : AppTokens.errorLight;
 
     return Padding(
@@ -466,7 +470,7 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
                 onChanged: _busy
                     ? null
                     : (value) =>
-                        setState(() => _expandPlaylist = value ?? false),
+                          setState(() => _expandPlaylist = value ?? false),
               ),
               Tooltip(
                 message: '展开播放列表，最多加入 200 个视频',
@@ -505,7 +509,9 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
                 const SizedBox(width: AppSpacing.lg),
               ],
               TextButton(
-                onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).pop(false),
                 child: const Text('取消'),
               ),
               const SizedBox(width: AppSpacing.xs),

@@ -32,11 +32,7 @@ class QuickAddOptions {
   final String? destinationDir;
   final PostprocessingMode? postprocessing;
 
-  const QuickAddOptions({
-    this.title,
-    this.destinationDir,
-    this.postprocessing,
-  });
+  const QuickAddOptions({this.title, this.destinationDir, this.postprocessing});
 }
 
 /// 点击底部 +：优先直接解析剪贴板里的链接，不弹添加窗口。
@@ -106,9 +102,8 @@ Future<QuickAddResult> quickAddText(
     return QuickAddResult.needsInput;
   }
   if (ref.read(settingsProvider).blockAdultSites && isAdultUrl(target)) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('已按家长控制设置阻止该站点')),
-    );
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(const SnackBar(content: Text('已按家长控制设置阻止该站点')));
     return QuickAddResult.failed;
   }
 
@@ -171,9 +166,8 @@ Future<QuickAddResult> quickAddText(
       error: e.toString(),
     );
     if (context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('添加失败：$e')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('添加失败：$e')));
     }
     return QuickAddResult.failed;
   }
@@ -229,11 +223,7 @@ Future<QuickAddResult> _handleUnsupported(
         target,
         auto: settings.autoUgeUnsupported,
         onAdd: (media) async {
-          final error = await enqueueCapturedMediaFromUge(
-            context,
-            ref,
-            media,
-          );
+          final error = await enqueueCapturedMediaFromUge(context, ref, media);
           if (error == null) added = true;
           return error;
         },
@@ -310,6 +300,7 @@ Future<QuickAddResult> enqueueCapturedMedia(
         formatId: jsonEncode({
           'url': media.url,
           'kind': media.kind,
+          'pageUrl': media.pageUrl,
           'referer': media.referer,
           'cookie': media.cookie,
           'userAgent': media.userAgent,
@@ -351,8 +342,9 @@ Future<QuickAddResult> _enqueueInfo(
   if (!context.mounted) return QuickAddResult.failed;
 
   FormatOption? format;
-  final videoFormats =
-      info.formats.where((f) => !f.audioOnly).toList(growable: false);
+  final videoFormats = info.formats
+      .where((f) => !f.audioOnly)
+      .toList(growable: false);
   if (!settings.automatedMode &&
       settings.qualityPreference == 1 &&
       videoFormats.length > 1) {
@@ -367,9 +359,8 @@ Future<QuickAddResult> _enqueueInfo(
     );
   }
   if (format == null) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('没有可用格式')),
-    );
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(const SnackBar(content: Text('没有可用格式')));
     return QuickAddResult.failed;
   }
   if (!context.mounted) return QuickAddResult.failed;
@@ -381,7 +372,9 @@ Future<QuickAddResult> _enqueueInfo(
     onWillPrompt: onPrompt,
   );
   if (!context.mounted) return QuickAddResult.failed;
-  final added = await ref.read(downloadListProvider.notifier).startDownload(
+  final added = await ref
+      .read(downloadListProvider.notifier)
+      .startDownload(
         videoInfo: info,
         format: format,
         placeholderId: placeholderId,
@@ -393,9 +386,8 @@ Future<QuickAddResult> _enqueueInfo(
         postprocessing: options?.postprocessing,
       );
   if (!added) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('已取消选择保存位置')),
-    );
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(const SnackBar(content: Text('已取消选择保存位置')));
     return QuickAddResult.failed;
   }
   return QuickAddResult.added;

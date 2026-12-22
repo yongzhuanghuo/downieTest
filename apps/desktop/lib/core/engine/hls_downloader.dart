@@ -38,13 +38,12 @@ class HlsConnectionException extends HlsDownloadException {
 }
 
 /// 已下载分片数、总分片数、已下载字节、瞬时速度（字节/秒）。
-typedef HlsProgressCallback =
-    void Function(
-      int doneSegments,
-      int totalSegments,
-      int downloadedBytes,
-      double bytesPerSecond,
-    );
+typedef HlsProgressCallback = void Function(
+  int doneSegments,
+  int totalSegments,
+  int downloadedBytes,
+  double bytesPerSecond,
+);
 
 /// HLS 下载结果：本地清单 + 临时目录。
 ///
@@ -98,7 +97,9 @@ class HlsDownloader {
       );
     }
 
-    Future<HlsDownloadResult> retryDirect(HlsDownloadException proxyError) async {
+    Future<HlsDownloadResult> retryDirect(
+      HlsDownloadException proxyError,
+    ) async {
       try {
         return await _downloadOnce(
           url: url,
@@ -177,6 +178,9 @@ class HlsDownloader {
 
       // master playlist：选最高码率变体。
       if (manifest.contains('#EXT-X-STREAM-INF')) {
+        if (RegExp(r'#EXT-X-MEDIA:[^\n]*TYPE=AUDIO').hasMatch(manifest)) {
+          throw const HlsUnsupportedException('独立音轨 HLS 交给 yt-dlp');
+        }
         final variants = _parseVariants(manifest, manifestUri);
         if (variants.isEmpty) {
           throw const HlsUnsupportedException('master 清单里没有可用变体');
@@ -222,13 +226,7 @@ class HlsDownloader {
         if (keyFiles.containsKey(id)) continue;
         final name = 'key_${keyFiles.length}.bin';
         final file = File('${tempDir.path}/$name');
-        await _downloadBytes(
-          client,
-          key.uri,
-          file,
-          headers,
-          shouldCancel,
-        );
+        await _downloadBytes(client, key.uri, file, headers, shouldCancel);
         if (await file.length() != 16) {
           throw const HlsDownloadException('AES key 长度不是 16 字节');
         }
@@ -278,9 +276,7 @@ class HlsDownloader {
           final index = next++;
           if (index >= totalSegments) return;
           final segment = parsed.segments[index];
-          final file = File(
-            '${tempDir!.path}/seg_$index.${segment.extension}',
-          );
+          final file = File('${tempDir!.path}/seg_$index.${segment.extension}');
           final int bytes;
           try {
             bytes = await _downloadFile(
@@ -334,9 +330,7 @@ class HlsDownloader {
         if (key != null) {
           final name = keyFiles['${key.uri}|${key.ivHex ?? ''}']!;
           final iv = key.ivHex ?? _sequenceIv(segment.sequence);
-          playlist.writeln(
-            '#EXT-X-KEY:METHOD=AES-128,URI="$name",IV=0x$iv',
-          );
+          playlist.writeln('#EXT-X-KEY:METHOD=AES-128,URI="$name",IV=0x$iv');
         }
         playlist
           ..writeln('#EXTINF:${segment.duration.toStringAsFixed(6)},')
@@ -499,9 +493,7 @@ class HlsDownloader {
         final resp = await req.close().timeout(const Duration(seconds: 30));
         if (hasRange && resp.statusCode == HttpStatus.ok) {
           await resp.drain<void>();
-          throw const HlsUnsupportedException(
-            '服务器忽略 Range，无法按 BYTERANGE 下载',
-          );
+          throw const HlsUnsupportedException('服务器忽略 Range，无法按 BYTERANGE 下载');
         }
         if (resp.statusCode != 200 && resp.statusCode != 206) {
           await resp.drain<void>();
@@ -561,7 +553,10 @@ class HlsDownloader {
     throw HlsDownloadException('分片下载失败: $lastError');
   }
 
-  static void _applyHeaders(HttpClientRequest req, Map<String, String> headers) {
+  static void _applyHeaders(
+    HttpClientRequest req,
+    Map<String, String> headers,
+  ) {
     headers.forEach((key, value) {
       if (key.isEmpty || value.isEmpty) return;
       req.headers.set(key, value);
@@ -654,8 +649,9 @@ class HlsDownloader {
           throw HlsDownloadException('无效的 BYTERANGE: $value');
         }
         pendingRangeLength = length;
-        pendingRangeOffset =
-            at < 0 ? null : int.tryParse(value.substring(at + 1).trim());
+        pendingRangeOffset = at < 0
+            ? null
+            : int.tryParse(value.substring(at + 1).trim());
       } else if (line.startsWith('#')) {
         continue;
       } else {
@@ -670,16 +666,18 @@ class HlsDownloader {
           rangeEnd = rangeStart + rangeLength - 1;
           nextOffsetByUri[uriKey] = rangeEnd + 1;
         }
-        segments.add(_Segment(
-          uri: segmentUri,
-          duration: pendingDuration,
-          key: currentKey,
-          sequence: mediaSequence + index,
-          extension: _segmentExtension(segmentUri),
-          rangeStart: rangeStart,
-          rangeEnd: rangeEnd,
-          discontinuityBefore: pendingDiscontinuity,
-        ));
+        segments.add(
+          _Segment(
+            uri: segmentUri,
+            duration: pendingDuration,
+            key: currentKey,
+            sequence: mediaSequence + index,
+            extension: _segmentExtension(segmentUri),
+            rangeStart: rangeStart,
+            rangeEnd: rangeEnd,
+            discontinuityBefore: pendingDiscontinuity,
+          ),
+        );
         index++;
         pendingDuration = null;
         pendingRangeLength = null;
