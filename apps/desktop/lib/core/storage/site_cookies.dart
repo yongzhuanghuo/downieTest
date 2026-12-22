@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:path/path.dart' as p;
 
 import 'settings_storage.dart';
 import 'site_registry.dart';
@@ -141,6 +142,128 @@ class SiteCookies {
     final site = siteForUrl(url);
     if (site == null) return '';
     return loadCookieHeader(site.id);
+  }
+
+  static int _ytdlpCookieSeq = 0;
+
+  /// 把多个 Netscape cookie 文件过滤、合并成一份适用于 [url] 的 cookie 文本。
+  ///
+  /// yt-dlp 的 `--cookies` 实际只会读取最后一个参数对应的文件；之前把
+  /// `cookies/` 下所有 `.txt` 依次传进去时，只有目录遍历顺序最后一个生效，
+  /// 不同机器目录顺序不同会导致明明保存了 `youtube.txt`，yt-dlp 却用了
+  /// `douyin.txt` 里的旧访客 Cookie，登录后重试仍然报 bot check。
+  ///
+  /// 这里只保留与目标站点域名匹配的 Cookie；目标站点有自己的 cookie 文件时
+  /// 优先且只使用它，避免其他站点文件里混入的跨站旧 Cookie 污染登录态。
+  @visibleForTesting
+  static String mergeNetscapeCookiesForUrl(
+    String url,
+    Map<String, String> files,
+  ) {
+    final site = resolveSite(url);
+    final allowed = <String>{
+      for (final d in [...site.domains, ...site.allCookieDomains])
+        (d.startsWith('.') ? d.substring(1) : d).toLowerCase(),
+    };
+    final preferredName = '${site.id}.txt'.toLowerCase();
+
+    bool matchesDomain(String rawDomain) {
+      final norm = rawDomain.toLowerCase().replaceFirst(RegExp(r'^\.'), '');
+      if (norm.isEmpty) return false;
+      return allowed.any(
+        (target) =>
+            norm == target ||
+            norm.endsWith('.$target') ||
+            target.endsWith('.$norm'),
+      );
+    }
+
+    String? collect(Map<String, String> sourceFiles) {
+      final merged = <String, String>{};
+      final ordered = sourceFiles.entries.toList()
+        ..sort((a, b) {
+          final ap = p.basename(a.key).toLowerCase() == preferredName;
+          final bp = p.basename(b.key).toLowerCase() == preferredName;
+          if (ap != bp) return ap ? 1 : -1;
+          return a.key.compareTo(b.key);
+        });
+      for (final entry in ordered) {
+        for (final raw in entry.value.split('\n')) {
+          final line = raw.endsWith('\r')
+              ? raw.substring(0, raw.length - 1)
+              : raw;
+          if (line.trim().isEmpty) continue;
+          final httpOnly = line.startsWith('#HttpOnly_');
+          if (!httpOnly && line.startsWith('#')) continue;
+          final fields = line.split('\t');
+          if (fields.length < 7) continue;
+          final domain = httpOnly
+              ? fields[0].substring('#HttpOnly_'.length)
+              : fields[0];
+          if (!matchesDomain(domain)) continue;
+          merged['$domain\t${fields[2]}\t${fields[5]}'] = line;
+        }
+      }
+      if (merged.isEmpty) return null;
+      return '${merged.values.join('\n')}\n';
+    }
+
+    final preferred = <String, String>{
+      for (final entry in files.entries)
+        if (p.basename(entry.key).toLowerCase() == preferredName)
+          entry.key: entry.value,
+    };
+    if (preferred.isNotEmpty) {
+      final only = collect(preferred);
+      if (only != null) return only;
+    }
+    return collect(files) ?? '';
+  }
+
+  /// 为一次 yt-dlp 调用准备合并后的临时 cookie 文件；没有可用 cookie 返回 null。
+  static Future<String?> prepareYtDlpCookieFile(
+    String url, {
+    List<String>? paths,
+  }) async {
+    final allPaths = paths ?? await allCookieFilePaths();
+    if (allPaths.isEmpty) return null;
+    final files = <String, String>{};
+    for (final path in allPaths) {
+      try {
+        files[path] = await File(path).readAsString();
+      } catch (_) {}
+    }
+    final merged = mergeNetscapeCookiesForUrl(url, files);
+    if (merged.isEmpty) return null;
+    try {
+      final dir = Directory(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}downie6_ytdlp_cookies',
+      );
+      if (!await dir.exists()) await dir.create(recursive: true);
+      // 顺手清理 24 小时前的临时 cookie 文件，避免长期运行堆积。
+      try {
+        final cutoff = DateTime.now().subtract(const Duration(hours: 24));
+        await for (final entity in dir.list()) {
+          if (entity is File) {
+            final modified = (await entity.stat()).modified;
+            if (modified.isBefore(cutoff)) {
+              try {
+                await entity.delete();
+              } catch (_) {}
+            }
+          }
+        }
+      } catch (_) {}
+      final seq = _ytdlpCookieSeq++;
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}'
+        'cookies_${pid}_${DateTime.now().microsecondsSinceEpoch}_$seq.txt',
+      );
+      await file.writeAsString('# Netscape HTTP Cookie File\n\n$merged');
+      return file.path;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 所有已登录站点的 cookie 文件路径（下载时全部 --cookies 传给 yt-dlp）

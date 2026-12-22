@@ -847,10 +847,6 @@ final class MenuBarPopoverController: NSObject {
     )
     effectView?.frame = NSRect(x: 0, y: 0, width: 560, height: height)
     flutterController?.view.frame = NSRect(x: 0, y: 0, width: 560, height: height)
-    if let overlay = flutterController?.view.subviews.first(where: { $0 is PassthroughHitView }),
-       let more = overlay.viewWithTag(7) {
-      more.frame = NSRect(x: 534, y: height - 24, width: 18, height: 18)
-    }
   }
 
   /// 浮层由 Flutter 绘制，但点击由原生透明按钮接管，避免子引擎收不到
@@ -871,7 +867,6 @@ final class MenuBarPopoverController: NSObject {
       (4, 466, 10, 26, 28, "清空已结束"),
       (5, 492, 10, 26, 28, "下载记录"),
       (6, 518, 10, 26, 28, "帮助"),
-      (7, 534, 186, 18, 18, "菜单"),
     ]
     for (tag, x, y, w, h, tip) in specs {
       let button = NSButton(frame: NSRect(x: x, y: y, width: w, height: h))
@@ -910,8 +905,6 @@ final class MenuBarPopoverController: NSObject {
     case 6:
       forward("menubar.help")
       closePopover()
-    case 7:
-      showMoreMenu(from: sender)
     default:
       break
     }
@@ -930,60 +923,6 @@ final class MenuBarPopoverController: NSObject {
     panel?.orderOut(nil)
   }
 
-  private func showMoreMenu(from sender: NSButton) {
-    let menu = NSMenu()
-    menu.appearance = NSAppearance(named: .darkAqua)
-    let settings = menu.addItem(
-      withTitle: "设置…",
-      action: #selector(menuSettings),
-      keyEquivalent: ""
-    )
-    settings.target = self
-    let about = menu.addItem(
-      withTitle: "关于 Downie…",
-      action: #selector(menuAbout),
-      keyEquivalent: ""
-    )
-    about.target = self
-    let help = menu.addItem(
-      withTitle: "帮助…",
-      action: #selector(menuHelp),
-      keyEquivalent: ""
-    )
-    help.target = self
-    menu.addItem(.separator())
-    let quit = menu.addItem(
-      withTitle: "退出 Downie",
-      action: #selector(menuQuit),
-      keyEquivalent: ""
-    )
-    quit.target = self
-    menu.popUp(
-      positioning: nil,
-      at: NSPoint(x: sender.bounds.maxX, y: sender.bounds.minY),
-      in: sender
-    )
-  }
-
-  @objc private func menuSettings() {
-    forward("menubar.settings")
-    closePopover()
-  }
-
-  @objc private func menuAbout() {
-    forward("menubar.about")
-    closePopover()
-  }
-
-  @objc private func menuHelp() {
-    forward("menubar.help")
-    closePopover()
-  }
-
-  @objc private func menuQuit() {
-    forward("menubar.quit")
-    closePopover()
-  }
 }
 
 

@@ -53,9 +53,12 @@ int effectiveHttpChunkSizeMb(String url, int configuredMb) {
 List<String> buildYouTubeArgs(String url, {String? nodePath}) {
   if (!_isYouTubeUrl(url)) return const [];
   return [
-    if (nodePath != null && nodePath.isNotEmpty)
-      ...['--js-runtimes', 'node:$nodePath'],
-    '--extractor-args', 'youtube:player_client=default,web_safari',
+    if (nodePath != null && nodePath.isNotEmpty) ...[
+      '--js-runtimes',
+      'node:$nodePath',
+    ],
+    '--extractor-args',
+    'youtube:player_client=default,web_safari',
   ];
 }
 
@@ -173,19 +176,17 @@ class YtDlpRunner {
     final timeout = _isYouTubeUrl(url)
         ? const Duration(seconds: 90)
         : const Duration(seconds: 15);
-    final result = await _runCommand(
-      [
-        '--dump-json',
-        '--no-warnings',
-        '--no-playlist',
-        '--socket-timeout', '8',
-        if (proxy.isNotEmpty) ...['--proxy', proxy],
-        ...await _youtubeArgs(url),
-        ..._cookieArgs(cookiePaths, url: url),
-        url,
-      ],
-      timeout: timeout,
-    );
+    final result = await _runCommand([
+      '--dump-json',
+      '--no-warnings',
+      '--no-playlist',
+      '--socket-timeout',
+      '8',
+      if (proxy.isNotEmpty) ...['--proxy', proxy],
+      ...await _youtubeArgs(url),
+      ...await _cookieArgs(cookiePaths, url: url),
+      url,
+    ], timeout: timeout);
 
     if (result.exitCode != 0) {
       // YouTube 的 --dump-json 阶段报 Requested format is not available，
@@ -261,7 +262,7 @@ class YtDlpRunner {
       '--yes-playlist',
       if (proxy.isNotEmpty) ...['--proxy', proxy],
       ...await _youtubeArgs(url),
-      ..._cookieArgs(cookiePaths, url: url),
+      ...await _cookieArgs(cookiePaths, url: url),
       url,
     ]);
     if (result.exitCode != 0) {
@@ -433,8 +434,8 @@ class YtDlpRunner {
     final effectiveConnections = connections > 0
         ? connections
         : settings.connectionsPerDownload;
-    final effectiveSubtitleLangs =
-        (subtitleLangs ?? settings.subtitleLangs).replaceAll(RegExp(r'\s+'), '');
+    final effectiveSubtitleLangs = (subtitleLangs ?? settings.subtitleLangs)
+        .replaceAll(RegExp(r'\s+'), '');
     final chunkSizeMb = effectiveHttpChunkSizeMb(url, settings.chunkSizeMb);
 
     // YouTube 的整文件直链优先走多连接 Range 下载；HLS/DASH 分片、
@@ -488,8 +489,11 @@ class YtDlpRunner {
       // 同时不允许静默跳过失败分片：yt-dlp 默认 skip_unavailable_fragments，
       // 加上 --no-warnings 后用户只能拿到一个变短但显示成功的文件
       // （freedrama 的 BYTERANGE 清单在 Windows 上就踩到过）。
-      if (forceNativeFragments)
-        ...['--downloader', 'dash,m3u8:native', '--no-skip-unavailable-fragments'],
+      if (forceNativeFragments) ...[
+        '--downloader',
+        'dash,m3u8:native',
+        '--no-skip-unavailable-fragments',
+      ],
       if (referer != null && referer.trim().isNotEmpty) ...[
         '--referer',
         referer.trim(),
@@ -534,7 +538,7 @@ class YtDlpRunner {
         'jpg',
       ],
       ...await _youtubeArgs(url),
-      if (passCookies) ..._cookieArgs(cookiePaths, url: url),
+      if (passCookies) ...await _cookieArgs(cookiePaths, url: url),
       url,
     ];
 
@@ -623,9 +627,7 @@ class YtDlpRunner {
       // 重新解析；bv*+ba/b 再失败就正常报错，不会递归。
       if (fullStderr.contains('Requested format is not available') &&
           effectiveFormatId != 'bv*+ba/b') {
-        debugPrint(
-          '[YtDlp] 格式 $effectiveFormatId 不可用，回退 bv*+ba/b 重试',
-        );
+        debugPrint('[YtDlp] 格式 $effectiveFormatId 不可用，回退 bv*+ba/b 重试');
         return download(
           url: url,
           formatId: 'bv*+ba/b',
@@ -692,15 +694,24 @@ class YtDlpRunner {
   /// YouTube 例外：WebView 保存的 `youtube.txt` 常是失效的游客 Cookie，
   /// 和浏览器 Cookie 一起传时会覆盖后者，反而过不了风控。配置了浏览器
   /// Cookie 时只信浏览器，跳过该文件。
-  static List<String> _cookieArgs(List<String> paths, {String url = ''}) {
+  ///
+  /// yt-dlp 只认最后一个 `--cookies`，所以这里把匹配目标站点的 cookie
+  /// 合并成一个临时文件再传，避免依赖目录遍历顺序。
+  static Future<List<String>> _cookieArgs(
+    List<String> paths, {
+    String url = '',
+  }) async {
     final browser = SettingsStorage.instance.current.cookiesFromBrowser;
     final effectivePaths = filterCookiePathsForSite(
       paths,
       url: url,
       browser: browser,
     );
+    final merged = effectivePaths.isEmpty
+        ? null
+        : await SiteCookies.prepareYtDlpCookieFile(url, paths: effectivePaths);
     return [
-      for (final cp in effectivePaths) ...['--cookies', cp],
+      if (merged != null) ...['--cookies', merged],
       if (browser.isNotEmpty) ...['--cookies-from-browser', browser],
     ];
   }
@@ -742,19 +753,17 @@ class YtDlpRunner {
 
     if (shouldCancel()) throw const DownloadCancelledException();
     final cookiePaths = await SiteCookies.allCookieFilePaths();
-    final probe = await _runCommand(
-      [
-        '--dump-json',
-        '--no-warnings',
-        '--no-playlist',
-        if (proxy.isNotEmpty) ...['--proxy', proxy],
-        '-f', formatId,
-        ...await _youtubeArgs(url),
-        ..._cookieArgs(cookiePaths, url: url),
-        url,
-      ],
-      shouldCancel: shouldCancel,
-    );
+    final probe = await _runCommand([
+      '--dump-json',
+      '--no-warnings',
+      '--no-playlist',
+      if (proxy.isNotEmpty) ...['--proxy', proxy],
+      '-f',
+      formatId,
+      ...await _youtubeArgs(url),
+      ...await _cookieArgs(cookiePaths, url: url),
+      url,
+    ], shouldCancel: shouldCancel);
     // 用户在慢速 --dump-json 探测期间改了画质/取消了任务：
     // 不能继续走回退路径，直接把取消抛给上层，立刻结束旧任务。
     if (shouldCancel()) throw const DownloadCancelledException();
@@ -796,16 +805,18 @@ class YtDlpRunner {
 
     void report(double speed) {
       final done = videoBytes + audioBytes;
-      onProgress(DownloadProgress(
-        downloadedBytes: done,
-        totalBytes: knownTotal ? totalBytes : null,
-        speed: speed,
-        percent: knownTotal && totalBytes > 0
-            ? (done / totalBytes).clamp(0.0, 1.0)
-            : null,
-        stage: DownloadStage.downloading,
-        detail: streams.length == 2 ? '分块下载音视频' : '分块下载',
-      ));
+      onProgress(
+        DownloadProgress(
+          downloadedBytes: done,
+          totalBytes: knownTotal ? totalBytes : null,
+          speed: speed,
+          percent: knownTotal && totalBytes > 0
+              ? (done / totalBytes).clamp(0.0, 1.0)
+              : null,
+          stage: DownloadStage.downloading,
+          detail: streams.length == 2 ? '分块下载音视频' : '分块下载',
+        ),
+      );
     }
 
     try {
@@ -856,14 +867,16 @@ class YtDlpRunner {
             },
           ),
         ]);
-        onProgress(DownloadProgress(
-          downloadedBytes: knownTotal ? totalBytes : videoBytes + audioBytes,
-          totalBytes: knownTotal ? totalBytes : null,
-          speed: 0,
-          percent: 1,
-          stage: DownloadStage.merging,
-          detail: '合并音视频流',
-        ));
+        onProgress(
+          DownloadProgress(
+            downloadedBytes: knownTotal ? totalBytes : videoBytes + audioBytes,
+            totalBytes: knownTotal ? totalBytes : null,
+            speed: 0,
+            percent: 1,
+            stage: DownloadStage.merging,
+            detail: '合并音视频流',
+          ),
+        );
         await FFmpegRunner.mergeCopy(
           videoPath: videoTmp,
           audioPath: audioTmp,
@@ -1041,7 +1054,7 @@ class YtDlpRunner {
       '--no-warnings',
       '--no-playlist',
       ...await _youtubeArgs(url),
-      ..._cookieArgs(cookiePaths, url: url),
+      ...await _cookieArgs(cookiePaths, url: url),
       url,
     ]);
 
@@ -1145,9 +1158,7 @@ class YtDlpRunner {
     return (
       exitCode: timedOut || cancelled ? -1 : exitCode,
       stdout: stdout,
-      stderr: timedOut
-          ? '$stderr\n解析超时（${timeout!.inSeconds}s）'
-          : stderr,
+      stderr: timedOut ? '$stderr\n解析超时（${timeout!.inSeconds}s）' : stderr,
     );
   }
 

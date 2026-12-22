@@ -66,16 +66,14 @@ class _PopoverHomeState extends State<_PopoverHome> {
           Map<String, dynamic>.from(jsonDecode(raw) as Map),
         );
         final count = parsed.queue.length + parsed.history.length;
-        // 顶部留 34 给“菜单”标题区，每张卡片 96 + 8 间距，底部条 43。
+        // 顶部留 10，每张卡片 96 + 8 间距，底部条 43。
         final wanted = count == 0
             ? 210.0
-            : (77.0 + count * 104.0).clamp(210.0, 480.0).toDouble();
+            : (53.0 + count * 104.0).clamp(210.0, 480.0).toDouble();
         if (wanted != _lastHeight) {
           _lastHeight = wanted;
           try {
-            await _rawBridge.invokeMethod('resizePopover', {
-              'height': wanted,
-            });
+            await _rawBridge.invokeMethod('resizePopover', {'height': wanted});
           } catch (_) {}
         }
         setState(() {
@@ -113,11 +111,6 @@ class _PopoverHomeState extends State<_PopoverHome> {
               _bottomBar(p),
             ],
           ),
-          Positioned(
-            top: 6,
-            right: 8,
-            child: _OverflowMenu(state: this, palette: p),
-          ),
         ],
       ),
     );
@@ -135,10 +128,26 @@ class _PopoverHomeState extends State<_PopoverHome> {
             opacity: _loaded ? 0.62 : 0.4,
             child: ColorFiltered(
               colorFilter: const ColorFilter.matrix(<double>[
-                0.2126, 0.7152, 0.0722, 0, 0,
-                0.2126, 0.7152, 0.0722, 0, 0,
-                0.2126, 0.7152, 0.0722, 0, 0,
-                0, 0, 0, 1, 0,
+                0.2126,
+                0.7152,
+                0.0722,
+                0,
+                0,
+                0.2126,
+                0.7152,
+                0.0722,
+                0,
+                0,
+                0.2126,
+                0.7152,
+                0.0722,
+                0,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
               ]),
               child: Image.asset(
                 AppBrand.logoAsset,
@@ -156,23 +165,17 @@ class _PopoverHomeState extends State<_PopoverHome> {
       for (final item in history) (item: item, inQueue: false),
     ];
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(10, 34, 10, 4),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
       itemCount: items.length,
       itemBuilder: (context, index) {
         final entry = items[index];
-        return _MenuCard(
-          item: entry.item,
-          inQueue: entry.inQueue,
-          palette: p,
-        );
+        return _MenuCard(item: entry.item, inQueue: entry.inQueue, palette: p);
       },
     );
   }
 
   Widget _bottomBar(MacPalette p) {
-    final label = _snapshot.count == 0
-        ? '没有下载'
-        : '${_snapshot.count} 个下载';
+    final label = _snapshot.count == 0 ? '没有下载' : '${_snapshot.count} 个下载';
     final hasFinished = _snapshot.queue.any((i) => i.done || i.failed);
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 9),
@@ -222,12 +225,8 @@ class _PopoverHomeState extends State<_PopoverHome> {
             _barButton(
               Icons.cancel_outlined,
               '清空已结束',
-              hasFinished
-                  ? p.accent
-                  : p.textTertiary.withValues(alpha: 0.45),
-              hasFinished
-                  ? () => _run('menubar.clear', close: false)
-                  : null,
+              hasFinished ? p.accent : p.textTertiary.withValues(alpha: 0.45),
+              hasFinished ? () => _run('menubar.clear', close: false) : null,
             ),
             _barButton(
               Icons.access_time,
@@ -266,56 +265,6 @@ class _PopoverHomeState extends State<_PopoverHome> {
           child: Icon(icon, size: 16, color: color),
         ),
       ),
-    );
-  }
-}
-
-class _OverflowMenu extends StatelessWidget {
-  final _PopoverHomeState state;
-  final MacPalette palette;
-
-  const _OverflowMenu({required this.state, required this.palette});
-
-  @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: '菜单',
-      padding: EdgeInsets.zero,
-      onSelected: (value) => state._run(value),
-      child: SizedBox(
-        width: 26,
-        height: 26,
-        child: Icon(Icons.more_horiz, size: 18, color: palette.accent),
-      ),
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          value: 'menubar.settings',
-          height: 32,
-          child: Text('设置…', style: MacText.body(const Color(0xFFF5F5F7))),
-        ),
-        PopupMenuItem(
-          value: 'menubar.about',
-          height: 32,
-          child: Text(
-            '关于 ${AppBrand.name}…',
-            style: MacText.body(const Color(0xFFF5F5F7)),
-          ),
-        ),
-        PopupMenuItem(
-          value: 'menubar.help',
-          height: 32,
-          child: Text('帮助…', style: MacText.body(const Color(0xFFF5F5F7))),
-        ),
-        const PopupMenuDivider(),
-        PopupMenuItem(
-          value: 'menubar.quit',
-          height: 32,
-          child: Text(
-            '退出 ${AppBrand.name}',
-            style: MacText.body(const Color(0xFFF5F5F7)),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -367,11 +316,7 @@ class _MenuCard extends StatelessWidget {
           Center(
             child: Opacity(
               opacity: 0.16,
-              child: Image.asset(
-                AppBrand.logoAsset,
-                width: 54,
-                height: 54,
-              ),
+              child: Image.asset(AppBrand.logoAsset, width: 54, height: 54),
             ),
           ),
           if (item.thumbnail.isNotEmpty)
@@ -426,10 +371,7 @@ class _MenuCard extends StatelessWidget {
                   item.meta,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: MacText.style(
-                    size: 10.5,
-                    color: Colors.white70,
-                  ),
+                  style: MacText.style(size: 10.5, color: Colors.white70),
                 ),
                 const Spacer(),
                 SizedBox(
@@ -468,10 +410,11 @@ class _MenuCard extends StatelessWidget {
                         ),
                       if (showControls) ...[
                         _MenuPill<int>(
-                          label: _postLabels[item.postprocessing.clamp(
-                            0,
-                            _postLabels.length - 1,
-                          )],
+                          label:
+                              _postLabels[item.postprocessing.clamp(
+                                0,
+                                _postLabels.length - 1,
+                              )],
                           items: [
                             for (var i = 0; i < _postLabels.length; i++)
                               PopupMenuItem<int>(
@@ -479,9 +422,7 @@ class _MenuCard extends StatelessWidget {
                                 height: 30,
                                 child: Text(
                                   _postLabels[i],
-                                  style: MacText.body(
-                                    const Color(0xFFF5F5F7),
-                                  ),
+                                  style: MacText.body(const Color(0xFFF5F5F7)),
                                 ),
                               ),
                           ],
@@ -592,10 +533,7 @@ class _StatusLabel extends StatelessWidget {
           SizedBox(
             width: 13,
             height: 13,
-            child: CircularProgressIndicator(
-              strokeWidth: 1.6,
-              color: color,
-            ),
+            child: CircularProgressIndicator(strokeWidth: 1.6, color: color),
           )
         else
           Icon(
@@ -665,7 +603,10 @@ class _CardMoreMenu extends StatelessWidget {
         PopupMenuItem(
           value: 'browser',
           height: 30,
-          child: Text('在浏览器中打开链接', style: MacText.body(const Color(0xFFF5F5F7))),
+          child: Text(
+            '在浏览器中打开链接',
+            style: MacText.body(const Color(0xFFF5F5F7)),
+          ),
         ),
         const PopupMenuDivider(),
         PopupMenuItem(
@@ -744,11 +685,7 @@ class _MenuPill<T> extends StatelessWidget {
               label,
               style: MacText.small(Colors.white).copyWith(fontSize: 11),
             ),
-            const Icon(
-              Icons.arrow_drop_down,
-              size: 15,
-              color: Colors.white70,
-            ),
+            const Icon(Icons.arrow_drop_down, size: 15, color: Colors.white70),
           ],
         ),
       ),

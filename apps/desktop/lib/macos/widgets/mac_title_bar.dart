@@ -89,8 +89,8 @@ class _MacTitleBarState extends State<MacTitleBar> with WindowListener {
                 style: MacText.windowTitle(palette.textPrimary),
               ),
             ),
+            const WindowMenuButton(),
             if (isWindows) ...[
-              const WindowMenuButton(),
               const SizedBox(width: 2),
               WindowCaptionButtons(
                 color: palette.textSecondary,
@@ -99,7 +99,7 @@ class _MacTitleBarState extends State<MacTitleBar> with WindowListener {
                 height: MacMetrics.titleBarHeight,
               ),
             ] else
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
           ],
         ),
       ),
