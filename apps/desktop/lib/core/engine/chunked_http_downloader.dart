@@ -24,8 +24,27 @@ class DownloadCancelledException extends ChunkedDownloadException {
 }
 
 /// 下载进度回调：已下载字节、总字节（可为空）、瞬时速度（字节/秒）。
-typedef ChunkProgressCallback =
-    void Function(int downloadedBytes, int? totalBytes, double bytesPerSecond);
+typedef ChunkProgressCallback = void Function(
+  int downloadedBytes,
+  int? totalBytes,
+  double bytesPerSecond,
+);
+
+/// 分块下载续传状态。
+///
+/// 同一个输出文件在下载失败后（例如直链 403/过期）重新获取新直链重试时，
+/// 复用同一个 checkpoint，已写完的分块会被跳过，进度和文件都不会从头开始。
+class ChunkedDownloadCheckpoint {
+  int? totalBytes;
+  int? chunkSizeBytes;
+  final Set<int> completedChunks = {};
+
+  void reset() {
+    totalBytes = null;
+    chunkSizeBytes = null;
+    completedChunks.clear();
+  }
+}
 
 /// 多连接 Range 分块下载器。
 ///
@@ -51,6 +70,7 @@ class ChunkedHttpDownloader {
     String? proxy,
     ChunkProgressCallback? onProgress,
     bool Function()? shouldCancel,
+    ChunkedDownloadCheckpoint? checkpoint,
   }) async {
     final uri = Uri.parse(url);
     final connectionCount = connections.clamp(1, 16);
@@ -76,21 +96,47 @@ class ChunkedHttpDownloader {
         throw const RangeNotSupportedException('服务器未返回文件大小');
       }
 
+      final state = checkpoint ?? ChunkedDownloadCheckpoint();
+      if (state.totalBytes != null && state.totalBytes != totalBytes ||
+          state.chunkSizeBytes != null && state.chunkSizeBytes != chunkSize) {
+        // 文件大小或分块方式变了，旧进度不可复用。
+        state.reset();
+      }
+      state.totalBytes = totalBytes;
+      state.chunkSizeBytes = chunkSize;
+
       final file = File(outputPath);
-      await file.parent.create(recursive: true);
-      raf = await file.open(mode: FileMode.write);
-      await raf.truncate(totalBytes);
+      var canResume =
+          state.completedChunks.isNotEmpty &&
+          await file.exists() &&
+          await file.length() == totalBytes;
+      if (!canResume) {
+        state.completedChunks.clear();
+        await file.parent.create(recursive: true);
+        raf = await file.open(mode: FileMode.write);
+        await raf.truncate(totalBytes);
+      } else {
+        // append 模式不会截断已有文件；写入前始终按 chunk.start 定位。
+        raf = await file.open(mode: FileMode.append);
+      }
 
       final chunks = <_Chunk>[];
       for (var start = 0; start < totalBytes; start += chunkSize) {
         chunks.add(_Chunk(start, math.min(start + chunkSize, totalBytes) - 1));
       }
+      // 丢弃越界的分块索引（正常不会出现，防御异常状态）。
+      state.completedChunks.removeWhere((i) => i < 0 || i >= chunks.length);
 
       final writeLock = _Mutex();
       var nextChunk = 0;
       var downloaded = 0;
+      for (final index in state.completedChunks) {
+        final chunk = chunks[index];
+        downloaded += chunk.end - chunk.start + 1;
+      }
       var cancelled = false;
-      var lastReport = DateTime.now();
+      // 首块完成时立即上报一次进度，避免快速完成首块时仍显示 0%。
+      var lastReport = DateTime.fromMillisecondsSinceEpoch(0);
       final stopwatch = Stopwatch()..start();
 
       void report() {
@@ -111,7 +157,11 @@ class ChunkedHttpDownloader {
       Future<void> worker() async {
         while (true) {
           if (cancelled) throw const DownloadCancelledException();
-          final index = nextChunk++;
+          var index = nextChunk++;
+          while (index < chunks.length &&
+              state.completedChunks.contains(index)) {
+            index = nextChunk++;
+          }
           if (index >= chunks.length) return;
           final chunk = chunks[index];
           final bytes = await _downloadChunk(
@@ -130,11 +180,16 @@ class ChunkedHttpDownloader {
             await file.setPosition(chunk.start);
             await file.writeFrom(bytes);
           });
+          state.completedChunks.add(index);
           downloaded += bytes.length;
           report();
         }
       }
 
+      // 续传时先上报已有进度，避免 UI 从旧进度跳回 0。
+      if (downloaded > 0) {
+        onProgress?.call(downloaded, totalBytes, 0);
+      }
       final workerCount = math.min(connectionCount, chunks.length);
       try {
         await Future.wait(List.generate(workerCount, (_) => worker()));

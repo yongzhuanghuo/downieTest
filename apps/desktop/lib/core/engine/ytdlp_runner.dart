@@ -819,140 +819,226 @@ class YtDlpRunner {
       return null;
     }
 
-    if (shouldCancel()) throw const DownloadCancelledException();
-    final cookiePaths = await SiteCookies.allCookieFilePaths();
-    final probe = await _runCommand([
-      '--dump-json',
-      '--no-warnings',
-      '--no-playlist',
-      if (proxy.isNotEmpty) ...['--proxy', proxy],
-      '-f',
-      formatId,
-      ...await _youtubeArgs(url),
-      ...await _cookieArgs(cookiePaths, url: url),
-      url,
-    ], shouldCancel: shouldCancel);
-    // 用户在慢速 --dump-json 探测期间改了画质/取消了任务：
-    // 不能继续走回退路径，直接把取消抛给上层，立刻结束旧任务。
-    if (shouldCancel()) throw const DownloadCancelledException();
-    if (probe.exitCode != 0) return null;
-
-    Map<String, dynamic> json;
-    try {
-      final text = probe.stdout.trim();
-      if (text.isEmpty) return null;
-      json = jsonDecode(text.split('\n').last) as Map<String, dynamic>;
-    } catch (_) {
-      return null;
-    }
-
-    final streams = _resolveDirectStreams(json, formatId, outputPath);
-    if (streams == null) return null;
-    final video = streams.where((s) => s.isVideo).toList();
-    final audio = streams.where((s) => s.isAudio).toList();
-
-    await _appendLog(
-      logPath,
-      '[chunked] formats=${streams.map((s) => '${s.ext}/${s.isVideo ? 'v' : 'a'}').join('+')} '
-      'conn=$connections chunk=${chunkSizeMb}MB',
-    );
-
+    // YouTube 直链会绑定请求时的出口 IP，代理节点切换后旧直链会开始返回
+    // 403；长时间下载偶发失败时不能把已下载的分块全部丢掉重来。这里保留
+    // 已完成分块，重新解析拿到新直链后只补剩余分块，进度不会归零。
+    const maxAttempts = 5;
     final stamp = DateTime.now().microsecondsSinceEpoch;
-    final videoTmp = streams.length == 2 ? '$outputPath.v.$stamp.tmp' : '';
-    final audioTmp = streams.length == 2 ? '$outputPath.a.$stamp.tmp' : '';
-
+    final videoTmp = '$outputPath.v.$stamp.tmp';
+    final audioTmp = '$outputPath.a.$stamp.tmp';
+    final videoCheckpoint = ChunkedDownloadCheckpoint();
+    final audioCheckpoint = ChunkedDownloadCheckpoint();
     var videoBytes = 0;
     var audioBytes = 0;
     var videoSpeed = 0.0;
     var audioSpeed = 0.0;
-    final totalBytes = streams.fold<int>(
-      0,
-      (sum, s) => sum + (s.fileSize ?? 0),
-    );
-    final knownTotal = streams.every((s) => s.fileSize != null);
+    int? expectedStreamCount;
 
-    void report(double speed) {
-      final done = videoBytes + audioBytes;
-      onProgress(
-        DownloadProgress(
-          downloadedBytes: done,
-          totalBytes: knownTotal ? totalBytes : null,
-          speed: speed,
-          percent: knownTotal && totalBytes > 0
-              ? (done / totalBytes).clamp(0.0, 1.0)
-              : null,
-          stage: DownloadStage.downloading,
-          detail: streams.length == 2 ? '分块下载音视频' : '分块下载',
-        ),
-      );
+    Future<List<_DirectStream>?> probeStreams() async {
+      if (shouldCancel()) throw const DownloadCancelledException();
+      final cookiePaths = await SiteCookies.allCookieFilePaths();
+      final probe = await _runCommand([
+        '--dump-json',
+        '--no-warnings',
+        '--no-playlist',
+        if (proxy.isNotEmpty) ...['--proxy', proxy],
+        '-f',
+        formatId,
+        ...await _youtubeArgs(url),
+        ...await _cookieArgs(cookiePaths, url: url),
+        url,
+      ], shouldCancel: shouldCancel);
+      // 用户在慢速 --dump-json 探测期间改了画质/取消了任务：
+      // 不能继续走回退路径，直接把取消抛给上层，立刻结束旧任务。
+      if (shouldCancel()) throw const DownloadCancelledException();
+      if (probe.exitCode != 0) return null;
+
+      try {
+        final text = probe.stdout.trim();
+        if (text.isEmpty) return null;
+        final json = jsonDecode(text.split('\n').last) as Map<String, dynamic>;
+        return _resolveDirectStreams(json, formatId, outputPath);
+      } catch (_) {
+        return null;
+      }
     }
 
     try {
-      if (streams.length == 1) {
-        await ChunkedHttpDownloader.download(
-          url: streams.single.url,
-          outputPath: outputPath,
-          headers: streams.single.headers,
-          connections: connections,
-          chunkSizeBytes: chunkSizeMb * 1024 * 1024,
-          proxy: proxy,
-          shouldCancel: shouldCancel,
-          onProgress: (downloaded, total, speed) {
-            videoBytes = downloaded;
-            report(speed);
-          },
+      for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (shouldCancel()) throw const DownloadCancelledException();
+        final streams = await probeStreams();
+        if (streams == null) {
+          if (attempt == 1) return null;
+          await _appendLog(logPath, '[chunked] attempt $attempt: 刷新直链失败');
+          if (attempt >= maxAttempts) {
+            throw const ChunkedDownloadException('刷新直链失败');
+          }
+          await Future<void>.delayed(Duration(seconds: attempt * 2));
+          continue;
+        }
+        if (expectedStreamCount == null) {
+          expectedStreamCount = streams.length;
+        } else if (streams.length != expectedStreamCount) {
+          throw const ChunkedDownloadException('重新解析后的音视频流数量发生变化');
+        }
+        final currentStreams = streams;
+        final video = currentStreams.where((s) => s.isVideo).toList();
+        final audio = currentStreams.where((s) => s.isAudio).toList();
+        if (attempt == 1) {
+          await _appendLog(
+            logPath,
+            '[chunked] formats=${currentStreams.map((s) => '${s.ext}/${s.isVideo ? 'v' : 'a'}').join('+')} '
+            'conn=$connections chunk=${chunkSizeMb}MB',
+          );
+        }
+
+        final totalBytes = currentStreams.fold<int>(
+          0,
+          (sum, s) => sum + (s.fileSize ?? 0),
         );
-      } else {
-        final videoStream = video.single;
-        final audioStream = audio.single;
-        await Future.wait([
-          ChunkedHttpDownloader.download(
-            url: videoStream.url,
-            outputPath: videoTmp,
-            headers: videoStream.headers,
-            connections: connections,
-            chunkSizeBytes: chunkSizeMb * 1024 * 1024,
-            proxy: proxy,
-            shouldCancel: shouldCancel,
-            onProgress: (downloaded, total, speed) {
-              videoBytes = downloaded;
-              videoSpeed = speed;
-              report(videoSpeed + audioSpeed);
-            },
-          ),
-          ChunkedHttpDownloader.download(
-            url: audioStream.url,
-            outputPath: audioTmp,
-            headers: audioStream.headers,
-            connections: connections,
-            chunkSizeBytes: chunkSizeMb * 1024 * 1024,
-            proxy: proxy,
-            shouldCancel: shouldCancel,
-            onProgress: (downloaded, total, speed) {
-              audioBytes = downloaded;
-              audioSpeed = speed;
-              report(videoSpeed + audioSpeed);
-            },
-          ),
-        ]);
-        onProgress(
-          DownloadProgress(
-            downloadedBytes: knownTotal ? totalBytes : videoBytes + audioBytes,
-            totalBytes: knownTotal ? totalBytes : null,
-            speed: 0,
-            percent: 1,
-            stage: DownloadStage.merging,
-            detail: '合并音视频流',
-          ),
-        );
-        await FFmpegRunner.mergeCopy(
-          videoPath: videoTmp,
-          audioPath: audioTmp,
-          outputPath: outputPath,
-        );
+        final knownTotal = currentStreams.every((s) => s.fileSize != null);
+
+        void report(double speed) {
+          final done = videoBytes + audioBytes;
+          onProgress(
+            DownloadProgress(
+              downloadedBytes: done,
+              totalBytes: knownTotal ? totalBytes : null,
+              speed: speed,
+              percent: knownTotal && totalBytes > 0
+                  ? (done / totalBytes).clamp(0.0, 1.0)
+                  : null,
+              stage: DownloadStage.downloading,
+              detail: currentStreams.length == 2 ? '分块下载音视频' : '分块下载',
+            ),
+          );
+        }
+
+        var aborted = false;
+        Object? failure;
+        Future<void> guarded(Future<int> task) async {
+          try {
+            await task;
+          } catch (e) {
+            aborted = true;
+            failure ??= e;
+            rethrow;
+          }
+        }
+
+        bool cancelledOrAborted() => aborted || shouldCancel();
+
+        try {
+          if (currentStreams.length == 1) {
+            await guarded(
+              ChunkedHttpDownloader.download(
+                url: currentStreams.single.url,
+                outputPath: outputPath,
+                headers: currentStreams.single.headers,
+                connections: connections,
+                chunkSizeBytes: chunkSizeMb * 1024 * 1024,
+                proxy: proxy,
+                shouldCancel: cancelledOrAborted,
+                checkpoint: videoCheckpoint,
+                onProgress: (downloaded, total, speed) {
+                  videoBytes = downloaded;
+                  report(speed);
+                },
+              ),
+            );
+          } else {
+            final videoStream = video.single;
+            final audioStream = audio.single;
+            await Future.wait([
+              guarded(
+                ChunkedHttpDownloader.download(
+                  url: videoStream.url,
+                  outputPath: videoTmp,
+                  headers: videoStream.headers,
+                  connections: connections,
+                  chunkSizeBytes: chunkSizeMb * 1024 * 1024,
+                  proxy: proxy,
+                  shouldCancel: cancelledOrAborted,
+                  checkpoint: videoCheckpoint,
+                  onProgress: (downloaded, total, speed) {
+                    videoBytes = downloaded;
+                    videoSpeed = speed;
+                    report(videoSpeed + audioSpeed);
+                  },
+                ),
+              ),
+              guarded(
+                ChunkedHttpDownloader.download(
+                  url: audioStream.url,
+                  outputPath: audioTmp,
+                  headers: audioStream.headers,
+                  connections: connections,
+                  chunkSizeBytes: chunkSizeMb * 1024 * 1024,
+                  proxy: proxy,
+                  shouldCancel: cancelledOrAborted,
+                  checkpoint: audioCheckpoint,
+                  onProgress: (downloaded, total, speed) {
+                    audioBytes = downloaded;
+                    audioSpeed = speed;
+                    report(videoSpeed + audioSpeed);
+                  },
+                ),
+              ),
+            ]);
+            if (shouldCancel()) throw const DownloadCancelledException();
+            onProgress(
+              DownloadProgress(
+                downloadedBytes: knownTotal
+                    ? totalBytes
+                    : videoBytes + audioBytes,
+                totalBytes: knownTotal ? totalBytes : null,
+                speed: 0,
+                percent: 1,
+                stage: DownloadStage.merging,
+                detail: '合并音视频流',
+              ),
+            );
+            await FFmpegRunner.mergeCopy(
+              videoPath: videoTmp,
+              audioPath: audioTmp,
+              outputPath: outputPath,
+            );
+          }
+          await _appendLog(logPath, '[chunked] success -> $outputPath');
+          return outputPath;
+        } catch (e) {
+          if (shouldCancel()) throw const DownloadCancelledException();
+          final error = failure ?? e;
+          if (error is FFmpegException) rethrow;
+          final hasProgress =
+              videoCheckpoint.completedChunks.isNotEmpty ||
+              audioCheckpoint.completedChunks.isNotEmpty;
+          final retryable =
+              error is ChunkedDownloadException &&
+              error is! DownloadCancelledException &&
+              (error is! RangeNotSupportedException || hasProgress);
+          await _appendLog(
+            logPath,
+            '[chunked] attempt $attempt/$maxAttempts failed: $error '
+            '(v=${videoCheckpoint.completedChunks.length}, '
+            'a=${audioCheckpoint.completedChunks.length})',
+          );
+          if (!retryable && error is! DownloadCancelledException) {
+            if (error is ChunkedDownloadException) rethrow;
+            throw ChunkedDownloadException('分块下载失败：$error');
+          }
+          if (attempt >= maxAttempts) {
+            if (error is ChunkedDownloadException) rethrow;
+            throw ChunkedDownloadException('分块下载失败：$error');
+          }
+          debugPrint(
+            '[YtDlp] YouTube 分块下载中断（已下载 video=${videoCheckpoint.completedChunks.length} 块，'
+            'audio=${audioCheckpoint.completedChunks.length} 块），刷新直链后重试: $error',
+          );
+          await Future<void>.delayed(Duration(seconds: attempt * 2));
+        }
       }
-      await _appendLog(logPath, '[chunked] success -> $outputPath');
-      return outputPath;
+      return null;
     } finally {
       for (final path in [videoTmp, audioTmp]) {
         if (path.isEmpty) continue;
