@@ -20,6 +20,7 @@ import 'add_urls_panel.dart';
 import 'download_provider.dart';
 import 'duplicate_prompt.dart';
 import 'quality_picker_dialog.dart';
+import 'site_login_prompt.dart';
 import 'subtitle_selection_dialog.dart';
 import 'unsupported_link_dialog.dart';
 import 'web_capture_dialog.dart';
@@ -132,12 +133,22 @@ Future<QuickAddResult> quickAddText(
     final parse = ref.read(parseProvider);
     final info = parse.videoInfo;
     if (parse.isError || info == null) {
+      final error = parse.error ?? '无法解析该链接';
       await downloads.setPlaceholderStatus(
         placeholderId,
         DownloadStatus.failed,
-        error: parse.error ?? '无法解析该链接',
+        error: error,
       );
       onParseFailed?.call();
+      // 登录/风控失败不是「不支持的链接」：尤其 YouTube，进了自定义提取
+      // 也下载不了，只会陷入「登录 → 失败 → 自定义提取」的循环。
+      if (isCookieError(error) || parse.loginAttempted) {
+        if (context.mounted) {
+          ScaffoldMessenger.maybeOf(context)
+              ?.showSnackBar(SnackBar(content: Text(error)));
+        }
+        return QuickAddResult.failed;
+      }
       // 与 Downie 一样：不打开「添加链接」，直接给不支持的链接提示；
       // 选自定义提取时移除失败行，其余情况保留在队列里供「报告链接…」。
       return _handleUnsupported(

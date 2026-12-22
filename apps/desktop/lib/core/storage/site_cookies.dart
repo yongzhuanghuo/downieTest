@@ -34,6 +34,24 @@ class SiteCookies {
     }
   }
 
+  /// 将 WebView cookie 的过期时间换算成 Netscape 格式需要的 Unix 秒。
+  ///
+  /// 各平台插件返回值不统一：
+  /// - macOS 返回毫秒；
+  /// - Windows（flutter_inappwebview_windows 0.6.0）直接透传 CDP 的
+  ///   `expires`，单位是秒。
+  ///
+  /// 之前一律按毫秒除以 1000，Windows 上所有持久 cookie 会变成 1970 年，
+  /// yt-dlp 重试时拿不到登录态（仍报 bot check），随后被误判为不支持链接。
+  @visibleForTesting
+  static int netscapeExpirySeconds(int? expiresDate, {bool? isSessionOnly}) {
+    if (isSessionOnly == true) return 0;
+    final value = expiresDate ?? 0;
+    if (value <= 0) return 0;
+    // 1e11 秒约等于公元 5138 年，毫秒时间戳则从 1973 年起就超过该值。
+    return value >= 100000000000 ? value ~/ 1000 : value;
+  }
+
   /// 把 webview 抓到的 cookie 写成 Netscape 格式
   static Future<void> saveCookies(String siteId, List<Cookie> cookies) async {
     final buf = StringBuffer();
@@ -48,10 +66,13 @@ class SiteCookies {
       // includeSubdomains 必须和域名是否以 . 开头一致（.douyin.com→TRUE，www.douyin.com→FALSE），
       // 否则 Python http.cookiejar 会 assert domain_specified == initial_dot 报错
       final includeSubdomains = domain.startsWith('.') ? 'TRUE' : 'FALSE';
-      final expiryMs = c.expiresDate ?? 0;
-      final expiry = expiryMs > 0 ? expiryMs ~/ 1000 : 0;
+      final expiry = netscapeExpirySeconds(
+        c.expiresDate,
+        isSessionOnly: c.isSessionOnly,
+      );
       buf.writeln(
-          '$domain\t$includeSubdomains\t$path\t$secure\t$expiry\t${c.name}\t${c.value}');
+        '$domain\t$includeSubdomains\t$path\t$secure\t$expiry\t${c.name}\t${c.value}',
+      );
     }
     final f = await cookieFile(siteId);
     await f.writeAsString(buf.toString());

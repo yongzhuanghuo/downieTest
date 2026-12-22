@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/engine/douyin_parser.dart';
 import '../../core/platform/webview2.dart';
@@ -13,6 +14,7 @@ import '../../core/storage/settings_storage.dart';
 import '../../core/storage/site_cookies.dart';
 import '../../core/storage/site_registry.dart';
 import '../../shared/theme/design_tokens.dart';
+import '../settings/settings_provider.dart';
 import 'webview_anti_debug.dart';
 
 /// 站点登录弹窗（通用）
@@ -312,6 +314,23 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
       }
       await SiteCookies.saveCookies(widget.site.id, cookies);
 
+      // YouTube 配置了「读取浏览器登录状态」时，yt-dlp 只会用浏览器 cookie，
+      // 会忽略刚刚应用内登录保存的 youtube.txt；用户明确在应用内登录成功后，
+      // 改回使用应用内 cookie，否则重试解析仍会失败并再次弹登录框。
+      if (widget.site.id == 'youtube' &&
+          mounted &&
+          SettingsStorage.instance.current.cookiesFromBrowser.isNotEmpty) {
+        try {
+          final container = ProviderScope.containerOf(context, listen: false);
+          await container
+              .read(settingsProvider.notifier)
+              .setCookiesFromBrowser('');
+          debugPrint('[登录] 已切换为使用应用内登录的 YouTube Cookie');
+        } catch (e) {
+          debugPrint('[登录] 清除浏览器 Cookie 设置失败: $e');
+        }
+      }
+
       // ---------- 补抓 msToken（抖音反爬核心） ----------
       // 抖音的 msToken 存在 localStorage（key 通常是 xmst），不在 cookie 里；
       // yt-dlp 抖音提取器会检查 cookie 里的 msToken，缺失就报
@@ -545,9 +564,8 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
         _pageLoading) {
       return;
     }
-    final onVideoPage = RegExp(
-      r'/(?:video|note)/\d+',
-    ).hasMatch(_currentPageUrl);
+    final onVideoPage = RegExp(r'/(?:video|note)/\d+')
+        .hasMatch(_currentPageUrl);
     _reloadedAfterLogin = true;
     if (onVideoPage) return;
     final controller = _controller;

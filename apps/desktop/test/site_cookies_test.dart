@@ -35,4 +35,24 @@ void main() {
       expect(SiteCookies.siteForUrl('https://example.com/video'), isNull);
     });
   });
+
+  group('SiteCookies.netscapeExpirySeconds', () {
+    test('handles millisecond expiry from macOS', () {
+      expect(SiteCookies.netscapeExpirySeconds(1831855915000), 1831855915);
+    });
+
+    test('handles second expiry from Windows CDP', () {
+      expect(SiteCookies.netscapeExpirySeconds(1831855915), 1831855915);
+    });
+
+    test('writes 0 for session or missing expiry', () {
+      expect(SiteCookies.netscapeExpirySeconds(null), 0);
+      expect(SiteCookies.netscapeExpirySeconds(0), 0);
+      expect(SiteCookies.netscapeExpirySeconds(-1), 0);
+      expect(
+        SiteCookies.netscapeExpirySeconds(1831855915, isSessionOnly: true),
+        0,
+      );
+    });
+  });
 }

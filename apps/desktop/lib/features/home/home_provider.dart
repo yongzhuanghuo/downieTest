@@ -27,10 +27,17 @@ class ParseState {
   final VideoInfo? videoInfo;
   final String? error;
 
+  /// 本次解析是否弹过站点登录窗口（包括登录后自动重试）。
+  ///
+  /// 这类失败说明链接本身是支持的，只是登录/验证未通过；上层不应把它
+  /// 当成「不支持的链接」自动送进自定义提取。
+  final bool loginAttempted;
+
   const ParseState({
     this.status = ParseStatus.idle,
     this.videoInfo,
     this.error,
+    this.loginAttempted = false,
   });
 
   bool get isLoading => status == ParseStatus.loading;
@@ -56,16 +63,18 @@ class ParseNotifier extends StateNotifier<ParseState> {
   Future<void> parse(String url) => _doParse(url, autoLogin: true);
 
   /// 解析实现。autoLogin 为 true 时，遇到需要登录的站点会弹登录并自动重试一次。
-  Future<void> _doParse(String url, {required bool autoLogin}) async {
+  Future<void> _doParse(
+    String url, {
+    required bool autoLogin,
+    bool loginAttempted = false,
+  }) async {
     final trimmed = url.trim();
     if (trimmed.isEmpty) {
       state = const ParseState(status: ParseStatus.error, error: '请输入视频链接');
       return;
     }
     // 从分享文本里提取真正的 URL（抖音/B站等复制的链接常带标题等文字）
-    final target = wholeHttpUrl(trimmed) ??
-        firstVideoUrl(trimmed) ??
-        trimmed;
+    final target = wholeHttpUrl(trimmed) ?? firstVideoUrl(trimmed) ?? trimmed;
     if (SettingsStorage.instance.current.blockAdultSites &&
         isAdultUrl(target)) {
       state = const ParseState(
@@ -110,10 +119,7 @@ class ParseNotifier extends StateNotifier<ParseState> {
     final cachedDouyin = DouyinParser.cachedVideo(target);
     if (cachedDouyin != null) {
       debugPrint('[解析] 使用登录浏览器缓存的抖音数据: ${cachedDouyin.videoId}');
-      state = ParseState(
-        status: ParseStatus.success,
-        videoInfo: cachedDouyin,
-      );
+      state = ParseState(status: ParseStatus.success, videoInfo: cachedDouyin);
       return;
     }
 
@@ -144,6 +150,7 @@ class ParseNotifier extends StateNotifier<ParseState> {
             error: e.requiresLogin
                 ? loginRequiredMessage(target)
                 : '${plugin.displayName}解析失败，请重试',
+            loginAttempted: loginAttempted,
           );
           if (e.requiresLogin &&
               autoLogin &&
@@ -151,7 +158,7 @@ class ParseNotifier extends StateNotifier<ParseState> {
               !SettingsStorage.instance.current.automatedMode) {
             final loggedIn = await promptSiteLogin(target);
             if (loggedIn) {
-              await _doParse(url, autoLogin: false);
+              await _doParse(url, autoLogin: false, loginAttempted: true);
             }
           }
           return;
@@ -162,6 +169,7 @@ class ParseNotifier extends StateNotifier<ParseState> {
         state = ParseState(
           status: ParseStatus.error,
           error: '${plugin.displayName}解析失败，请重试',
+          loginAttempted: loginAttempted,
         );
         return;
       }
@@ -206,6 +214,7 @@ class ParseNotifier extends StateNotifier<ParseState> {
         error: needLogin
             ? loginRequiredMessage(target)
             : _friendlyError(e.message),
+        loginAttempted: loginAttempted,
       );
       if (needLogin &&
           autoLogin &&
@@ -214,14 +223,15 @@ class ParseNotifier extends StateNotifier<ParseState> {
         final loggedIn = await promptSiteLogin(target);
         if (loggedIn) {
           // 登录成功，自动重新解析一次（不再自动弹登录，避免死循环）
-          await _doParse(url, autoLogin: false);
+          await _doParse(url, autoLogin: false, loginAttempted: true);
         }
       }
     } catch (e) {
       debugPrint('[解析] $target 异常: $e');
-      state = const ParseState(
+      state = ParseState(
         status: ParseStatus.error,
         error: '解析失败，请检查链接是否正确',
+        loginAttempted: loginAttempted,
       );
     }
   }
@@ -235,15 +245,18 @@ class ParseNotifier extends StateNotifier<ParseState> {
   void reset() => state = const ParseState();
 }
 
-final parseProvider =
-    StateNotifierProvider<ParseNotifier, ParseState>((ref) => ParseNotifier());
+final parseProvider = StateNotifierProvider<ParseNotifier, ParseState>(
+  (ref) => ParseNotifier(),
+);
 
 // 遇到空白、中文或全角标点就结束，避免把分享文案里的下一段文字吞进 URL。
-final _urlPattern =
-    RegExp('https?://[^\\s\\u3000-\\u303f\\u4e00-\\u9fff\\uff00-\\uffef]+');
+final _urlPattern = RegExp(
+  'https?://[^\\s\\u3000-\\u303f\\u4e00-\\u9fff\\uff00-\\uffef]+',
+);
 
 /// 中文/全角标点常被复制进分享文本，不能当成 URL 的一部分。
-const _trailingPunctuation = '.,;:!?)]}>"\'、。，；：'
+const _trailingPunctuation =
+    '.,;:!?)]}>"\'、。，；：'
     '！？）】》”’';
 
 /// 整段输入本身就是一个 http(s) URL 时原样返回。
@@ -279,7 +292,8 @@ List<String> extractUrls(String text) {
   );
   for (final match in _urlPattern.allMatches(normalized)) {
     var url = match.group(0)!;
-    while (url.isNotEmpty && _trailingPunctuation.contains(url[url.length - 1])) {
+    while (url.isNotEmpty &&
+        _trailingPunctuation.contains(url[url.length - 1])) {
       url = url.substring(0, url.length - 1);
     }
     if (url.isEmpty || !seen.add(url)) continue;
@@ -361,7 +375,9 @@ String _friendlyError(String message) {
       m.contains('playready')) {
     return '该内容受 DRM 保护，无法下载';
   }
-  if (m.contains('private') || m.contains('members only') || m.contains('premium')) {
+  if (m.contains('private') ||
+      m.contains('members only') ||
+      m.contains('premium')) {
     return '该视频需要会员或登录才能访问';
   }
   return '解析失败，请检查链接是否正确';
