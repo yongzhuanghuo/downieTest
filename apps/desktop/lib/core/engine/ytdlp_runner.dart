@@ -77,6 +77,49 @@ List<String> filterCookiePathsForSite(
   return const [];
 }
 
+/// YouTube 解析失败后是否值得整进程重试一次。
+///
+/// 只针对超时/网络瞬断；登录风控、格式不可用、视频不存在等不重试，
+/// 避免无意义等待或重复弹登录。
+@visibleForTesting
+bool shouldRetryYouTubeParse(int exitCode, String stderr) {
+  if (exitCode == 0) return false;
+  if (stderr.contains('解析超时')) {
+    // 空闲超时值得重试；已经跑满 10 分钟安全上限的不再重试。
+    return stderr.contains('秒无响应');
+  }
+  // 只看最终的 ERROR 行；--verbose 的调试日志里也可能出现 timeout 字样，
+  // 不能因此把「视频不可用」之类的错误误判成可重试。
+  var errorLine = '';
+  for (final line in stderr.split('\n').reversed) {
+    final trimmed = line.trim();
+    if (trimmed.startsWith('ERROR:')) {
+      errorLine = trimmed;
+      break;
+    }
+  }
+  final m = (errorLine.isEmpty ? stderr : errorLine).toLowerCase();
+  if (m.contains('sign in') ||
+      m.contains('not a bot') ||
+      m.contains('login_required') ||
+      m.contains('requested format is not available')) {
+    return false;
+  }
+  const retryable = [
+    'timed out',
+    'timeout',
+    'connection reset',
+    'connection aborted',
+    'remotedisconnected',
+    'remote end closed',
+    'unable to download webpage',
+    'temporary failure in name resolution',
+    'name or service not known',
+    'eof occurred in violation',
+  ];
+  return retryable.any(m.contains);
+}
+
 /// yt-dlp 引擎封装
 ///
 /// 提供视频解析与下载能力。所有方法均通过子进程调用 yt-dlp 二进制。
@@ -170,30 +213,47 @@ class YtDlpRunner {
     // 不支持的长尾页面会卡到网络超时；这里最多等 15 秒，让 UI 尽快
     // 提示「用户自定义提取」，而不是一直转圈。
     //
-    // YouTube 例外：浏览器 Cookie 提取、多个 player 配置请求、n-sig/EJS
-    // 求解叠加，慢代理下实测单次解析可到 90 秒以上（含二进制启动与 player
-    // 下载）。参考 Downie 4 按请求 60/120 秒超时 + 重试、不设很短的总时限，
-    // 这里放宽到 180 秒，socket 超时也放宽到 20 秒；偶发超时再自动重试一次。
+    // YouTube 例外：解析包含浏览器 Cookie 提取、多个 player 配置请求、
+    // n-sig/EJS 求解叠加，慢代理下耗时可能超过 90 秒。这里按单请求/空闲
+    // 超时处理，而不是给整个解析设很短的固定总时限：
+    // - 用 --verbose 输出阶段日志作为心跳；
+    // - 连续 120 秒没有任何输出才判定停滞（对应 URLSession 的请求空闲超时）；
+    // - socket 超时 60 秒；
+    // - 停滞或网络瞬断时退避 2 秒后整次重试一次；
+    // - 10 分钟仅作为极端情况的安全上限，持续有进展时不会被误杀。
     final isYouTube = _isYouTubeUrl(url);
-    final timeout = isYouTube
-        ? const Duration(seconds: 180)
-        : const Duration(seconds: 15);
     final args = [
       '--dump-json',
       '--no-warnings',
       '--no-playlist',
+      if (isYouTube) '--verbose',
       '--socket-timeout',
-      isYouTube ? '20' : '8',
+      isYouTube ? '60' : '8',
       if (proxy.isNotEmpty) ...['--proxy', proxy],
       ...await _youtubeArgs(url),
       ...await _cookieArgs(cookiePaths, url: url),
       url,
     ];
     debugPrint('[解析] proxy: ${proxy.isEmpty ? 'direct' : proxy}');
-    var result = await _runCommand(args, timeout: timeout);
-    if (isYouTube && result.exitCode == -1 && result.stderr.contains('解析超时')) {
-      debugPrint('[解析] YouTube 解析超时，自动重试一次: $url');
-      result = await _runCommand(args, timeout: const Duration(seconds: 120));
+    Future<({int exitCode, String stdout, String stderr})> runParse() {
+      if (!isYouTube) {
+        return _runCommand(args, timeout: const Duration(seconds: 15));
+      }
+      return _runCommand(
+        args,
+        timeout: const Duration(minutes: 10),
+        idleTimeout: const Duration(seconds: 120),
+      );
+    }
+
+    var result = await runParse();
+    if (isYouTube && shouldRetryYouTubeParse(result.exitCode, result.stderr)) {
+      debugPrint(
+        '[解析] YouTube 解析失败，2 秒后重试一次: '
+        '${_extractErrorMessage(result.stderr)}',
+      );
+      await Future<void>.delayed(const Duration(seconds: 2));
+      result = await runParse();
     }
 
     if (result.exitCode != 0) {
@@ -1108,10 +1168,13 @@ class YtDlpRunner {
 
   /// 执行 yt-dlp 命令并等待完成。
   ///
-  /// [timeout] 到期后先 SIGTERM，2 秒后仍在则 SIGKILL；返回 exitCode=-1。
+  /// [timeout] 是总时限，[idleTimeout] 是「连续多久没有任何输出」的空闲
+  /// 超时（输出心跳会重置）；任一到期后先 SIGTERM，2 秒后仍在则 SIGKILL，
+  /// 返回 exitCode=-1。
   static Future<({int exitCode, String stdout, String stderr})> _runCommand(
     List<String> args, {
     Duration? timeout,
+    Duration? idleTimeout,
     bool Function()? shouldCancel,
   }) async {
     final ytDlpPath = await BinaryLocator.getYtDlpPath();
@@ -1121,12 +1184,13 @@ class YtDlpRunner {
       environment: _processEnv,
       workingDirectory: Directory.systemTemp.path,
     );
-    final stdoutFuture = process.stdout.transform(utf8.decoder).join();
-    final stderrFuture = process.stderr.transform(utf8.decoder).join();
 
     var timedOut = false;
+    var idleTimedOut = false;
     var cancelled = false;
+    var processExited = false;
     Timer? timer;
+    Timer? idleTimer;
     Timer? cancelTimer;
     Timer? killTimer;
     void terminate() {
@@ -1136,8 +1200,30 @@ class YtDlpRunner {
       });
     }
 
+    void resetIdle() {
+      if (idleTimeout == null || processExited) return;
+      idleTimer?.cancel();
+      idleTimer = Timer(idleTimeout, () {
+        if (processExited) return;
+        idleTimedOut = true;
+        timedOut = true;
+        terminate();
+      });
+    }
+
+    final stdoutFuture = process.stdout.transform(utf8.decoder).map((chunk) {
+      resetIdle();
+      return chunk;
+    }).join();
+    final stderrFuture = process.stderr.transform(utf8.decoder).map((chunk) {
+      resetIdle();
+      return chunk;
+    }).join();
+    resetIdle();
+
     if (timeout != null) {
       timer = Timer(timeout, () {
+        if (processExited) return;
         timedOut = true;
         terminate();
       });
@@ -1158,15 +1244,27 @@ class YtDlpRunner {
     }
 
     final exitCode = await process.exitCode;
+    processExited = true;
     timer?.cancel();
+    idleTimer?.cancel();
     cancelTimer?.cancel();
     killTimer?.cancel();
     final stdout = await stdoutFuture;
     final stderr = await stderrFuture;
+    var timeoutSuffix = '';
+    if (timedOut) {
+      if (idleTimedOut && idleTimeout != null) {
+        timeoutSuffix = '\n解析超时（${idleTimeout.inSeconds}秒无响应）';
+      } else if (timeout != null) {
+        timeoutSuffix = '\n解析超时（${timeout.inSeconds}s）';
+      } else {
+        timeoutSuffix = '\n解析超时';
+      }
+    }
     return (
       exitCode: timedOut || cancelled ? -1 : exitCode,
       stdout: stdout,
-      stderr: timedOut ? '$stderr\n解析超时（${timeout!.inSeconds}s）' : stderr,
+      stderr: '$stderr$timeoutSuffix',
     );
   }
 

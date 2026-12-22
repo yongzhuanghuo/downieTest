@@ -11,7 +11,10 @@ void main() {
         'https://youtu.be/4JoEWdV7tpQ',
         nodePath: '/opt/homebrew/bin/node',
       );
-      expect(args, containsAllInOrder(['--js-runtimes', 'node:/opt/homebrew/bin/node']));
+      expect(
+        args,
+        containsAllInOrder(['--js-runtimes', 'node:/opt/homebrew/bin/node']),
+      );
       expect(
         args,
         containsAllInOrder([
@@ -33,7 +36,10 @@ void main() {
 
     test('非 YouTube 链接不追加参数', () {
       expect(
-        buildYouTubeArgs('https://www.bilibili.com/video/BV1xx', nodePath: '/bin/node'),
+        buildYouTubeArgs(
+          'https://www.bilibili.com/video/BV1xx',
+          nodePath: '/bin/node',
+        ),
         isEmpty,
       );
     });
@@ -121,9 +127,10 @@ void main() {
         'acodec': 'none',
         'url': 'https://example.com/v',
         'filesize': 1000,
-        if (fragments) 'fragments': [
-          {'path': 'v0.m4s'},
-        ],
+        if (fragments)
+          'fragments': [
+            {'path': 'v0.m4s'},
+          ],
       };
       final audio = {
         'format_id': '140',
@@ -133,9 +140,10 @@ void main() {
         'acodec': 'mp4a.40.2',
         'url': 'https://example.com/a',
         'filesize': 100,
-        if (fragments) 'fragments': [
-          {'path': 'a0.m4s'},
-        ],
+        if (fragments)
+          'fragments': [
+            {'path': 'a0.m4s'},
+          ],
       };
       return {
         if (requested) 'requested_formats': [video, audio],
@@ -214,6 +222,67 @@ void main() {
         YtDlpRunner.canDirectDownload(json(), '999+140', '/tmp/out.mp4'),
         isFalse,
       );
+    });
+  });
+
+  group('shouldRetryYouTubeParse', () {
+    test('解析停滞超时重试', () {
+      expect(shouldRetryYouTubeParse(-1, '\n解析超时（120秒无响应）'), isTrue);
+    });
+
+    test('跑满总时限不再重试', () {
+      expect(shouldRetryYouTubeParse(-1, '\n解析超时（600s）'), isFalse);
+    });
+
+    test('网络瞬断重试', () {
+      expect(
+        shouldRetryYouTubeParse(
+          1,
+          'ERROR: Unable to download webpage: timed out',
+        ),
+        isTrue,
+      );
+      expect(
+        shouldRetryYouTubeParse(
+          1,
+          'ERROR: [youtube] x: Connection reset by peer',
+        ),
+        isTrue,
+      );
+    });
+
+    test('登录风控不重试', () {
+      expect(
+        shouldRetryYouTubeParse(
+          1,
+          'ERROR: [youtube] x: Sign in to confirm you’re not a bot',
+        ),
+        isFalse,
+      );
+    });
+
+    test('格式不可用不重试', () {
+      expect(
+        shouldRetryYouTubeParse(
+          1,
+          'ERROR: [youtube] x: Requested format is not available',
+        ),
+        isFalse,
+      );
+    });
+
+    test('verbose 日志里的 timeout 字样不误判', () {
+      expect(
+        shouldRetryYouTubeParse(
+          1,
+          '[debug] socket timeout option: 60\nERROR: [youtube] x: Video unavailable',
+        ),
+        isFalse,
+      );
+    });
+
+    test('成功不重试', () {
+      expect(shouldRetryYouTubeParse(0, ''), isFalse);
     });
   });
 
