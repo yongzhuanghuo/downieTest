@@ -30,4 +30,17 @@ void main() {
       expect(isYouTubeSignedOutError(''), isFalse);
     });
   });
+
+  group('isParseTimeoutError', () {
+    test('识别解析超时提示', () {
+      expect(isParseTimeoutError('解析失败: 解析超时（120s）'), isTrue);
+      expect(isParseTimeoutError('Read timed out'), isTrue);
+      expect(isParseTimeoutError('request timeout'), isTrue);
+    });
+
+    test('普通解析错误不当作超时', () {
+      expect(isParseTimeoutError('解析失败，请检查链接是否正确'), isFalse);
+      expect(isParseTimeoutError('Unsupported URL'), isFalse);
+    });
+  });
 }

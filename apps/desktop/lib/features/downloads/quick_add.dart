@@ -142,7 +142,9 @@ Future<QuickAddResult> quickAddText(
       onParseFailed?.call();
       // 登录/风控失败不是「不支持的链接」：尤其 YouTube，进了自定义提取
       // 也下载不了，只会陷入「登录 → 失败 → 自定义提取」的循环。
-      if (isCookieError(error) || parse.loginAttempted) {
+      if (isCookieError(error) ||
+          isParseTimeoutError(error) ||
+          parse.loginAttempted) {
         if (context.mounted) {
           ScaffoldMessenger.maybeOf(context)
               ?.showSnackBar(SnackBar(content: Text(error)));

@@ -48,6 +48,12 @@ bool isCookieError(String message) {
   return kws.any(m.contains);
 }
 
+/// 是否为解析超时（网络/代理抖动），不应被当成「不支持的链接」。
+bool isParseTimeoutError(String message) {
+  final m = message.toLowerCase();
+  return m.contains('解析超时') || m.contains('timed out') || m.contains('timeout');
+}
+
 /// 是否为明确的「被登出 / 会话失效 / 账号失效」类错误。
 ///
 /// 这类错误说明旧 Cookie 已经不可用，登录前应先清掉旧 Cookie；

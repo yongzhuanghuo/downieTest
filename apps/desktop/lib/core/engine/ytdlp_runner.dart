@@ -170,23 +170,31 @@ class YtDlpRunner {
     // 不支持的长尾页面会卡到网络超时；这里最多等 15 秒，让 UI 尽快
     // 提示「用户自定义提取」，而不是一直转圈。
     //
-    // YouTube 例外：浏览器 Cookie 提取（Edge 实测约 19s）、多个 player
-    // 配置请求、n-sig/EJS 求解叠加后实测要 50～60s。15 秒硬超时会让
-    // YouTube 每次都报「解析超时」，所以单独放宽到 90 秒。
-    final timeout = _isYouTubeUrl(url)
-        ? const Duration(seconds: 90)
+    // YouTube 例外：浏览器 Cookie 提取、多个 player 配置请求、n-sig/EJS
+    // 求解叠加，慢代理下实测单次解析可到 90 秒以上（含二进制启动与 player
+    // 下载）。参考 Downie 4 按请求 60/120 秒超时 + 重试、不设很短的总时限，
+    // 这里放宽到 180 秒，socket 超时也放宽到 20 秒；偶发超时再自动重试一次。
+    final isYouTube = _isYouTubeUrl(url);
+    final timeout = isYouTube
+        ? const Duration(seconds: 180)
         : const Duration(seconds: 15);
-    final result = await _runCommand([
+    final args = [
       '--dump-json',
       '--no-warnings',
       '--no-playlist',
       '--socket-timeout',
-      '8',
+      isYouTube ? '20' : '8',
       if (proxy.isNotEmpty) ...['--proxy', proxy],
       ...await _youtubeArgs(url),
       ...await _cookieArgs(cookiePaths, url: url),
       url,
-    ], timeout: timeout);
+    ];
+    debugPrint('[解析] proxy: ${proxy.isEmpty ? 'direct' : proxy}');
+    var result = await _runCommand(args, timeout: timeout);
+    if (isYouTube && result.exitCode == -1 && result.stderr.contains('解析超时')) {
+      debugPrint('[解析] YouTube 解析超时，自动重试一次: $url');
+      result = await _runCommand(args, timeout: const Duration(seconds: 120));
+    }
 
     if (result.exitCode != 0) {
       // YouTube 的 --dump-json 阶段报 Requested format is not available，

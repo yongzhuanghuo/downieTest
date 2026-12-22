@@ -250,4 +250,56 @@ void main() {
     expect(await future, QuickAddResult.failed);
     expect(downloads.events, contains('status:failed:解析失败，请检查链接是否正确'));
   });
+
+  testWidgets('解析超时不会弹不支持的链接对话框，也不会自动打开自定义提取', (tester) async {
+    late _FakeDownloads downloads;
+    late BuildContext ctx;
+    late WidgetRef ref;
+
+    const nativeChannel = MethodChannel('downie6/windows');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(nativeChannel, (call) async {
+          fail('解析超时不应打开自定义提取窗口: ${call.method}');
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(nativeChannel, null);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          parseProvider.overrideWith(
+            (_) => _LoginFailingParse(error: '解析超时，请检查网络或代理后重试'),
+          ),
+          downloadListProvider.overrideWith((ref) {
+            downloads = _FakeDownloads(ref, const []);
+            return downloads;
+          }),
+        ],
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, r, _) {
+              ctx = context;
+              ref = r;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    final future = quickAddText(
+      ctx,
+      ref,
+      'https://www.youtube.com/watch?v=ybG_s3-KsyQ&t=460s',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('尝试使用「用户自定义提取」'), findsNothing);
+    expect(await future, QuickAddResult.failed);
+    expect(downloads.events, contains('status:failed:解析超时，请检查网络或代理后重试'));
+  });
 }

@@ -363,6 +363,9 @@ String? firstVideoUrl(String text) {
 /// 把 yt-dlp 的技术错误转成用户能看懂的提示
 String _friendlyError(String message) {
   final m = message.toLowerCase();
+  if (m.contains('解析超时') || m.contains('timed out') || m.contains('timeout')) {
+    return '解析超时，请检查网络或代理后重试';
+  }
   if (m.contains('unsupported url') || m.contains('unsupported')) {
     return '不支持该链接，请确认链接是否正确';
   }
