@@ -38,6 +38,9 @@ class VideoInfo {
   /// 原始 JSON（调试用）
   final Map<String, dynamic>? rawJson;
 
+  /// 当前只解析到低清（如 B 站未登录只返回 480P），登录站点后可获得更高画质。
+  final bool loginRecommended;
+
   const VideoInfo({
     required this.url,
     required this.title,
@@ -50,6 +53,7 @@ class VideoInfo {
     this.subtitleLangs = const [],
     this.playlistTitle = '',
     this.rawJson,
+    this.loginRecommended = false,
   });
 
   /// 时长可读格式 "MM:SS" 或 "H:MM:SS"
@@ -86,15 +90,15 @@ class VideoInfo {
       'VideoInfo($title, $durationText, ${formats.length} formats)';
 
   Map<String, dynamic> toJson() => {
-        'url': url,
-        'title': title,
-        'duration': duration,
-        'uploader': uploader,
-        'thumbnail': thumbnail,
-        'extractor': extractor,
-        'videoId': videoId,
-        'formats': formats.map((f) => f.toJson()).toList(),
-        'subtitleLangs': subtitleLangs,
-        'playlistTitle': playlistTitle,
-      };
+    'url': url,
+    'title': title,
+    'duration': duration,
+    'uploader': uploader,
+    'thumbnail': thumbnail,
+    'extractor': extractor,
+    'videoId': videoId,
+    'formats': formats.map((f) => f.toJson()).toList(),
+    'subtitleLangs': subtitleLangs,
+    'playlistTitle': playlistTitle,
+  };
 }

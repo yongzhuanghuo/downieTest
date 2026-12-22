@@ -190,4 +190,105 @@ void main() {
       );
     });
   });
+
+  group('hasSiteLoginCookies', () {
+    test('B 站只认 SESSDATA，不把 sid/b_lsid 当登录', () {
+      expect(
+        SiteCookies.hasSiteLoginCookies('bilibili', const [
+          (name: 'sid', value: 'guest'),
+          (name: 'b_lsid', value: 'abc'),
+        ]),
+        isFalse,
+      );
+      expect(
+        SiteCookies.hasSiteLoginCookies('bilibili', const [
+          (name: 'SESSDATA', value: 'abc%2C123'),
+        ]),
+        isTrue,
+      );
+    });
+
+    test('抖音/YouTube/小红书等站点按各自关键 Cookie 判断', () {
+      expect(
+        SiteCookies.hasSiteLoginCookies('douyin', const [
+          (name: 'sid_tt', value: 'x'),
+        ]),
+        isFalse,
+      );
+      expect(
+        SiteCookies.hasSiteLoginCookies('douyin', const [
+          (name: 'sessionid', value: 'x'),
+        ]),
+        isTrue,
+      );
+      expect(
+        SiteCookies.hasSiteLoginCookies('youtube', const [
+          (name: 'VISITOR_INFO1_LIVE', value: 'x'),
+        ]),
+        isFalse,
+      );
+      expect(
+        SiteCookies.hasSiteLoginCookies('youtube', const [
+          (name: 'SID', value: 'x'),
+        ]),
+        isTrue,
+      );
+      expect(
+        SiteCookies.hasSiteLoginCookies('xiaohongshu', const [
+          (name: 'web_session', value: 'x'),
+        ]),
+        isTrue,
+      );
+    });
+
+    test('空值不算登录，未知站点回退通用关键词', () {
+      expect(
+        SiteCookies.hasSiteLoginCookies('bilibili', const [
+          (name: 'SESSDATA', value: ''),
+        ]),
+        isFalse,
+      );
+      expect(
+        SiteCookies.hasSiteLoginCookies('example.com', const [
+          (name: 'session_id', value: 'x'),
+        ]),
+        isTrue,
+      );
+    });
+  });
+
+  group('统一 Cookie 头解析', () {
+    test('保留 HttpOnly，过滤过期和空值 Cookie', () {
+      final now = DateTime.fromMillisecondsSinceEpoch(2000 * 1000);
+      const content =
+          '# Netscape HTTP Cookie File\n'
+          '#HttpOnly_.bilibili.com\tTRUE\t/\tTRUE\t0\tSESSDATA\tabc%2C123\n'
+          '.bilibili.com\tTRUE\t/\tFALSE\t1999\tOLD\texpired\n'
+          '.bilibili.com\tTRUE\t/\tFALSE\t3000\tFRESH\tok\n'
+          '.bilibili.com\tTRUE\t/\tFALSE\t0\tEMPTY\t\n';
+      final header = SiteCookies.cookieHeaderFromNetscape(content, now: now);
+      expect(header, 'SESSDATA=abc%2C123; FRESH=ok');
+    });
+
+    test('Cookie 头登录态判断复用站点规则', () {
+      expect(
+        SiteCookies.cookieHeaderHasSiteLogin(
+          'bilibili',
+          'buvid3=guest; SESSDATA=abc%2C123',
+        ),
+        isTrue,
+      );
+      expect(
+        SiteCookies.cookieHeaderHasSiteLogin('bilibili', 'buvid3=guest; sid=x'),
+        isFalse,
+      );
+      expect(
+        SiteCookies.cookieHeaderHasSiteLogin(
+          'douyin',
+          'sessionid=abc; sid_tt=x',
+        ),
+        isTrue,
+      );
+    });
+  });
 }

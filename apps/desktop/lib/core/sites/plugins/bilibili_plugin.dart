@@ -14,6 +14,27 @@ import '../../storage/site_cookies.dart';
 import '../bilibili/bilibili_wbi.dart';
 import '../site_plugin.dart';
 
+/// 未登录且当前只拿到 480P 及以下、但接口提示还有更高档位时，建议弹登录框。
+///
+/// 用 B 站清晰度 id（qn）判断而不是画面 height：竖屏 480P 视频的
+/// height 可能是 852，仍属于 480P 档（qn=32）。
+@visibleForTesting
+bool bilibiliNeedsLoginForHigherQuality({
+  required bool isLogin,
+  required Iterable<int> acceptQuality,
+  required Iterable<int> availableQualityIds,
+}) {
+  if (isLogin) return false;
+  final available = availableQualityIds.where((q) => q > 0);
+  if (available.isEmpty || available.any((q) => q > 32)) return false;
+  return acceptQuality.any((q) => q > 32);
+}
+
+/// 判断保存的 Cookie 头里是否有 B 站登录态（统一走 SiteCookies 规则）。
+@visibleForTesting
+bool bilibiliCookieHasLogin(String cookie) =>
+    SiteCookies.cookieHeaderHasSiteLogin('bilibili', cookie);
+
 /// Bilibili 普通视频插件。
 ///
 /// 流程：b23.tv 短链展开 → finger/spi 取 buvid → nav 取 WBI key →
@@ -62,8 +83,8 @@ class BilibiliPlugin extends SitePlugin {
     final inputUri = Uri.parse(resolved);
     if (inputUri.host.toLowerCase() == 'player.bilibili.com') {
       final bvid = inputUri.queryParameters['bvid'];
-      final aid = inputUri.queryParameters['aid'] ??
-          inputUri.queryParameters['avid'];
+      final aid =
+          inputUri.queryParameters['aid'] ?? inputUri.queryParameters['avid'];
       if (bvid != null && bvid.isNotEmpty) {
         resolved = 'https://www.bilibili.com/video/$bvid';
       } else if (aid != null && aid.isNotEmpty) {
@@ -79,8 +100,10 @@ class BilibiliPlugin extends SitePlugin {
     }
 
     final bv = RegExp(r'/video/(BV[0-9A-Za-z]+)').firstMatch(uri.path);
-    final av = RegExp(r'/video/av(\d+)', caseSensitive: false)
-        .firstMatch(uri.path);
+    final av = RegExp(
+      r'/video/av(\d+)',
+      caseSensitive: false,
+    ).firstMatch(uri.path);
     if (bv == null && av == null) {
       throw const SitePluginException(
         '该 B 站链接不是普通视频，交给 yt-dlp 处理',
@@ -93,13 +116,12 @@ class BilibiliPlugin extends SitePlugin {
     final pageNo = int.tryParse(uri.queryParameters['p'] ?? '1') ?? 1;
 
     final cookie = await _cookieHeader();
-    final wbi = await _fetchWbi(cookie);
+    final wbiInfo = await _fetchWbi(cookie);
+    final wbi = wbiInfo.wbi;
+    final isLogin = wbiInfo.isLogin;
 
     final view = await _getJson(
-      '/x/web-interface/wbi/view?${wbi.sign({
-        if (bvid != null) 'bvid': bvid,
-        if (aid != null) 'aid': aid,
-      })}',
+      '/x/web-interface/wbi/view?${wbi.sign({if (bvid != null) 'bvid': bvid, if (aid != null) 'aid': aid})}',
       cookie,
     );
     _throwIfError(view);
@@ -110,8 +132,9 @@ class BilibiliPlugin extends SitePlugin {
     }
 
     final pages = (data['pages'] as List?) ?? const [];
-    final index =
-        pages.isEmpty ? 0 : (pageNo - 1).clamp(0, pages.length - 1).toInt();
+    final index = pages.isEmpty
+        ? 0
+        : (pageNo - 1).clamp(0, pages.length - 1).toInt();
     final pageData = pages.isNotEmpty
         ? (pages[index] as Map<String, dynamic>)
         : data;
@@ -125,33 +148,35 @@ class BilibiliPlugin extends SitePlugin {
       aid: aid,
       wbi: wbi,
       cookie: cookie,
+      isLogin: isLogin,
     );
   }
 
   /// 是否是普通视频链接（/video/BV… 或 /video/av…）。
   static bool looksLikeVideo(String url) => RegExp(
-        r'bilibili\.com/video/(?:BV[0-9A-Za-z]+|av\d+)',
-        caseSensitive: false,
-      ).hasMatch(url);
+    r'bilibili\.com/video/(?:BV[0-9A-Za-z]+|av\d+)',
+    caseSensitive: false,
+  ).hasMatch(url);
 
   /// 多 P 视频展开：只有单 P 时返回空列表，调用方按普通视频处理。
   Future<List<VideoInfo>> parseParts(String url) async {
     final resolved = await _expandShortLink(url);
     final uri = Uri.parse(resolved);
     final bv = RegExp(r'/video/(BV[0-9A-Za-z]+)').firstMatch(uri.path);
-    final av = RegExp(r'/video/av(\d+)', caseSensitive: false)
-        .firstMatch(uri.path);
+    final av = RegExp(
+      r'/video/av(\d+)',
+      caseSensitive: false,
+    ).firstMatch(uri.path);
     if (bv == null && av == null) return const [];
     final bvid = bv?.group(1);
     final aid = av?.group(1);
 
     final cookie = await _cookieHeader();
-    final wbi = await _fetchWbi(cookie);
+    final wbiInfo = await _fetchWbi(cookie);
+    final wbi = wbiInfo.wbi;
+    final isLogin = wbiInfo.isLogin;
     final view = await _getJson(
-      '/x/web-interface/wbi/view?${wbi.sign({
-        if (bvid != null) 'bvid': bvid,
-        if (aid != null) 'aid': aid,
-      })}',
+      '/x/web-interface/wbi/view?${wbi.sign({if (bvid != null) 'bvid': bvid, if (aid != null) 'aid': aid})}',
       cookie,
     );
     _throwIfError(view);
@@ -166,16 +191,19 @@ class BilibiliPlugin extends SitePlugin {
       if (raw is! Map) continue;
       final pageData = Map<String, dynamic>.from(raw);
       try {
-        infos.add(await _buildVideoInfo(
-          data: data,
-          pageData: pageData,
-          pageIndex: i,
-          pageCount: pages.length,
-          bvid: bvid,
-          aid: aid,
-          wbi: wbi,
-          cookie: cookie,
-        ));
+        infos.add(
+          await _buildVideoInfo(
+            data: data,
+            pageData: pageData,
+            pageIndex: i,
+            pageCount: pages.length,
+            bvid: bvid,
+            aid: aid,
+            wbi: wbi,
+            cookie: cookie,
+            isLogin: isLogin,
+          ),
+        );
       } catch (e) {
         debugPrint('[B站] 跳过 P${i + 1}: $e');
       }
@@ -195,6 +223,7 @@ class BilibiliPlugin extends SitePlugin {
     required String? aid,
     required BilibiliWbi wbi,
     required String cookie,
+    required bool isLogin,
   }) async {
     final cid =
         (pageData['cid'] as num?)?.toInt() ?? (data['cid'] as num?)?.toInt();
@@ -203,15 +232,7 @@ class BilibiliPlugin extends SitePlugin {
     }
 
     final play = await _getJson(
-      '/x/player/wbi/playurl?${wbi.sign({
-        if (bvid != null) 'bvid': bvid,
-        if (aid != null) 'avid': aid,
-        'cid': cid,
-        'qn': 127,
-        'fnval': 4048,
-        'fourk': 1,
-        'fnver': 0,
-      })}',
+      '/x/player/wbi/playurl?${wbi.sign({if (bvid != null) 'bvid': bvid, if (aid != null) 'avid': aid, 'cid': cid, 'qn': 127, 'fnval': 4048, 'fourk': 1, 'fnver': 0})}',
       cookie,
     );
     _throwIfError(play);
@@ -225,13 +246,22 @@ class BilibiliPlugin extends SitePlugin {
     if (formats.isEmpty) {
       throw const SitePluginException('B 站没有可用的视频流', retryable: false);
     }
+    final loginRecommended = bilibiliNeedsLoginForHigherQuality(
+      isLogin: isLogin,
+      acceptQuality: ((playData['accept_quality'] as List?) ?? const []).map(
+        _int,
+      ),
+      availableQualityIds: _availableQualityIds(playData),
+    );
 
     final title = (data['title'] as String?) ?? 'B 站视频';
     final part = (pageData['part'] as String?) ?? '';
-    final displayTitle =
-        pageCount > 1 && part.isNotEmpty ? '$title - $part' : title;
+    final displayTitle = pageCount > 1 && part.isNotEmpty
+        ? '$title - $part'
+        : title;
     final owner = (data['owner'] as Map?)?['name'] as String? ?? '';
-    final duration = (pageData['duration'] as num?)?.toInt() ??
+    final duration =
+        (pageData['duration'] as num?)?.toInt() ??
         (data['duration'] as num?)?.toInt() ??
         0;
 
@@ -248,11 +278,14 @@ class BilibiliPlugin extends SitePlugin {
       uploader: owner,
       thumbnail: pic,
       extractor: id,
-      videoId: pageCount > 1 ? '${bvid ?? 'av$aid'}_p${pageIndex + 1}' : (bvid ?? 'av$aid'),
+      videoId: pageCount > 1
+          ? '${bvid ?? 'av$aid'}_p${pageIndex + 1}'
+          : (bvid ?? 'av$aid'),
       formats: formats,
       subtitleLangs: _subtitleLangs(playData),
       playlistTitle: pageCount > 1 ? title : '',
       rawJson: data,
+      loginRecommended: loginRecommended,
     );
   }
 
@@ -330,13 +363,15 @@ class BilibiliPlugin extends SitePlugin {
         videoPath: videoPath,
         audioPath: audioPath,
         outputPath: request.outputPath,
-        onProgress: (p) => request.onProgress(DownloadProgress(
-          downloadedBytes: 0,
-          totalBytes: null,
-          speed: 0,
-          percent: 0.9 + p * 0.1,
-          stage: DownloadStage.merging,
-        )),
+        onProgress: (p) => request.onProgress(
+          DownloadProgress(
+            downloadedBytes: 0,
+            totalBytes: null,
+            speed: 0,
+            percent: 0.9 + p * 0.1,
+            stage: DownloadStage.merging,
+          ),
+        ),
       );
       return request.outputPath;
     } finally {
@@ -362,8 +397,10 @@ class BilibiliPlugin extends SitePlugin {
     if (kind == 'ep') return [await _parseBangumi(uri, await _cookieHeader())];
 
     final cookie = await _cookieHeader();
-    final seasonJson =
-        await _getJson('/pgc/view/web/season?season_id=$id', cookie);
+    final seasonJson = await _getJson(
+      '/pgc/view/web/season?season_id=$id',
+      cookie,
+    );
     _throwIfError(seasonJson);
     final result = seasonJson['result'] as Map<String, dynamic>?;
     if (result == null) {
@@ -413,10 +450,12 @@ class BilibiliPlugin extends SitePlugin {
     final raw = top.isNotEmpty
         ? top
         : ((result['sections'] as List?) ?? const <dynamic>[])
-            .whereType<Map>()
-            .expand((section) =>
-                (section['episodes'] as List?) ?? const <dynamic>[])
-            .toList();
+              .whereType<Map>()
+              .expand(
+                (section) =>
+                    (section['episodes'] as List?) ?? const <dynamic>[],
+              )
+              .toList();
     return raw
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
@@ -487,6 +526,13 @@ class BilibiliPlugin extends SitePlugin {
     if (formats.isEmpty) {
       throw const SitePluginException('该番剧没有可用的视频流（可能需要大会员）', retryable: false);
     }
+    final loginRecommended = bilibiliNeedsLoginForHigherQuality(
+      isLogin: bilibiliCookieHasLogin(cookie),
+      acceptQuality: ((playResult['accept_quality'] as List?) ?? const []).map(
+        _int,
+      ),
+      availableQualityIds: _availableQualityIds(playResult),
+    );
 
     final seasonTitle = (result['title'] as String?) ?? 'B 站番剧';
     final epNo = (ep['title'] as String?) ?? '';
@@ -510,27 +556,47 @@ class BilibiliPlugin extends SitePlugin {
       subtitleLangs: _subtitleLangs(playResult),
       playlistTitle: seasonTitle,
       rawJson: <String, dynamic>{'season': result, 'episode': ep},
+      loginRecommended: loginRecommended,
     );
   }
 
   // ==================== 解析辅助 ====================
+
+  /// 接口实际返回的视频流清晰度 id（DASH 取各视频轨 id，durl 取 quality）。
+  List<int> _availableQualityIds(Map<String, dynamic> playData) {
+    final dash = playData['dash'];
+    if (dash is Map<String, dynamic>) {
+      final ids = ((dash['video'] as List?) ?? const [])
+          .whereType<Map>()
+          .map((v) => _int(v['id']))
+          .where((q) => q > 0)
+          .toList();
+      if (ids.isNotEmpty) return ids;
+    }
+    final q = _int(playData['quality']);
+    return q > 0 ? [q] : const [];
+  }
 
   List<FormatOption> _buildFormats(
     Map<String, dynamic> playData,
     Map<String, dynamic> videoData,
     Map<String, dynamic> pageData,
   ) {
-    final duration = (pageData['duration'] as num?)?.toInt() ??
+    final duration =
+        (pageData['duration'] as num?)?.toInt() ??
         (videoData['duration'] as num?)?.toInt() ??
         ((playData['timelength'] as num?)?.toInt() ?? 0) ~/ 1000;
     final qNames = _qualityNames(playData);
 
     final dash = playData['dash'] as Map<String, dynamic>?;
     if (dash != null) {
-      final audios = ((dash['audio'] as List?) ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .toList()
-        ..sort((a, b) => _int(b['bandwidth']).compareTo(_int(a['bandwidth'])));
+      final audios =
+          ((dash['audio'] as List?) ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .toList()
+            ..sort(
+              (a, b) => _int(b['bandwidth']).compareTo(_int(a['bandwidth'])),
+            );
       if (audios.isEmpty) return const [];
 
       final audio = audios.first;
@@ -564,42 +630,46 @@ class BilibiliPlugin extends SitePlugin {
         ].where((e) => e.isNotEmpty).join(' ');
         final bw = _int(v['bandwidth']);
 
-        formats.add(FormatOption(
-          formatId: jsonEncode({
-            'v': videoUrl,
-            'a': audioUrl,
-            'bv': _streamBackup(v),
-            'ba': audioBackup,
-            'h': h,
-            'codec': codecId,
-            'duration': duration,
-          }),
-          label: label,
-          height: h,
-          ext: 'mp4',
-          needsMerge: true,
-          fileSize: _estimateSize(bw + audioBw, duration),
-          vbr: bw > 0 ? bw ~/ 1000 : null,
-          abr: audioBw > 0 ? audioBw ~/ 1000 : null,
-          fps: _intOrNull(v['frameRate'] ?? v['frame_rate']),
-        ));
+        formats.add(
+          FormatOption(
+            formatId: jsonEncode({
+              'v': videoUrl,
+              'a': audioUrl,
+              'bv': _streamBackup(v),
+              'ba': audioBackup,
+              'h': h,
+              'codec': codecId,
+              'duration': duration,
+            }),
+            label: label,
+            height: h,
+            ext: 'mp4',
+            needsMerge: true,
+            fileSize: _estimateSize(bw + audioBw, duration),
+            vbr: bw > 0 ? bw ~/ 1000 : null,
+            abr: audioBw > 0 ? audioBw ~/ 1000 : null,
+            fps: _intOrNull(v['frameRate'] ?? v['frame_rate']),
+          ),
+        );
       }
 
       if (audioUrl.isNotEmpty) {
-        formats.add(FormatOption(
-          formatId: jsonEncode({
-            'a': audioUrl,
-            'ba': audioBackup,
-            'audioOnly': true,
-            'duration': duration,
-          }),
-          label: 'MP3 音频',
-          height: 0,
-          ext: 'mp3',
-          audioOnly: true,
-          fileSize: _estimateSize(audioBw, duration),
-          abr: audioBw > 0 ? audioBw ~/ 1000 : null,
-        ));
+        formats.add(
+          FormatOption(
+            formatId: jsonEncode({
+              'a': audioUrl,
+              'ba': audioBackup,
+              'audioOnly': true,
+              'duration': duration,
+            }),
+            label: 'MP3 音频',
+            height: 0,
+            ext: 'mp3',
+            audioOnly: true,
+            fileSize: _estimateSize(audioBw, duration),
+            abr: audioBw > 0 ? audioBw ~/ 1000 : null,
+          ),
+        );
       }
       return formats;
     }
@@ -665,7 +735,9 @@ class BilibiliPlugin extends SitePlugin {
       for (var i = 0; i < 5; i++) {
         final req = http.Request('GET', current)..followRedirects = false;
         req.headers['User-Agent'] = _ua;
-        final resp = await client.send(req).timeout(const Duration(seconds: 15));
+        final resp = await client
+            .send(req)
+            .timeout(const Duration(seconds: 15));
         await resp.stream.drain<void>();
         final location = resp.headers['location'];
         if (location == null || location.isEmpty) break;
@@ -699,30 +771,33 @@ class BilibiliPlugin extends SitePlugin {
     }
   }
 
-  Future<BilibiliWbi> _fetchWbi(String cookie) async {
+  Future<({BilibiliWbi wbi, bool isLogin})> _fetchWbi(String cookie) async {
     final nav = await _getJson('/x/web-interface/nav', cookie);
     final data = nav['data'] as Map<String, dynamic>?;
+    final isLogin = data?['isLogin'] == true;
     final wbi = data?['wbi_img'] as Map<String, dynamic>?;
     final img = wbi?['img_url']?.toString() ?? '';
     final sub = wbi?['sub_url']?.toString() ?? '';
     if (img.isEmpty || sub.isEmpty) {
       throw const SitePluginException('无法获取 B 站 WBI key', retryable: false);
     }
-    return BilibiliWbi(imgUrl: img, subUrl: sub);
+    return (wbi: BilibiliWbi(imgUrl: img, subUrl: sub), isLogin: isLogin);
   }
 
   Future<Map<String, dynamic>> _getJson(String path, String cookie) async {
     final client = http.Client();
     try {
-      final resp = await client.get(
-        Uri.parse('$_api$path'),
-        headers: {
-          'User-Agent': _ua,
-          'Referer': _referer,
-          'Accept': 'application/json, text/plain, */*',
-          if (cookie.isNotEmpty) 'Cookie': cookie,
-        },
-      ).timeout(const Duration(seconds: 20));
+      final resp = await client
+          .get(
+            Uri.parse('$_api$path'),
+            headers: {
+              'User-Agent': _ua,
+              'Referer': _referer,
+              'Accept': 'application/json, text/plain, */*',
+              if (cookie.isNotEmpty) 'Cookie': cookie,
+            },
+          )
+          .timeout(const Duration(seconds: 20));
       if (resp.statusCode != 200) {
         throw SitePluginException(
           'B 站接口 HTTP ${resp.statusCode}（可能被风控）',
@@ -777,7 +852,8 @@ class BilibiliPlugin extends SitePlugin {
     throw SitePluginException(
       friendly,
       retryable: code >= 500 || code == -1,
-      requiresLogin: code == -401 ||
+      requiresLogin:
+          code == -401 ||
           code == -403 ||
           code == -412 ||
           code == -101 ||
@@ -818,15 +894,17 @@ class BilibiliPlugin extends SitePlugin {
           chunkSizeBytes: chunkMb * 1024 * 1024,
           shouldCancel: shouldCancel,
           onProgress: (downloaded, total, speed) {
-            onProgress(DownloadProgress(
-              downloadedBytes: downloaded,
-              totalBytes: total,
-              speed: speed,
-              percent: total != null && total > 0
-                  ? (downloaded / total).clamp(0.0, 1.0)
-                  : null,
-              stage: stage,
-            ));
+            onProgress(
+              DownloadProgress(
+                downloadedBytes: downloaded,
+                totalBytes: total,
+                speed: speed,
+                percent: total != null && total > 0
+                    ? (downloaded / total).clamp(0.0, 1.0)
+                    : null,
+                stage: stage,
+              ),
+            );
           },
         );
         return;
@@ -847,13 +925,14 @@ class BilibiliPlugin extends SitePlugin {
         req.headers['Referer'] = _referer;
         if (cookie.isNotEmpty) req.headers['Cookie'] = cookie;
 
-        final resp = await client.send(req).timeout(const Duration(seconds: 30));
+        final resp = await client
+            .send(req)
+            .timeout(const Duration(seconds: 30));
         if (resp.statusCode != 200) {
           lastError = SitePluginException(
             'B 站下载失败 HTTP ${resp.statusCode}',
             retryable: resp.statusCode >= 500,
-            requiresLogin:
-                resp.statusCode == 403 || resp.statusCode == 412,
+            requiresLogin: resp.statusCode == 403 || resp.statusCode == 412,
           );
           continue;
         }
@@ -870,13 +949,15 @@ class BilibiliPlugin extends SitePlugin {
             sink.add(chunk);
             downloaded += chunk.length;
             final elapsed = sw.elapsedMilliseconds / 1000.0;
-            onProgress(DownloadProgress(
-              downloadedBytes: downloaded,
-              totalBytes: total,
-              speed: elapsed > 0 ? downloaded / elapsed : 0,
-              percent: total != null && total > 0 ? downloaded / total : null,
-              stage: stage,
-            ));
+            onProgress(
+              DownloadProgress(
+                downloadedBytes: downloaded,
+                totalBytes: total,
+                speed: elapsed > 0 ? downloaded / elapsed : 0,
+                percent: total != null && total > 0 ? downloaded / total : null,
+                stage: stage,
+              ),
+            );
           }
           await sink.flush();
           await sink.close();

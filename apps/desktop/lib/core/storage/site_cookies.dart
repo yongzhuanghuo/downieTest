@@ -9,10 +9,16 @@ import 'package:path/path.dart' as p;
 import 'settings_storage.dart';
 import 'site_registry.dart';
 
-/// 站点登录 Cookie 存储（按站点 id 分文件）
+/// 站点登录 Cookie 统一层（唯一持久化存储：`cookies/{siteId}.txt`）
 ///
-/// 登录弹窗抓到的 cookie 写成 Netscape 格式 cookies/{siteId}.txt，
-/// yt-dlp 下载时把所有文件 `--cookies` 传进去，按域名自动匹配对应站的 cookie。
+/// 设计：
+/// - 登录弹窗抓到的 Cookie 统一写成 Netscape 格式 `cookies/{siteId}.txt`；
+/// - 站点 HTTP 插件统一通过 [loadCookieHeader] / [loadCookieHeaderForUrl]
+///   读取（域名过滤、去重、过期过滤都在这里做）；
+/// - yt-dlp 只接受单个 `--cookies` 文件，所以 [prepareYtDlpCookieFile]
+///   从同一份存储过滤合并出一个临时副本（只是子进程适配层，不保存状态）；
+/// - 各站点的登录态判断规则统一放在 [siteLoginCookieNames] /
+///   [hasSiteLoginCookies]，登录弹窗和解析逻辑共用。
 class SiteCookies {
   SiteCookies._();
 
@@ -134,6 +140,51 @@ class SiteCookies {
     }
   }
 
+  /// 各站点真正的登录态 Cookie 名称（全部小写，值非空才算已登录）。
+  ///
+  /// B 站游客页也会带 sid / b_lsid 等，抖音游客页也有大量 sid_guard 之类，
+  /// 不能再用 "名字里含 sid/session" 的通用关键词，否则未登录也会被误判。
+  static const Map<String, Set<String>> siteLoginCookieNames = {
+    'youtube': {'sid', 'login_info', '__secure-1psid', '__secure-3psid'},
+    'douyin': {'sessionid', 'sessionid_ss'},
+    'bilibili': {'sessdata'},
+    'xiaohongshu': {'web_session'},
+    'kuaishou': {'passtoken', 'kuaishou.web.cp.api_st'},
+    'weibo': {'sub', 'subp'},
+    'twitter': {'auth_token'},
+    'vimeo': {'vimeo'},
+    'twitch': {'auth-token'},
+    'instagram': {'sessionid', 'ds_user_id'},
+    'tiktok': {'sessionid', 'sessionid_ss'},
+  };
+
+  /// 按站点规则判断 Cookie 列表里是否存在有效登录态。
+  ///
+  /// 已知站点只认关键登录 Cookie；未知站点才回退到通用关键词。
+  @visibleForTesting
+  static bool hasSiteLoginCookies(
+    String siteId,
+    Iterable<({String name, String value})> cookies,
+  ) {
+    final expected = siteLoginCookieNames[siteId];
+    if (expected != null) {
+      return cookies.any(
+        (c) =>
+            expected.contains(c.name.toLowerCase()) &&
+            c.value.trim().isNotEmpty,
+      );
+    }
+    return cookies.any((c) {
+      final n = c.name.toLowerCase();
+      final v = c.value.trim();
+      if (v.isEmpty) return false;
+      return n.contains('session') ||
+          n.contains('sid') ||
+          n.contains('sess') ||
+          n.contains('login');
+    });
+  }
+
   /// 把 webview 抓到的 cookie 写成 Netscape 格式
   static Future<void> saveCookies(String siteId, List<Cookie> cookies) async {
     final buf = StringBuffer();
@@ -183,24 +234,53 @@ class SiteCookies {
     return removed;
   }
 
+  /// 把 Netscape Cookie 文本解析成 HTTP `Cookie` 头。
+  ///
+  /// 统一处理 `#HttpOnly_`、过期时间（`expiry > 0 && <= now` 丢弃）和空值，
+  /// 供站点插件直连请求使用。
+  @visibleForTesting
+  static String cookieHeaderFromNetscape(String content, {DateTime? now}) {
+    final nowSec = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
+    final parts = <String>[];
+    for (final raw in content.split('\n')) {
+      final line = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
+      if (line.trim().isEmpty) continue;
+      final httpOnly = line.startsWith('#HttpOnly_');
+      if (!httpOnly && line.startsWith('#')) continue;
+      final fields = line.split('\t');
+      if (fields.length < 7) continue;
+      final expiry = int.tryParse(fields[4]) ?? 0;
+      if (expiry > 0 && expiry <= nowSec) continue;
+      final name = fields[5].trim();
+      final value = fields[6].trim();
+      if (name.isEmpty || value.isEmpty) continue;
+      parts.add('$name=$value');
+    }
+    return parts.join('; ');
+  }
+
+  /// 判断 HTTP Cookie 头里是否包含该站点的登录态 Cookie。
+  @visibleForTesting
+  static bool cookieHeaderHasSiteLogin(String siteId, String header) {
+    final cookies = <({String name, String value})>[];
+    for (final part in header.split(';')) {
+      final idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      cookies.add((
+        name: part.substring(0, idx).trim(),
+        value: part.substring(idx + 1).trim(),
+      ));
+    }
+    return hasSiteLoginCookies(siteId, cookies);
+  }
+
   /// 读取某站点 cookie 文件，拼成 HTTP `Cookie` 头。
   /// 没有文件或解析失败返回空字符串；插件直接发 HTTP 请求时用。
   static Future<String> loadCookieHeader(String siteId) async {
     try {
       final f = await cookieFile(siteId);
       if (!await f.exists()) return '';
-      final lines = await f.readAsLines();
-      final parts = <String>[];
-      for (final line in lines) {
-        if (line.isEmpty || line.startsWith('#')) continue;
-        final fields = line.split('\t');
-        if (fields.length < 7) continue;
-        final name = fields[5].trim();
-        final value = fields[6].trim();
-        if (name.isEmpty) continue;
-        parts.add('$name=$value');
-      }
-      return parts.join('; ');
+      return cookieHeaderFromNetscape(await f.readAsString());
     } catch (_) {
       return '';
     }
@@ -218,11 +298,22 @@ class SiteCookies {
     return null;
   }
 
-  /// 读取与 URL 匹配的站点 cookie 头；没有登录态返回空字符串。
+  /// 读取与 URL 匹配的 Cookie 头。
+  ///
+  /// 与 yt-dlp 走同一套过滤/合并规则：优先该站点自己的 cookie 文件，
+  /// 没有时从其它文件中筛选该域名 Cookie；未知站点也能按域名匹配。
   static Future<String> loadCookieHeaderForUrl(String url) async {
-    final site = siteForUrl(url);
-    if (site == null) return '';
-    return loadCookieHeader(site.id);
+    final paths = await allCookieFilePaths();
+    if (paths.isEmpty) return '';
+    final files = <String, String>{};
+    for (final path in paths) {
+      try {
+        files[path] = await File(path).readAsString();
+      } catch (_) {}
+    }
+    final merged = mergeNetscapeCookiesForUrl(url, files);
+    if (merged.isEmpty) return '';
+    return cookieHeaderFromNetscape(merged);
   }
 
   static int _ytdlpCookieSeq = 0;
@@ -302,6 +393,10 @@ class SiteCookies {
   }
 
   /// 为一次 yt-dlp 调用准备合并后的临时 cookie 文件；没有可用 cookie 返回 null。
+  ///
+  /// 持久 Cookie 始终只在 `cookies/*.txt`；这里写出的临时文件只是给
+  /// yt-dlp 的 `--cookies` 参数用的快照，避免 yt-dlp 回写污染原文件，
+  /// 也避免多站点文件互相覆盖。
   static Future<String?> prepareYtDlpCookieFile(
     String url, {
     List<String>? paths,

@@ -138,6 +138,21 @@ class ParseNotifier extends StateNotifier<ParseState> {
     if (plugin != null) {
       try {
         final info = await plugin.parse(target);
+        if (info.loginRecommended &&
+            autoLogin &&
+            !loginAttempted &&
+            !SettingsStorage.instance.current.disableLoginDialogs &&
+            !SettingsStorage.instance.current.automatedMode) {
+          // B 站等站点未登录也能解析，但只给 480P；先弹登录框，登录后重试拿
+          // 高清格式；用户关闭登录框则保留当前低清结果继续入队。
+          debugPrint('[解析] ${plugin.displayName} 未登录，提示登录获取高清画质');
+          state = ParseState(status: ParseStatus.success, videoInfo: info);
+          final loggedIn = await promptSiteLogin(target, error: '登录后可下载更高画质');
+          if (loggedIn) {
+            await _doParse(url, autoLogin: false, loginAttempted: true);
+            return;
+          }
+        }
         state = ParseState(status: ParseStatus.success, videoInfo: info);
         // 插件成功就是最终结果，不能再落到下面的通用 HTML / yt-dlp 兜底，
         // 否则兜底超时会覆盖掉已经成功的解析（B 站 2026-11 的回归）。

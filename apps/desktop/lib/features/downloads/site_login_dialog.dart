@@ -84,6 +84,7 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
   bool _saving = false;
   bool _closing = false;
   bool _loginDetected = false;
+  String? _loginHint;
   bool _webView2Missing = false;
   bool _pageLoading = true;
   InAppWebViewController? _controller;
@@ -101,7 +102,14 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
   bool _reloadedAfterLogin = false;
   String _currentPageUrl = '';
 
-  String get _loginUrl => widget.initialUrl ?? widget.site.loginUrl;
+  String get _loginUrl {
+    // B 站视频页在窄窗口下登录入口不明显，直接打开扫码登录页，
+    // 登录完成后再保存 Cookie 并重试解析。
+    if (widget.site.id == 'bilibili') {
+      return 'https://passport.bilibili.com/login';
+    }
+    return widget.initialUrl ?? widget.site.loginUrl;
+  }
 
   /// 抖音等站点会按 UA 返回不同的登录页；用桌面 Chrome UA 才能出现
   /// 短信/扫码等完整控件。
@@ -303,14 +311,21 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
         }
         return;
       }
-      // Downie 的登录窗只要页面有 Cookie 就允许点 Done（“Consider Logged In”），
-      // 不强制要求识别到登录态 cookie。YouTube 的 bot 检查页就是这种情况：
-      // 没登录但已有访客 Cookie，直接用这些 Cookie 重试往往就能过。
       final hasLogin = _hasLoginCookie(cookies);
       if (!hasLogin) {
-        debugPrint(
-          '[登录] 没发现登录 cookie，但已有 ${cookies.length} 条站点 cookie，按 Downie 行为继续',
-        );
+        // 所有站点统一要求检测到真正的登录 Cookie 才允许完成；未登录
+        // 时保存游客 Cookie 只会让解析继续失败或拿到低清。
+        debugPrint('[登录] ${widget.site.name} 尚未检测到登录态，保持登录窗口');
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _loginDetected = false;
+            _loginHint = '请先在网页中完成 ${widget.site.name} 登录，再点 ✓';
+          });
+          _showHint('还没有检测到登录态，请先完成登录再点 ✓');
+          _startLoginPolling();
+        }
+        return;
       }
       await SiteCookies.saveCookies(widget.site.id, cookies);
       if (widget.site.id == 'youtube') {
@@ -380,7 +395,7 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
     }
   }
 
-  /// 定时检测页面是否已登录，登录后解锁「完成登录」按钮
+  /// 定时检测页面是否已登录，检测到后显示「完成登录」✓ 按钮
   void _startLoginPolling() {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(
@@ -389,10 +404,7 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
     );
   }
 
-  /// 抓 cookie 判断是否有登录态 / 是否已有站点 Cookie。
-  ///
-  /// Downie 的按钮在「Has Cookie」时就会解锁；我们同样让有 Cookie 就能点，
-  /// 不要求一定识别到 session/sid 这类登录态。
+  /// 抓 cookie 判断是否已有真实登录态。
   Future<void> _detectLogin() async {
     if (_loginDetected || _saving) return;
     final c = _controller;
@@ -402,7 +414,10 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
       final hasLogin = _hasLoginCookie(cookies);
       if (!mounted) return;
       if (hasLogin && !_loginDetected) {
-        setState(() => _loginDetected = true);
+        setState(() {
+          _loginDetected = true;
+          _loginHint = null;
+        });
         debugPrint('[登录] ✅ 检测到登录态');
         _pollTimer?.cancel();
         _startDouyinCapture();
@@ -413,15 +428,12 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
     }
   }
 
-  /// 判断 cookie 里是否有登录态（抖音 sessionid / YouTube SID / B站 SESSDATA 等）
+  /// 判断 cookie 里是否有登录态（按站点规则匹配关键登录 Cookie）。
   bool _hasLoginCookie(List<Cookie> cookies) {
-    return cookies.any((c) {
-      final n = c.name.toLowerCase();
-      return n.contains('session') ||
-          n.contains('sid') ||
-          n.contains('sess') ||
-          n.contains('login');
-    });
+    return SiteCookies.hasSiteLoginCookies(
+      widget.site.id,
+      cookies.map((c) => (name: c.name, value: c.value ?? '')),
+    );
   }
 
   void _showHint(String message) {
@@ -895,9 +907,9 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
       builder: (ctx) => AlertDialog(
         title: const Text('登录浏览器'),
         content: const Text(
-          '在打开的网页里完成登录或验证码。页面有 Cookie 后，右上角的 ✓ 就会变绿；'
-          '即使站点没检测到登录，也可以点它保存当前 Cookie 并继续'
-          '（与 Downie 的 Consider Logged In 一致）。',
+          '在打开的网页里完成登录或验证码。只有检测到该站点真正的登录 Cookie 后，'
+          '右上角才会出现 ✓；点 ✓ 保存登录状态并继续。'
+          '未登录时不会保存游客 Cookie。',
         ),
         actions: [
           TextButton(
@@ -922,7 +934,7 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
         ? AppTokens.textSecondary
         : AppTokens.textSecondaryLight;
     final host = Uri.tryParse(widget.site.loginUrl)?.host ?? widget.site.name;
-    // 与 Downie 一致：勾始终可点；没 Cookie 时点击会提示等待，而不是灰掉。
+    // 只有检测到真正的登录 Cookie 后才显示 ✓。
     final canFinish = !_saving && !_webView2Missing;
     final screen = MediaQuery.sizeOf(context);
     final width = (screen.width - 24).clamp(560.0, 1120.0).toDouble();
@@ -979,7 +991,7 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         Tooltip(
-                          message: '登录完成或页面已有 Cookie 后，点右上角 ✓ 保存并继续',
+                          message: '检测到登录态后，点右上角 ✓ 保存并继续',
                           child: InkWell(
                             borderRadius: BorderRadius.circular(8),
                             onTap: () => _showLoginInfo(context),
@@ -1014,11 +1026,22 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
                     ),
                     const SizedBox(width: AppSpacing.md),
                   ],
-                  _LoginCheckButton(
-                    enabled: canFinish,
-                    saving: _saving,
-                    onTap: _finish,
-                  ),
+                  if (!_loginDetected)
+                    Flexible(
+                      child: Text(
+                        _loginHint ?? '请先登录 ${widget.site.name}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(fontSize: 11, color: secondary),
+                      ),
+                    )
+                  else
+                    _LoginCheckButton(
+                      enabled: canFinish,
+                      saving: _saving,
+                      onTap: _finish,
+                    ),
                   if (!Platform.isMacOS) ...[
                     const SizedBox(width: AppSpacing.sm),
                     IconButton(
@@ -1151,7 +1174,7 @@ class _LoginCheckButton extends StatelessWidget {
         ? Colors.white
         : (dark ? AppTokens.textTertiary : AppTokens.textTertiaryLight);
     return Tooltip(
-      message: enabled ? '完成登录（已有 Cookie 即可继续）' : '页面加载后可用',
+      message: enabled ? '完成登录（已检测到登录态）' : '请先完成登录',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: enabled ? onTap : null,
