@@ -17,7 +17,7 @@ class AppBrand {
   static const String logoAsset = 'assets/logo.png';
 
   /// 正式购买页。为空时试用窗口不显示「立即购买」按钮。
-  static const String purchaseUrl = '';
+  static const String purchaseUrl = 'https://www.downle.com.cn/buy.html';
 
   static const String privacyNote =
       '$name 的解析和下载在本地完成。只有授权校验、版本检查和主动发送的反馈会联网。'

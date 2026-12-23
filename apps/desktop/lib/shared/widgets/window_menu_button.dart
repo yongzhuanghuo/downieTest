@@ -19,6 +19,7 @@ import '../../features/help/support_dialog.dart';
 import '../../features/history/history_window.dart';
 import '../../features/license/license_actions.dart';
 import '../../features/license/license_provider.dart';
+import '../../features/license/purchase_launcher.dart';
 import '../../features/preferences/preferences_window.dart';
 import '../branding/app_brand.dart';
 import '../theme/design_tokens.dart';
@@ -179,6 +180,11 @@ class _WindowMenuButtonState extends ConsumerState<WindowMenuButton> {
                 unawaited(confirmAndDeactivateLicense(context, ref)),
           ),
         ] else ...[
+          _item(
+            '购买 ${AppBrand.name}…',
+            icon: Icons.shopping_bag_outlined,
+            onTap: () => unawaited(openPurchasePage(context, ref)),
+          ),
           _item(
             trialLabel,
             icon: Icons.hourglass_bottom,

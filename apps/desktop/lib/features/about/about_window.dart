@@ -10,6 +10,7 @@ import '../../shared/routes/navigator_key.dart';
 import '../../shared/widgets/window_panel.dart';
 import '../help/support_dialog.dart';
 import '../license/license_provider.dart';
+import '../license/purchase_launcher.dart';
 
 /// Downie 式关于窗口：图标、名称、版本号/编译号、授权状态。
 ///
@@ -146,6 +147,20 @@ class _AboutWindowState extends ConsumerState<AboutWindow> {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              if (!isPro && AppBrand.purchaseUrl.isNotEmpty) ...[
+                TextButton.icon(
+                  onPressed: () async {
+                    await openPurchasePage(context, ref);
+                  },
+                  icon: Icon(
+                    Icons.shopping_bag_outlined,
+                    size: 16,
+                    color: secondary,
+                  ),
+                  label: const Text('购买许可证'),
+                ),
+                const SizedBox(width: 12),
+              ],
               TextButton.icon(
                 onPressed: _openSupport,
                 icon: Icon(

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/license/license_provider.dart';
+import '../../features/license/purchase_launcher.dart';
 import '../../features/license/recover_dialog.dart';
 import '../../features/help/support_dialog.dart';
 import '../../shared/branding/app_brand.dart';
@@ -229,7 +230,9 @@ class _MacTrialLockScreenState extends ConsumerState<MacTrialLockScreen> {
             if (canBuy) ...[
               _SecondaryButton(
                 label: '立即购买',
-                onTap: () {},
+                onTap: () async {
+                  await openPurchasePage(context, ref);
+                },
               ),
               const SizedBox(width: 10),
             ],

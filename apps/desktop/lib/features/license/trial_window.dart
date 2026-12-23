@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/license/license_client.dart';
 import '../../shared/branding/app_brand.dart';
@@ -9,6 +8,7 @@ import '../../shared/theme/design_tokens.dart';
 import '../../shared/widgets/window_panel.dart';
 import '../help/support_dialog.dart';
 import 'license_provider.dart';
+import 'purchase_launcher.dart';
 import 'recover_dialog.dart';
 
 /// Downie 式试用窗口。
@@ -275,7 +275,7 @@ class _TrialWindowState extends ConsumerState<TrialWindow> {
             if (AppBrand.purchaseUrl.isNotEmpty)
               TextButton(
                 onPressed: () async {
-                  await launchUrl(Uri.parse(AppBrand.purchaseUrl));
+                  await openPurchasePage(context, ref);
                 },
                 child: const Text('立即购买'),
               ),

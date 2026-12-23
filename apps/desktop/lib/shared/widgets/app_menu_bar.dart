@@ -19,6 +19,7 @@ import '../../features/help/support_dialog.dart';
 import '../../features/history/history_window.dart';
 import '../../features/license/license_actions.dart';
 import '../../features/license/license_provider.dart';
+import '../../features/license/purchase_launcher.dart';
 import '../../features/preferences/preferences_window.dart';
 import '../../core/version/version_check.dart';
 import '../branding/app_brand.dart';
@@ -82,6 +83,10 @@ class AppMenuBar extends ConsumerWidget {
               onSelected: () => _deactivate(ref),
             ),
           ] else ...[
+            PlatformMenuItem(
+              label: '购买 ${AppBrand.name}…',
+              onSelected: () => _openPurchase(ref),
+            ),
             PlatformMenuItem(
               label: trialLabel,
               onSelected: _openLicense,
@@ -262,6 +267,11 @@ class AppMenuBar extends ConsumerWidget {
   void _openLicense() {
     final ctx = _ctx;
     if (ctx != null) unawaited(showLicenseFlow(ctx));
+  }
+
+  void _openPurchase(WidgetRef ref) {
+    final ctx = _ctx;
+    if (ctx != null) unawaited(openPurchasePage(ctx, ref));
   }
 
   void _openActivation() {
