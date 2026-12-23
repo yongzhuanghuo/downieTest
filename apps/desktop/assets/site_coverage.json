@@ -2,10 +2,10 @@
  "generatedFrom": "Downie 4 v4.13.3 + yt-dlp 2026.07.04",
  "total": 786,
  "counts": {
-  "native": 9,
-  "native_partial": 0,
-  "ytdlp": 299,
-  "generic": 472,
+  "native": 10,
+  "native_partial": 1,
+  "ytdlp": 305,
+  "generic": 464,
   "drm": 6
  },
  "sites": [
@@ -56,10 +56,7 @@
    "ytdlpExtractors": [
     "TikTok",
     "tiktok:collection",
-    "tiktok:effect (CURRENTLY BROKEN)",
     "tiktok:live",
-    "tiktok:sound (CURRENTLY BROKEN)",
-    "tiktok:tag (CURRENTLY BROKEN)",
     "tiktok:user"
    ],
    "notes": "2026-10-31 样本解析通过"
@@ -149,6 +146,36 @@
    "notes": ""
   },
   {
+   "site": "Xiaohongshu",
+   "className": "XiaohongshuDownloader",
+   "domains": [
+    "https://www.xiaohongshu.com"
+   ],
+   "status": "native",
+   "statusLabel": "原生插件",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "XiaoHongShu"
+   ],
+   "notes": "小红书笔记原生插件（og:video 直链，含 xhslink 短链）"
+  },
+  {
+   "site": "QQ",
+   "className": "QQDownloader",
+   "domains": [
+    "http://v.qq.com",
+    "http://ke.qq.com",
+    "https://v.qq.com"
+   ],
+   "status": "native_partial",
+   "statusLabel": "原生插件（部分）",
+   "verified": true,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "腾讯视频原生插件（v.qq.com）；2026-12-23 实测 720P 下载通过；ke.qq.com 待验证"
+  },
+  {
    "site": "AbemaTV",
    "className": "AbemaTVDownloader",
    "domains": [],
@@ -176,21 +203,6 @@
    "ytdlpExtractors": [
     "bbc"
    ],
-   "notes": ""
-  },
-  {
-   "site": "CBS",
-   "className": "CBSDownloader",
-   "domains": [
-    "http://www.cbs.com",
-    "https://can.cbs.com",
-    "https://www.cbs.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P0",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -276,10 +288,24 @@
    "ytdlpExtractors": [
     "Instagram",
     "instagram:story",
-    "instagram:tag",
-    "instagram:user (CURRENTLY BROKEN)"
+    "instagram:tag"
    ],
    "notes": "2026-10-31 样本解析通过"
+  },
+  {
+   "site": "JWPlayer",
+   "className": "JWPlayerDownloader",
+   "domains": [
+    "https://cdn.jwplayer.com"
+   ],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": true,
+   "priority": "P0",
+   "ytdlpExtractors": [
+    "JWPlatform"
+   ],
+   "notes": "generic/base；2026-10-31 样本解析通过"
   },
   {
    "site": "Kakao",
@@ -681,6 +707,20 @@
    "notes": ""
   },
   {
+   "site": "AcastEmbed",
+   "className": "AcastEmbedDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "acast",
+    "acast:channel"
+   ],
+   "notes": ""
+  },
+  {
    "site": "AcFun",
    "className": "AcFunDownloader",
    "domains": [
@@ -692,7 +732,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "AcFunVideo"
+   ],
    "notes": ""
   },
   {
@@ -709,27 +751,25 @@
    "notes": ""
   },
   {
-   "site": "Adobe",
-   "className": "AdobeDownloader",
-   "domains": [
-    "http://tv.adobe.com",
-    "https://www-ccv.adobe.io",
-    "http://video.tv.adobe.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "AdultSwim",
    "className": "AdultSwimDownloader",
    "domains": [
     "http://www.adultswim.com",
     "https://www.adultswim.com"
    ],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "AdultSwim"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "AdultSwimVideo",
+   "className": "AdultSwimVideoDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
@@ -841,7 +881,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "ARDMediathek"
+   ],
    "notes": ""
   },
   {
@@ -854,7 +896,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "YleAreena"
+   ],
    "notes": ""
   },
   {
@@ -871,14 +915,16 @@
    "notes": ""
   },
   {
-   "site": "Artv",
-   "className": "ArtvDownloader",
+   "site": "ArteTVVideos",
+   "className": "ArteTVVideosDownloader",
    "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "ArteTV"
+   ],
    "notes": ""
   },
   {
@@ -898,21 +944,6 @@
    "notes": ""
   },
   {
-   "site": "ATV",
-   "className": "ATVDownloader",
-   "domains": [
-    "http://atv.at",
-    "https://www.alphatv.gr",
-    "http://www.documaniatv.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "Baidu",
    "className": "BaiduDownloader",
    "domains": [
@@ -924,7 +955,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "BaiduVideo"
+   ],
    "notes": ""
   },
   {
@@ -943,6 +976,19 @@
     "Bandcamp:album",
     "Bandcamp:user",
     "Bandcamp:weekly"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "BBCVideos",
+   "className": "BBCVideosDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "bbc"
    ],
    "notes": ""
   },
@@ -1009,6 +1055,58 @@
    "notes": ""
   },
   {
+   "site": "BilibiliCool",
+   "className": "BilibiliCoolDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "BiliBili"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "BilibiliInternational",
+   "className": "BilibiliInternationalDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "BiliBili"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "BilibiliMovie",
+   "className": "BilibiliMovieDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "BiliBili"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "BilibiliNew",
+   "className": "BilibiliNewDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "BiliBili"
+   ],
+   "notes": ""
+  },
+  {
    "site": "BitChute",
    "className": "BitChuteDownloader",
    "domains": [
@@ -1022,19 +1120,6 @@
    "ytdlpExtractors": [
     "BitChute"
    ],
-   "notes": ""
-  },
-  {
-   "site": "Blogger",
-   "className": "BloggerDownloader",
-   "domains": [
-    "https://www.blogger.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -1081,21 +1166,6 @@
    "ytdlpExtractors": [
     "Box"
    ],
-   "notes": ""
-  },
-  {
-   "site": "BR",
-   "className": "BRDownloader",
-   "domains": [
-    "https://lbry.tv",
-    "https://www.br.de",
-    "http://sfdebris.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -1161,6 +1231,19 @@
     "cbsnews:embed",
     "cbsnews:live",
     "cbsnews:livevideo"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "CCTVSports",
+   "className": "CCTVSportsDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "CCTV"
    ],
    "notes": ""
   },
@@ -1240,20 +1323,6 @@
    "ytdlpExtractors": [
     "Clyp"
    ],
-   "notes": ""
-  },
-  {
-   "site": "CNET",
-   "className": "CNETDownloader",
-   "domains": [
-    "http://www.cnet.com",
-    "https://www.cnet.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -1415,32 +1484,29 @@
    "notes": ""
   },
   {
-   "site": "Daum",
-   "className": "DaumDownloader",
-   "domains": [
-    "https://kamp.daum.net",
-    "https://kakaotv.daum.net"
-   ],
+   "site": "DouyinLive",
+   "className": "DouyinLiveDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "Douyin"
+   ],
    "notes": ""
   },
   {
-   "site": "Discovery",
-   "className": "DiscoveryDownloader",
-   "domains": [
-    "https://api.discovery.com",
-    "https://www.discoverygo.com",
-    "http://science.discovery.com"
-   ],
+   "site": "DouyinMusic",
+   "className": "DouyinMusicDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "Douyin"
+   ],
    "notes": ""
   },
   {
@@ -1454,7 +1520,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "DouyuTV"
+   ],
    "notes": ""
   },
   {
@@ -1469,7 +1537,12 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "drtv",
+    "drtv:live",
+    "drtv:season",
+    "drtv:series"
+   ],
    "notes": ""
   },
   {
@@ -1505,21 +1578,6 @@
    "notes": ""
   },
   {
-   "site": "DTU",
-   "className": "DTUDownloader",
-   "domains": [
-    "https://video.dtu.dk",
-    "http://www.godtube.com",
-    "http://www.redtube.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "Dumpert",
    "className": "DumpertDownloader",
    "domains": [
@@ -1536,20 +1594,6 @@
    "notes": ""
   },
   {
-   "site": "DW",
-   "className": "DWDownloader",
-   "domains": [
-    "http://www.dw.de",
-    "http://www.dw.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "EggHead",
    "className": "EggHeadDownloader",
    "domains": [],
@@ -1561,20 +1605,6 @@
     "egghead:course",
     "egghead:lesson"
    ],
-   "notes": ""
-  },
-  {
-   "site": "EITB",
-   "className": "EITBDownloader",
-   "domains": [
-    "https://mam.eitb.eus",
-    "https://www.eitb.eus"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -1606,21 +1636,6 @@
    "ytdlpExtractors": [
     "Eporner"
    ],
-   "notes": ""
-  },
-  {
-   "site": "ERT",
-   "className": "ERTDownloader",
-   "domains": [
-    "http://overthumbs.com",
-    "http://www.dumpert.nl",
-    "https://www.dumpert.nl"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -1740,6 +1755,20 @@
    "notes": ""
   },
   {
+   "site": "FranceTVEmbed",
+   "className": "FranceTVEmbedDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "francetv",
+    "francetv:site"
+   ],
+   "notes": ""
+  },
+  {
    "site": "FrontendMasters",
    "className": "FrontendMastersDownloader",
    "domains": [],
@@ -1809,7 +1838,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "GetCourseRu"
+   ],
    "notes": ""
   },
   {
@@ -1830,19 +1861,6 @@
    "notes": ""
   },
   {
-   "site": "GodTube",
-   "className": "GodTubeDownloader",
-   "domains": [
-    "http://www.godtube.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "HGTV",
    "className": "HGTVDownloader",
    "domains": [
@@ -1853,7 +1871,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "HGTVUsa"
+   ],
    "notes": ""
   },
   {
@@ -1872,19 +1892,6 @@
     "history:player",
     "history:topic"
    ],
-   "notes": ""
-  },
-  {
-   "site": "HotNewHipHop",
-   "className": "HotNewHipHopDownloader",
-   "domains": [
-    "http://www.hotnewhiphop.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -1933,7 +1940,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "IGNVideo"
+   ],
    "notes": ""
   },
   {
@@ -1971,6 +1980,19 @@
    "notes": ""
   },
   {
+   "site": "InaEmbed",
+   "className": "InaEmbedDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Ina"
+   ],
+   "notes": ""
+  },
+  {
    "site": "Indavideo",
    "className": "IndavideoDownloader",
    "domains": [
@@ -1981,7 +2003,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "IndavideoEmbed"
+   ],
    "notes": ""
   },
   {
@@ -2015,20 +2039,6 @@
    "notes": ""
   },
   {
-   "site": "IOL",
-   "className": "IOLDownloader",
-   "domains": [
-    "http://www.iol.pt",
-    "http://www.tvi.iol.pt"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "IPrima",
    "className": "IPrimaDownloader",
    "domains": [
@@ -2056,7 +2066,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "iqiyi"
+   ],
    "notes": ""
   },
   {
@@ -2067,6 +2079,45 @@
     "https://www.iqiyi.com",
     "http://pps.m.iqiyi.com"
    ],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "iqiyi"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "IqiyiAlt",
+   "className": "IqiyiAltDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "iqiyi"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "IqiyiConfiguration",
+   "className": "IqiyiConfigurationDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "iqiyi"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "IqiyiSports",
+   "className": "IqiyiSportsDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
@@ -2160,16 +2211,55 @@
    "notes": ""
   },
   {
-   "site": "KelbyOne",
-   "className": "KelbyOneDownloader",
-   "domains": [
-    "https://members.kelbyone.com"
-   ],
+   "site": "JWPlayerBase",
+   "className": "JWPlayerBaseDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "JWPlatform"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "KalturaBase",
+   "className": "KalturaBaseDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Kaltura"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "KalturaConcrete",
+   "className": "KalturaConcreteDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Kaltura"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "KalturaEmbedFrame",
+   "className": "KalturaEmbedFrameDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Kaltura"
+   ],
    "notes": ""
   },
   {
@@ -2193,6 +2283,23 @@
    "notes": ""
   },
   {
+   "site": "KickBase",
+   "className": "KickBaseDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "kick:clip",
+    "kick:clips",
+    "kick:live",
+    "kick:videos",
+    "kick:vod"
+   ],
+   "notes": ""
+  },
+  {
    "site": "La7",
    "className": "La7Downloader",
    "domains": [],
@@ -2200,7 +2307,11 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "la7.it",
+    "la7.it:pod:episode",
+    "la7.it:podcast"
+   ],
    "notes": ""
   },
   {
@@ -2216,21 +2327,6 @@
    "ytdlpExtractors": [
     "LCI"
    ],
-   "notes": ""
-  },
-  {
-   "site": "Letv",
-   "className": "LetvDownloader",
-   "domains": [
-    "http://www.letv.com",
-    "http://yuntv.letv.com",
-    "http://api.letvcloud.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -2279,17 +2375,6 @@
    "notes": ""
   },
   {
-   "site": "LiveJournal",
-   "className": "LiveJournalDownloader",
-   "domains": [],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "Loom",
    "className": "LoomDownloader",
    "domains": [
@@ -2302,22 +2387,8 @@
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [
-    "loom",
-    "loom:folder (CURRENTLY BROKEN)"
+    "loom"
    ],
-   "notes": ""
-  },
-  {
-   "site": "LRT",
-   "className": "LRTDownloader",
-   "domains": [
-    "https://www.lrt.lt"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -2363,21 +2434,6 @@
     "mailru:music",
     "mailru:music:search"
    ],
-   "notes": ""
-  },
-  {
-   "site": "Markiza",
-   "className": "MarkizaDownloader",
-   "domains": [
-    "https://media.cms.markiza.sk",
-    "http://videoarchiv.markiza.sk",
-    "https://videoarchiv.markiza.sk"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -2452,7 +2508,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "MelonVOD"
+   ],
    "notes": ""
   },
   {
@@ -2468,19 +2526,6 @@
    "ytdlpExtractors": [
     "Metacritic"
    ],
-   "notes": ""
-  },
-  {
-   "site": "MIT",
-   "className": "MITDownloader",
-   "domains": [
-    "http://techtv.mit.edu"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -2532,16 +2577,16 @@
    "notes": ""
   },
   {
-   "site": "MotorSport",
-   "className": "MotorSportDownloader",
-   "domains": [
-    "https://api.motorsport.tv"
-   ],
+   "site": "MTVEmbedded",
+   "className": "MTVEmbeddedDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "mtv"
+   ],
    "notes": ""
   },
   {
@@ -2585,7 +2630,51 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "NationalGeographicTV"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "NaverConfiguration",
+   "className": "NaverConfigurationDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Naver",
+    "Naver:live"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "NaverEmbedded",
+   "className": "NaverEmbeddedDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Naver",
+    "Naver:live"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "NaverLive",
+   "className": "NaverLiveDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Naver",
+    "Naver:live"
+   ],
    "notes": ""
   },
   {
@@ -2626,6 +2715,21 @@
     "http://www.ndr.de",
     "https://www.ndr.de"
    ],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "ndr",
+    "ndr:embed",
+    "ndr:embed:base"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "NDREmbed",
+   "className": "NDREmbedDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
@@ -2716,18 +2820,12 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
-   "site": "NHKRadio",
-   "className": "NHKRadioDownloader",
-   "domains": [],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "nfl.com",
+    "nfl.com:article",
+    "nfl.com:plus:episode",
+    "nfl.com:plus:replay"
+   ],
    "notes": ""
   },
   {
@@ -2740,7 +2838,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "nick.com"
+   ],
    "notes": ""
   },
   {
@@ -2774,17 +2874,6 @@
    "ytdlpExtractors": [
     "NonkTube"
    ],
-   "notes": ""
-  },
-  {
-   "site": "NOS",
-   "className": "NOSDownloader",
-   "domains": [],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -2854,18 +2943,29 @@
    "notes": ""
   },
   {
-   "site": "Nu",
-   "className": "NuDownloader",
-   "domains": [
-    "https://www.nu.nl",
-    "http://nudeyoga.net",
-    "http://www.nuvid.com"
-   ],
+   "site": "NRKClip",
+   "className": "NRKClipDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "NRK"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "NRKEmbedded",
+   "className": "NRKEmbeddedDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "NRK"
+   ],
    "notes": ""
   },
   {
@@ -2914,6 +3014,19 @@
    "notes": ""
   },
   {
+   "site": "NYTimesBase",
+   "className": "NYTimesBaseDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "NYTimes"
+   ],
+   "notes": ""
+  },
+  {
    "site": "NZZ",
    "className": "NZZDownloader",
    "domains": [
@@ -2942,21 +3055,6 @@
    "notes": ""
   },
   {
-   "site": "Olympic",
-   "className": "OlympicDownloader",
-   "domains": [
-    "https://olympic.org",
-    "https://olympics.com",
-    "https://www.olympics.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "Omny",
    "className": "OmnyDownloader",
    "domains": [
@@ -2966,20 +3064,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
-   "site": "OnDemandChina",
-   "className": "OnDemandChinaDownloader",
-   "domains": [
-    "https://www.ondemandchina.com"
+   "ytdlpExtractors": [
+    "Omnyfm"
    ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -2993,18 +3080,10 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
-   "site": "Ontv",
-   "className": "OntvDownloader",
-   "domains": [],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "onet.tv",
+    "onet.tv:channel"
+   ],
    "notes": ""
   },
   {
@@ -3164,7 +3243,10 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "PRXSeries",
+    "prxseries:search"
+   ],
    "notes": ""
   },
   {
@@ -3184,23 +3266,22 @@
    "notes": ""
   },
   {
-   "site": "QQ",
-   "className": "QQDownloader",
-   "domains": [
-    "http://v.qq.com",
-    "http://ke.qq.com",
-    "https://v.qq.com"
-   ],
+   "site": "RadioCanada",
+   "className": "RadioCanadaDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "radiocanada",
+    "radiocanada:audiovideo"
+   ],
    "notes": ""
   },
   {
-   "site": "RadioCanada",
-   "className": "RadioCanadaDownloader",
+   "site": "RadioCanadaConfiguration",
+   "className": "RadioCanadaConfigurationDownloader",
    "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
@@ -3225,19 +3306,6 @@
    "ytdlpExtractors": [
     "radiofrance"
    ],
-   "notes": ""
-  },
-  {
-   "site": "RadioJavan",
-   "className": "RadioJavanDownloader",
-   "domains": [
-    "https://www.radiojavan.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -3289,18 +3357,16 @@
    "notes": ""
   },
   {
-   "site": "Reuters",
-   "className": "ReutersDownloader",
-   "domains": [
-    "http://www.reuters.com",
-    "https://www.reuters.com",
-    "https://queso.prod.reuters.tv"
-   ],
+   "site": "RedtubeBase",
+   "className": "RedtubeBaseDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "RedTube"
+   ],
    "notes": ""
   },
   {
@@ -3344,7 +3410,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "RoyaLive"
+   ],
    "notes": ""
   },
   {
@@ -3365,48 +3433,31 @@
    "notes": ""
   },
   {
-   "site": "RTBF",
-   "className": "RTBFDownloader",
-   "domains": [
-    "http://www.rtbf.be",
-    "https://www.rtbf.be",
-    "https://auvio.rtbf.be"
-   ],
+   "site": "RTEEmbed",
+   "className": "RTEEmbedDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "rte",
+    "rte:radio"
+   ],
    "notes": ""
   },
   {
-   "site": "RTVE",
-   "className": "RTVEDownloader",
-   "domains": [
-    "http://www.rtve.es",
-    "https://www.rtve.es",
-    "https://api2.rtve.es"
-   ],
+   "site": "RTENew",
+   "className": "RTENewDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
-   "site": "RTVS",
-   "className": "RTVSDownloader",
-   "domains": [
-    "http://4d.rtvslo.si",
-    "https://www.rtvs.sk",
-    "http://api.rtvslo.si"
+   "ytdlpExtractors": [
+    "rte",
+    "rte:radio"
    ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -3421,7 +3472,10 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "rtvslo.si",
+    "rtvslo.si:show"
+   ],
    "notes": ""
   },
   {
@@ -3528,21 +3582,6 @@
    "notes": ""
   },
   {
-   "site": "Sex",
-   "className": "SexDownloader",
-   "domains": [
-    "http://www.sex.com",
-    "https://manysex.com",
-    "https://www.sex.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "Simplecast",
    "className": "SimplecastDownloader",
    "domains": [
@@ -3568,6 +3607,32 @@
     "http://video.sina.com.cn",
     "http://s.video.sina.com.cn"
    ],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Sina"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "SinaHTML5",
+   "className": "SinaHTML5Downloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Sina"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "SinaLive",
+   "className": "SinaLiveDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
@@ -3630,21 +3695,6 @@
    "notes": ""
   },
   {
-   "site": "Space",
-   "className": "SpaceDownloader",
-   "domains": [
-    "http://vip.9p1.space",
-    "http://www.space.com",
-    "http://space.tv.cctv.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "SpankBang",
    "className": "SpankBangDownloader",
    "domains": [
@@ -3691,21 +3741,6 @@
    "ytdlpExtractors": [
     "SRGSSR"
    ],
-   "notes": ""
-  },
-  {
-   "site": "Stream",
-   "className": "StreamDownloader",
-   "domains": [
-    "https://loopstream",
-    "http://streamcloud.eu",
-    "http://www.ustream.tv"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -3802,7 +3837,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "TedTalk"
+   ],
    "notes": ""
   },
   {
@@ -3868,16 +3905,16 @@
    "notes": ""
   },
   {
-   "site": "TheGuardian",
-   "className": "TheGuardianDownloader",
-   "domains": [
-    "https://www.theguardian.com"
-   ],
+   "site": "TF1Base",
+   "className": "TF1BaseDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "TF1"
+   ],
    "notes": ""
   },
   {
@@ -3888,6 +3925,32 @@
     "http://link.theplatform.",
     "https://feed.theplatform."
    ],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "ThePlatform"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "ThePlatformBase",
+   "className": "ThePlatformBaseDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "ThePlatform"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "ThePlatformEmbedded",
+   "className": "ThePlatformEmbeddedDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
@@ -3961,20 +4024,6 @@
    "notes": ""
   },
   {
-   "site": "Today",
-   "className": "TodayDownloader",
-   "domains": [
-    "http://www.today.com",
-    "https://www.ettoday.net"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "Toutiao",
    "className": "ToutiaoDownloader",
    "domains": [
@@ -3991,6 +4040,19 @@
    "notes": ""
   },
   {
+   "site": "TouTV",
+   "className": "TouTVDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "tou.tv"
+   ],
+   "notes": ""
+  },
+  {
    "site": "TravelChannel",
    "className": "TravelChannelDownloader",
    "domains": [
@@ -4003,19 +4065,6 @@
    "ytdlpExtractors": [
     "TravelChannel"
    ],
-   "notes": ""
-  },
-  {
-   "site": "Tube8",
-   "className": "Tube8Downloader",
-   "domains": [
-    "http://www.tube8.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -4041,6 +4090,19 @@
     "https://www.tumblr.com",
     "http://flamingteddyproductions.tumblr.com"
    ],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Tumblr"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "TumblrVideo",
+   "className": "TumblrVideoDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
@@ -4150,19 +4212,6 @@
    "notes": ""
   },
   {
-   "site": "TVN24",
-   "className": "TVN24Downloader",
-   "domains": [
-    "https://tvn24.pl"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "TVP",
    "className": "TVPDownloader",
    "domains": [
@@ -4195,6 +4244,63 @@
    "priority": "P1",
    "ytdlpExtractors": [
     "TwitCasting"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "TwitchBase",
+   "className": "TwitchBaseDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "twitch:clips",
+    "twitch:collection",
+    "twitch:stream",
+    "twitch:videos",
+    "twitch:videos:clips",
+    "twitch:videos:collections",
+    "twitch:vod"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "TwitchClip",
+   "className": "TwitchClipDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "twitch:clips",
+    "twitch:collection",
+    "twitch:stream",
+    "twitch:videos",
+    "twitch:videos:clips",
+    "twitch:videos:collections",
+    "twitch:vod"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "TwitchLive",
+   "className": "TwitchLiveDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "twitch:clips",
+    "twitch:collection",
+    "twitch:stream",
+    "twitch:videos",
+    "twitch:videos:clips",
+    "twitch:videos:collections",
+    "twitch:vod"
    ],
    "notes": ""
   },
@@ -4263,33 +4369,6 @@
    "notes": ""
   },
   {
-   "site": "VGTV",
-   "className": "VGTVDownloader",
-   "domains": [
-    "http://www.vgtv.no",
-    "https://www.vgtv.no"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
-   "site": "VH1",
-   "className": "VH1Downloader",
-   "domains": [
-    "http://www.vh1.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "VHX",
    "className": "VHXDownloader",
    "domains": [
@@ -4302,24 +4381,6 @@
    "priority": "P1",
    "ytdlpExtractors": [
     "vhx:embed"
-   ],
-   "notes": ""
-  },
-  {
-   "site": "Vice",
-   "className": "ViceDownloader",
-   "domains": [
-    "http://www.vice.com",
-    "https://vms.vice.com",
-    "http://embeds.vice.com"
-   ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "vice:article (CURRENTLY BROKEN)",
-    "vice:show (CURRENTLY BROKEN)"
    ],
    "notes": ""
   },
@@ -4356,17 +4417,6 @@
    "notes": ""
   },
   {
-   "site": "VidMe",
-   "className": "VidMeDownloader",
-   "domains": [],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
    "site": "Vidyard",
    "className": "VidyardDownloader",
    "domains": [
@@ -4378,6 +4428,29 @@
    "priority": "P1",
    "ytdlpExtractors": [
     "Vidyard"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "VimeoEmbedded",
+   "className": "VimeoEmbeddedDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "vimeo",
+    "vimeo:album",
+    "vimeo:channel",
+    "vimeo:event",
+    "vimeo:group",
+    "vimeo:likes",
+    "vimeo:ondemand",
+    "vimeo:pro",
+    "vimeo:review",
+    "vimeo:user",
+    "vimeo:watchlater"
    ],
    "notes": ""
   },
@@ -4411,22 +4484,11 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": ""
-  },
-  {
-   "site": "VOD",
-   "className": "VODDownloader",
-   "domains": [
-    "http://vod.pl",
-    "http://vod.tvp.pl",
-    "https://vod.tvp.pl"
+   "ytdlpExtractors": [
+    "vk",
+    "vk:uservideos",
+    "vk:wallpost"
    ],
-   "status": "ytdlp",
-   "statusLabel": "yt-dlp（待验证）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
    "notes": ""
   },
   {
@@ -4439,7 +4501,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "VoxMedia"
+   ],
    "notes": ""
   },
   {
@@ -4486,7 +4550,22 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "TheWeatherChannel"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "WeiboShow",
+   "className": "WeiboShowDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "Weibo"
+   ],
    "notes": ""
   },
   {
@@ -4528,7 +4607,9 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "wikimedia.org"
+   ],
    "notes": ""
   },
   {
@@ -4600,17 +4681,17 @@
    "notes": ""
   },
   {
-   "site": "Xiaohongshu",
-   "className": "XiaohongshuDownloader",
+   "site": "XHamsterLive",
+   "className": "XHamsterLiveDownloader",
    "domains": [
-    "https://www.xiaohongshu.com"
+    "https://xhamsterlive.com"
    ],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [
-    "XiaoHongShu"
+    "XHamster"
    ],
    "notes": ""
   },
@@ -4702,16 +4783,18 @@
    "notes": ""
   },
   {
-   "site": "YapFiles",
-   "className": "YapFilesDownloader",
-   "domains": [
-    "http://www.yapfiles.ru"
-   ],
+   "site": "YahooConfiguration",
+   "className": "YahooConfigurationDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "yahoo",
+    "yahoo:japannews",
+    "yahoo:search"
+   ],
    "notes": ""
   },
   {
@@ -4730,6 +4813,34 @@
    "notes": ""
   },
   {
+   "site": "YoukuCOOP",
+   "className": "YoukuCOOPDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "youku",
+    "youku:show"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "YoukuEmbedded",
+   "className": "YoukuEmbeddedDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "youku",
+    "youku:show"
+   ],
+   "notes": ""
+  },
+  {
    "site": "YouPorn",
    "className": "YouPornDownloader",
    "domains": [
@@ -4742,6 +4853,66 @@
    "priority": "P1",
    "ytdlpExtractors": [
     "YouPorn"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "YouTu_Be",
+   "className": "YouTu_BeDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "youtube",
+    "youtube:clip",
+    "youtube:consent",
+    "youtube:favorites",
+    "youtube:history",
+    "youtube:music:search_url",
+    "youtube:notif",
+    "youtube:playlist"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "YouTubeClip",
+   "className": "YouTubeClipDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "youtube",
+    "youtube:clip",
+    "youtube:consent",
+    "youtube:favorites",
+    "youtube:history",
+    "youtube:music:search_url",
+    "youtube:notif",
+    "youtube:playlist"
+   ],
+   "notes": ""
+  },
+  {
+   "site": "YouTubeConfiguration",
+   "className": "YouTubeConfigurationDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [
+    "youtube",
+    "youtube:clip",
+    "youtube:consent",
+    "youtube:favorites",
+    "youtube:history",
+    "youtube:music:search_url",
+    "youtube:notif",
+    "youtube:playlist"
    ],
    "notes": ""
   },
@@ -4788,7 +4959,18 @@
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "zingmp3",
+    "zingmp3:album",
+    "zingmp3:chart-home",
+    "zingmp3:chart-music-video",
+    "zingmp3:hub",
+    "zingmp3:liveradio",
+    "zingmp3:podcast",
+    "zingmp3:podcast-episode",
+    "zingmp3:user",
+    "zingmp3:week-chart"
+   ],
    "notes": ""
   },
   {
@@ -4825,30 +5007,61 @@
    "notes": ""
   },
   {
-   "site": "XU",
-   "className": "XUDownloader",
-   "domains": [
-    "https://article.xuexi.cn"
-   ],
+   "site": "BrightcoveConcrete",
+   "className": "BrightcoveConcreteDownloader",
+   "domains": [],
    "status": "ytdlp",
    "statusLabel": "yt-dlp（待验证）",
    "verified": false,
    "priority": "P2",
-   "ytdlpExtractors": [],
+   "ytdlpExtractors": [
+    "brightcove:legacy",
+    "brightcove:new"
+   ],
    "notes": "generic/base"
   },
   {
-   "site": "JWPlayer",
-   "className": "JWPlayerDownloader",
+   "site": "BrightcoveEdge",
+   "className": "BrightcoveEdgeDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P2",
+   "ytdlpExtractors": [
+    "brightcove:legacy",
+    "brightcove:new"
+   ],
+   "notes": "generic/base"
+  },
+  {
+   "site": "FranceTVBase",
+   "className": "FranceTVBaseDownloader",
+   "domains": [],
+   "status": "ytdlp",
+   "statusLabel": "yt-dlp（待验证）",
+   "verified": false,
+   "priority": "P2",
+   "ytdlpExtractors": [
+    "francetv",
+    "francetv:site"
+   ],
+   "notes": "generic/base"
+  },
+  {
+   "site": "CBS",
+   "className": "CBSDownloader",
    "domains": [
-    "https://cdn.jwplayer.com"
+    "http://www.cbs.com",
+    "https://can.cbs.com",
+    "https://www.cbs.com"
    ],
    "status": "generic",
    "statusLabel": "通用资源检测（未复刻）",
-   "verified": true,
+   "verified": false,
    "priority": "P0",
    "ytdlpExtractors": [],
-   "notes": "generic/base；2026-10-31 样本解析通过；未原生复刻，需通用资源检测/自定义集成验证"
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "Wavve",
@@ -4900,18 +5113,19 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "AcastEmbed",
-   "className": "AcastEmbedDownloader",
-   "domains": [],
+   "site": "Adobe",
+   "className": "AdobeDownloader",
+   "domains": [
+    "http://tv.adobe.com",
+    "https://www-ccv.adobe.io",
+    "http://video.tv.adobe.com"
+   ],
    "status": "generic",
    "statusLabel": "通用资源检测（未复刻）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [
-    "acast",
-    "acast:channel"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "AdobeCC",
@@ -4935,19 +5149,6 @@
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "AdultSwimVideo",
-   "className": "AdultSwimVideoDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "AdultSwim"
-   ],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
@@ -5157,17 +5358,15 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "ArteTVVideos",
-   "className": "ArteTVVideosDownloader",
+   "site": "Artv",
+   "className": "ArtvDownloader",
    "domains": [],
    "status": "generic",
    "statusLabel": "通用资源检测（未复刻）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [
-    "ArteTV"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "AT5",
@@ -5192,6 +5391,21 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "ATV",
+   "className": "ATVDownloader",
+   "domains": [
+    "http://atv.at",
+    "https://www.alphatv.gr",
+    "http://www.documaniatv.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "Avgle",
@@ -5346,19 +5560,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "BBCVideos",
-   "className": "BBCVideosDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "bbc"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "BedBathAndBeyond",
    "className": "BedBathAndBeyondDownloader",
    "domains": [
@@ -5383,58 +5584,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "BilibiliCool",
-   "className": "BilibiliCoolDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "BiliBili"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "BilibiliInternational",
-   "className": "BilibiliInternationalDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "BiliBili"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "BilibiliMovie",
-   "className": "BilibiliMovieDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "BiliBili"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "BilibiliNew",
-   "className": "BilibiliNewDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "BiliBili"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "Blick",
    "className": "BlickDownloader",
    "domains": [
@@ -5446,6 +5595,19 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "Blogger",
+   "className": "BloggerDownloader",
+   "domains": [
+    "https://www.blogger.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "BokeCC",
@@ -5486,6 +5648,21 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "BR",
+   "className": "BRDownloader",
+   "domains": [
+    "https://lbry.tv",
+    "https://www.br.de",
+    "http://sfdebris.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "BravoTube",
@@ -5719,19 +5896,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "CCTVSports",
-   "className": "CCTVSportsDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "CCTV"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "Channel4",
    "className": "Channel4Downloader",
    "domains": [
@@ -5795,6 +5959,20 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "CNET",
+   "className": "CNETDownloader",
+   "domains": [
+    "http://www.cnet.com",
+    "https://www.cnet.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "CNNArticle",
@@ -6049,6 +6227,20 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "Daum",
+   "className": "DaumDownloader",
+   "domains": [
+    "https://kamp.daum.net",
+    "https://kakaotv.daum.net"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "DavidReviews",
    "className": "DavidReviewsDownloader",
    "domains": [
@@ -6149,6 +6341,21 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "Discovery",
+   "className": "DiscoveryDownloader",
+   "domains": [
+    "https://api.discovery.com",
+    "https://www.discoverygo.com",
+    "http://science.discovery.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "DiscoveryBase",
    "className": "DiscoveryBaseDownloader",
    "domains": [],
@@ -6237,32 +6444,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "DouyinLive",
-   "className": "DouyinLiveDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Douyin"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "DouyinMusic",
-   "className": "DouyinMusicDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Douyin"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "DouyuLive",
    "className": "DouyuLiveDownloader",
    "domains": [],
@@ -6307,6 +6488,35 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "DTU",
+   "className": "DTUDownloader",
+   "domains": [
+    "https://video.dtu.dk",
+    "http://www.godtube.com",
+    "http://www.redtube.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
+   "site": "DW",
+   "className": "DWDownloader",
+   "domains": [
+    "http://www.dw.de",
+    "http://www.dw.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "DynTube",
    "className": "DynTubeDownloader",
    "domains": [
@@ -6319,6 +6529,20 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "EITB",
+   "className": "EITBDownloader",
+   "domains": [
+    "https://mam.eitb.eus",
+    "https://www.eitb.eus"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "EkstraBladet",
@@ -6394,6 +6618,21 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "ERT",
+   "className": "ERTDownloader",
+   "domains": [
+    "http://overthumbs.com",
+    "http://www.dumpert.nl",
+    "https://www.dumpert.nl"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "ESPNCerebro",
@@ -6621,20 +6860,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "FranceTVEmbed",
-   "className": "FranceTVEmbedDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "francetv",
-    "francetv:site"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "FujiTV",
    "className": "FujiTVDownloader",
    "domains": [
@@ -6734,6 +6959,19 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "GodTube",
+   "className": "GodTubeDownloader",
+   "domains": [
+    "http://www.godtube.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "GoldPoster",
@@ -6946,6 +7184,19 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "HotNewHipHop",
+   "className": "HotNewHipHopDownloader",
+   "domains": [
+    "http://www.hotnewhiphop.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "HQPorner",
    "className": "HQPornerDownloader",
    "domains": [
@@ -7036,19 +7287,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "InaEmbed",
-   "className": "InaEmbedDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Ina"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "Independent",
    "className": "IndependentDownloader",
    "domains": [
@@ -7091,43 +7329,18 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "IqiyiAlt",
-   "className": "IqiyiAltDownloader",
-   "domains": [],
+   "site": "IOL",
+   "className": "IOLDownloader",
+   "domains": [
+    "http://www.iol.pt",
+    "http://www.tvi.iol.pt"
+   ],
    "status": "generic",
    "statusLabel": "通用资源检测（未复刻）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [
-    "iqiyi"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "IqiyiConfiguration",
-   "className": "IqiyiConfigurationDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "iqiyi"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "IqiyiSports",
-   "className": "IqiyiSportsDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "iqiyi"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "ITVDN",
@@ -7195,17 +7408,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "JWPlayerBase",
-   "className": "JWPlayerBaseDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "JWPlayerConfig",
    "className": "JWPlayerConfigDownloader",
    "domains": [],
@@ -7217,56 +7419,17 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "KalturaBase",
-   "className": "KalturaBaseDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Kaltura"
+   "site": "KelbyOne",
+   "className": "KelbyOneDownloader",
+   "domains": [
+    "https://members.kelbyone.com"
    ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "KalturaConcrete",
-   "className": "KalturaConcreteDownloader",
-   "domains": [],
    "status": "generic",
    "statusLabel": "通用资源检测（未复刻）",
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "KalturaEmbedFrame",
-   "className": "KalturaEmbedFrameDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "KickBase",
-   "className": "KickBaseDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "kick:clip",
-    "kick:clips",
-    "kick:live",
-    "kick:videos",
-    "kick:vod"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "KickLiveStream",
@@ -7396,6 +7559,21 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "Letv",
+   "className": "LetvDownloader",
+   "domains": [
+    "http://www.letv.com",
+    "http://yuntv.letv.com",
+    "http://api.letvcloud.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "LetvCloud",
    "className": "LetvCloudDownloader",
    "domains": [
@@ -7477,6 +7655,30 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "LiveJournal",
+   "className": "LiveJournalDownloader",
+   "domains": [],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
+   "site": "LRT",
+   "className": "LRTDownloader",
+   "domains": [
+    "https://www.lrt.lt"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "Macworld",
    "className": "MacworldDownloader",
    "domains": [
@@ -7512,6 +7714,21 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "Markiza",
+   "className": "MarkizaDownloader",
+   "domains": [
+    "https://media.cms.markiza.sk",
+    "http://videoarchiv.markiza.sk",
+    "https://videoarchiv.markiza.sk"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "Mashable",
@@ -7634,6 +7851,19 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "MIT",
+   "className": "MITDownloader",
+   "domains": [
+    "http://techtv.mit.edu"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "MixWithTheMasters",
    "className": "MixWithTheMastersDownloader",
    "domains": [
@@ -7674,6 +7904,19 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "MotorSport",
+   "className": "MotorSportDownloader",
+   "domains": [
+    "https://api.motorsport.tv"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "Mover",
@@ -7735,19 +7978,6 @@
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "MTVEmbedded",
-   "className": "MTVEmbeddedDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "mtv"
-   ],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
@@ -7850,48 +8080,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "NaverConfiguration",
-   "className": "NaverConfigurationDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Naver",
-    "Naver:live"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "NaverEmbedded",
-   "className": "NaverEmbeddedDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Naver",
-    "Naver:live"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "NaverLive",
-   "className": "NaverLiveDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Naver",
-    "Naver:live"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "NaverNeonPlayerDash",
    "className": "NaverNeonPlayerDashDownloader",
    "domains": [],
@@ -7924,21 +8112,6 @@
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "NDREmbed",
-   "className": "NDREmbedDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "ndr",
-    "ndr:embed",
-    "ndr:embed:base"
-   ],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
@@ -7979,6 +8152,17 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "NHKRadio",
+   "className": "NHKRadioDownloader",
+   "domains": [],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "NHKWorld",
    "className": "NHKWorldDownloader",
    "domains": [
@@ -8003,6 +8187,17 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "NOS",
+   "className": "NOSDownloader",
+   "domains": [],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "Novinky",
@@ -8046,32 +8241,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "NRKClip",
-   "className": "NRKClipDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "NRK"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "NRKEmbedded",
-   "className": "NRKEmbeddedDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "NRK"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "NRKEpisode",
    "className": "NRKEpisodeDownloader",
    "domains": [],
@@ -8081,6 +8250,21 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "Nu",
+   "className": "NuDownloader",
+   "domains": [
+    "https://www.nu.nl",
+    "http://nudeyoga.net",
+    "http://www.nuvid.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "NudeYoga",
@@ -8106,19 +8290,6 @@
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "NYTimesBase",
-   "className": "NYTimesBaseDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "NYTimes"
-   ],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
@@ -8173,6 +8344,45 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "Olympic",
+   "className": "OlympicDownloader",
+   "domains": [
+    "https://olympic.org",
+    "https://olympics.com",
+    "https://www.olympics.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
+   "site": "OnDemandChina",
+   "className": "OnDemandChinaDownloader",
+   "domains": [
+    "https://www.ondemandchina.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
+   "site": "Ontv",
+   "className": "OntvDownloader",
+   "domains": [],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "Oprah",
@@ -8659,18 +8869,17 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "RadioCanadaConfiguration",
-   "className": "RadioCanadaConfigurationDownloader",
-   "domains": [],
+   "site": "RadioJavan",
+   "className": "RadioJavanDownloader",
+   "domains": [
+    "https://www.radiojavan.com"
+   ],
    "status": "generic",
    "statusLabel": "通用资源检测（未复刻）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [
-    "radiocanada",
-    "radiocanada:audiovideo"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "RadioJavanMusic",
@@ -8720,45 +8929,34 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "RedtubeBase",
-   "className": "RedtubeBaseDownloader",
-   "domains": [],
+   "site": "Reuters",
+   "className": "ReutersDownloader",
+   "domains": [
+    "http://www.reuters.com",
+    "https://www.reuters.com",
+    "https://queso.prod.reuters.tv"
+   ],
    "status": "generic",
    "statusLabel": "通用资源检测（未复刻）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [
-    "RedTube"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
-   "site": "RTEEmbed",
-   "className": "RTEEmbedDownloader",
-   "domains": [],
+   "site": "RTBF",
+   "className": "RTBFDownloader",
+   "domains": [
+    "http://www.rtbf.be",
+    "https://www.rtbf.be",
+    "https://auvio.rtbf.be"
+   ],
    "status": "generic",
    "statusLabel": "通用资源检测（未复刻）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [
-    "rte",
-    "rte:radio"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "RTENew",
-   "className": "RTENewDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "rte",
-    "rte:radio"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "RTLBE",
@@ -8843,6 +9041,21 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "RTVE",
+   "className": "RTVEDownloader",
+   "domains": [
+    "http://www.rtve.es",
+    "https://www.rtve.es",
+    "https://api2.rtve.es"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "RTVEPlay",
    "className": "RTVEPlayDownloader",
    "domains": [],
@@ -8863,6 +9076,21 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "RTVS",
+   "className": "RTVSDownloader",
+   "domains": [
+    "http://4d.rtvslo.si",
+    "https://www.rtvs.sk",
+    "http://api.rtvslo.si"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "Rutv",
@@ -8953,6 +9181,21 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "Sex",
+   "className": "SexDownloader",
+   "domains": [
+    "http://www.sex.com",
+    "https://manysex.com",
+    "https://www.sex.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "SFDebris",
    "className": "SFDebrisDownloader",
    "domains": [
@@ -8976,32 +9219,6 @@
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "SinaHTML5",
-   "className": "SinaHTML5Downloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Sina"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "SinaLive",
-   "className": "SinaLiveDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Sina"
-   ],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
@@ -9126,6 +9343,21 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "Space",
+   "className": "SpaceDownloader",
+   "domains": [
+    "http://vip.9p1.space",
+    "http://www.space.com",
+    "http://space.tv.cctv.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "SpankBangPlaylistItem",
    "className": "SpankBangPlaylistItemDownloader",
    "domains": [],
@@ -9209,6 +9441,21 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "Stream",
+   "className": "StreamDownloader",
+   "domains": [
+    "https://loopstream",
+    "http://streamcloud.eu",
+    "http://www.ustream.tv"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "StreamCloud",
@@ -9357,19 +9604,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "TF1Base",
-   "className": "TF1BaseDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "TF1"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "TheGay",
    "className": "TheGayDownloader",
    "domains": [
@@ -9383,30 +9617,17 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "ThePlatformBase",
-   "className": "ThePlatformBaseDownloader",
-   "domains": [],
+   "site": "TheGuardian",
+   "className": "TheGuardianDownloader",
+   "domains": [
+    "https://www.theguardian.com"
+   ],
    "status": "generic",
    "statusLabel": "通用资源检测（未复刻）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [
-    "ThePlatform"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "ThePlatformEmbedded",
-   "className": "ThePlatformEmbeddedDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "ThePlatform"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "TheSpruce",
@@ -9485,17 +9706,18 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "TouTV",
-   "className": "TouTVDownloader",
-   "domains": [],
+   "site": "Today",
+   "className": "TodayDownloader",
+   "domains": [
+    "http://www.today.com",
+    "https://www.ettoday.net"
+   ],
    "status": "generic",
    "statusLabel": "通用资源检测（未复刻）",
    "verified": false,
    "priority": "P1",
-   "ytdlpExtractors": [
-    "tou.tv"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "TrailersApple",
@@ -9507,6 +9729,19 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "Tube8",
+   "className": "Tube8Downloader",
+   "domains": [
+    "http://www.tube8.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "TubePornClassic",
@@ -9572,19 +9807,6 @@
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "TumblrVideo",
-   "className": "TumblrVideoDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Tumblr"
-   ],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
@@ -9678,6 +9900,19 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "TVN24",
+   "className": "TVN24Downloader",
+   "domains": [
+    "https://tvn24.pl"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "TVRain",
    "className": "TVRainDownloader",
    "domains": [
@@ -9692,44 +9927,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "TwitchBase",
-   "className": "TwitchBaseDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "twitch:clips",
-    "twitch:collection",
-    "twitch:stream",
-    "twitch:videos",
-    "twitch:videos:clips",
-    "twitch:videos:collections",
-    "twitch:vod"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "TwitchClip",
-   "className": "TwitchClipDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "twitch:clips",
-    "twitch:collection",
-    "twitch:stream",
-    "twitch:videos",
-    "twitch:videos:clips",
-    "twitch:videos:collections",
-    "twitch:vod"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "TwitchClip2",
    "className": "TwitchClip2Downloader",
    "domains": [],
@@ -9738,25 +9935,6 @@
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "TwitchLive",
-   "className": "TwitchLiveDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "twitch:clips",
-    "twitch:collection",
-    "twitch:stream",
-    "twitch:videos",
-    "twitch:videos:clips",
-    "twitch:videos:collections",
-    "twitch:vod"
-   ],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
@@ -9842,6 +10020,48 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "VGTV",
+   "className": "VGTVDownloader",
+   "domains": [
+    "http://www.vgtv.no",
+    "https://www.vgtv.no"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
+   "site": "VH1",
+   "className": "VH1Downloader",
+   "domains": [
+    "http://www.vh1.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
+   "site": "Vice",
+   "className": "ViceDownloader",
+   "domains": [
+    "http://www.vice.com",
+    "https://vms.vice.com",
+    "http://embeds.vice.com"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "VideaKid",
    "className": "VideaKidDownloader",
    "domains": [
@@ -9918,6 +10138,17 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
+   "site": "VidMe",
+   "className": "VidMeDownloader",
+   "domains": [],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+  },
+  {
    "site": "Vidoza",
    "className": "VidozaDownloader",
    "domains": [
@@ -9954,26 +10185,6 @@
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "VimeoEmbedded",
-   "className": "VimeoEmbeddedDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "vimeo",
-    "vimeo:album",
-    "vimeo:channel",
-    "vimeo:event",
-    "vimeo:group",
-    "vimeo:likes",
-    "vimeo:ondemand",
-    "vimeo:pro"
-   ],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
@@ -10037,6 +10248,21 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "VOD",
+   "className": "VODDownloader",
+   "domains": [
+    "http://vod.pl",
+    "http://vod.tvp.pl",
+    "https://vod.tvp.pl"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "Vogue",
@@ -10207,19 +10433,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "WeiboShow",
-   "className": "WeiboShowDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "Weibo"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "WeiboTVVideo",
    "className": "WeiboTVVideoDownloader",
    "domains": [],
@@ -10326,21 +10539,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "XHamsterLive",
-   "className": "XHamsterLiveDownloader",
-   "domains": [
-    "https://xhamsterlive.com"
-   ],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "XHamster"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "Xiaoying",
    "className": "XiaoyingDownloader",
    "domains": [
@@ -10425,21 +10623,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "YahooConfiguration",
-   "className": "YahooConfigurationDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "yahoo",
-    "yahoo:japannews",
-    "yahoo:search"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "YahooScreen",
    "className": "YahooScreenDownloader",
    "domains": [],
@@ -10460,6 +10643,19 @@
    "priority": "P1",
    "ytdlpExtractors": [],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "YapFiles",
+   "className": "YapFilesDownloader",
+   "domains": [
+    "http://www.yapfiles.ru"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P1",
+   "ytdlpExtractors": [],
+   "notes": "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "Yiche",
@@ -10529,34 +10725,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "YoukuCOOP",
-   "className": "YoukuCOOPDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "youku",
-    "youku:show"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "YoukuEmbedded",
-   "className": "YoukuEmbeddedDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "youku",
-    "youku:show"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "YouMaker",
    "className": "YouMakerDownloader",
    "domains": [
@@ -10581,66 +10749,6 @@
    "verified": false,
    "priority": "P1",
    "ytdlpExtractors": [],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "YouTu_Be",
-   "className": "YouTu_BeDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "youtube",
-    "youtube:clip",
-    "youtube:consent",
-    "youtube:favorites",
-    "youtube:history",
-    "youtube:music:search_url",
-    "youtube:notif",
-    "youtube:playlist"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "YouTubeClip",
-   "className": "YouTubeClipDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "youtube",
-    "youtube:clip",
-    "youtube:consent",
-    "youtube:favorites",
-    "youtube:history",
-    "youtube:music:search_url",
-    "youtube:notif",
-    "youtube:playlist"
-   ],
-   "notes": "未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "YouTubeConfiguration",
-   "className": "YouTubeConfigurationDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P1",
-   "ytdlpExtractors": [
-    "youtube",
-    "youtube:clip",
-    "youtube:consent",
-    "youtube:favorites",
-    "youtube:history",
-    "youtube:music:search_url",
-    "youtube:notif",
-    "youtube:playlist"
-   ],
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
@@ -10705,28 +10813,6 @@
    "notes": "未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "BrightcoveConcrete",
-   "className": "BrightcoveConcreteDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P2",
-   "ytdlpExtractors": [],
-   "notes": "generic/base；未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
-   "site": "BrightcoveEdge",
-   "className": "BrightcoveEdgeDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P2",
-   "ytdlpExtractors": [],
-   "notes": "generic/base；未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "BrightcoveEdgeEmbedded",
    "className": "BrightcoveEdgeEmbeddedDownloader",
    "domains": [],
@@ -10771,20 +10857,6 @@
    "notes": "generic/base；未原生复刻，需通用资源检测/自定义集成验证"
   },
   {
-   "site": "FranceTVBase",
-   "className": "FranceTVBaseDownloader",
-   "domains": [],
-   "status": "generic",
-   "statusLabel": "通用资源检测（未复刻）",
-   "verified": false,
-   "priority": "P2",
-   "ytdlpExtractors": [
-    "francetv",
-    "francetv:site"
-   ],
-   "notes": "generic/base；未原生复刻，需通用资源检测/自定义集成验证"
-  },
-  {
    "site": "HTTPDirect",
    "className": "HTTPDirectDownloader",
    "domains": [],
@@ -10816,6 +10888,19 @@
    "priority": "P2",
    "ytdlpExtractors": [],
    "notes": "generic/base；未原生复刻，需通用资源检测/自定义集成验证"
+  },
+  {
+   "site": "XU",
+   "className": "XUDownloader",
+   "domains": [
+    "https://article.xuexi.cn"
+   ],
+   "status": "generic",
+   "statusLabel": "通用资源检测（未复刻）",
+   "verified": false,
+   "priority": "P2",
+   "ytdlpExtractors": [],
+   "notes": "generic/base；yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
   },
   {
    "site": "Disney",

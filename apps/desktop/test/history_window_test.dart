@@ -18,6 +18,8 @@ void main() {
     String title, {
     String url = 'https://example.com/watch?v=1',
     String? outputPath,
+    DownloadStatus status = DownloadStatus.completed,
+    String error = '',
   }) {
     return HistoryEntry(
       id: id,
@@ -30,6 +32,8 @@ void main() {
       ext: 'mp4',
       height: 1080,
       outputPath: outputPath,
+      status: status,
+      error: error,
       createdAt: DateTime(2026, 12, 21, 8, 53),
       completedAt: DateTime(2026, 12, 21, 8, 53),
     );
@@ -288,4 +292,94 @@ void main() {
     );
     expect(find.text('暂无历史记录'), findsOneWidget);
   });
+  test('HistoryEntry 保留完成/失败/取消状态和错误信息', () {
+    final failedTask = DownloadTask(
+      id: 'fail-1',
+      url: 'https://example.com/fail',
+      title: '失败视频',
+      thumbnail: '',
+      extractor: 'TencentVideo',
+      formatId: 'hd',
+      formatLabel: '480P MP4',
+      height: 480,
+      ext: 'mp4',
+      audioOnly: false,
+      status: DownloadStatus.failed,
+      error: '解析超时（120秒无响应）',
+      createdAt: DateTime(2026, 12, 23, 10),
+      completedAt: DateTime(2026, 12, 23, 10, 1),
+    );
+    final failed = HistoryEntry.fromTask(failedTask);
+    expect(failed.isFailed, isTrue);
+    expect(failed.statusLabel, '失败');
+    expect(failed.error, '解析超时（120秒无响应）');
+    final restored = HistoryEntry.fromMap(failed.toMap());
+    expect(restored.status, DownloadStatus.failed);
+    expect(restored.error, '解析超时（120秒无响应）');
+
+    final cancelled = HistoryEntry.fromMap({
+      'id': 'cancel-1',
+      'url': 'https://example.com/cancel',
+      'browserUrl': 'https://example.com/cancel',
+      'title': '取消视频',
+      'status': 'cancelled',
+      'error': '已从队列移除',
+      'createdAt': 1,
+    });
+    expect(cancelled.status, DownloadStatus.cancelled);
+    expect(cancelled.statusLabel, '已取消');
+    expect(cancelled.isCancelled, isTrue);
+
+    final oldMap = HistoryEntry.fromMap({
+      'id': 'old-1',
+      'url': 'https://example.com/old',
+      'browserUrl': 'https://example.com/old',
+      'title': '旧记录',
+      'createdAt': 1,
+    });
+    expect(oldMap.status, DownloadStatus.completed);
+    expect(oldMap.statusLabel, '已完成');
+  });
+
+  testWidgets('历史卡片展示失败/取消状态及失败原因', (tester) async {
+    tester.view.physicalSize = const Size(940, 600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MacThemeData.forBrightness(Brightness.dark),
+        home: Scaffold(
+          body: MacHistoryWindow(
+            entries: [
+              entry(
+                'failed-1',
+                '解析失败视频',
+                status: DownloadStatus.failed,
+                error: '解析超时（120秒无响应）',
+              ),
+              entry(
+                'cancel-1',
+                '手动取消视频',
+                status: DownloadStatus.cancelled,
+                error: '已从队列移除',
+              ),
+            ],
+            onRefresh: () async {},
+            onDelete: (_) async {},
+            onClearAll: () async {},
+            onOpenLocation: (_) async => const HistoryActionResult(ok: true),
+            onOpenInBrowser: (_) async => const HistoryActionResult(ok: true),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.textContaining('失败 ·'), findsOneWidget);
+    expect(find.text('解析超时（120秒无响应）'), findsOneWidget);
+    expect(find.textContaining('已取消 ·'), findsOneWidget);
+    expect(find.text('手动取消视频'), findsOneWidget);
+  });
+
 }

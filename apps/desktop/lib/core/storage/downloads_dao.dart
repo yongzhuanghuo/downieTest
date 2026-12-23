@@ -138,17 +138,69 @@ class DownloadsDao {
     return rows.map(DownloadTask.fromMap).toList();
   }
 
-  /// 仅成功的历史记录（历史页）
-  Future<List<DownloadTask>> findHistory({int limit = 200}) async {
+  /// 历史记录（完成 / 失败 / 取消 / 从队列移除的任务快照）。
+  ///
+  /// 读取独立的 `download_history` 表，主队列删除或清空任务不会影响历史。
+  Future<List<DownloadTask>> findHistory({int limit = 500}) async {
     final db = await _db;
     final rows = await db.query(
-      'downloads',
-      where: 'status = ?',
-      whereArgs: [DownloadStatus.completed.index],
-      orderBy: 'completed_at DESC',
+      'download_history',
+      orderBy: 'COALESCE(completed_at, created_at) DESC, created_at DESC',
       limit: limit,
     );
     return rows.map(DownloadTask.fromMap).toList();
+  }
+
+  /// 记录/更新一条历史快照（同一任务 id 覆盖为最新终态）。
+  Future<void> recordHistory(DownloadTask task) async {
+    final db = await _db;
+    await db.insert(
+      'download_history',
+      task.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// 只更新已存在的历史记录；用户清空历史后，不再把仍留在队列里的
+  /// 任务重新写回历史。
+  Future<void> updateHistoryIfExists(DownloadTask task) async {
+    final db = await _db;
+    final values = Map<String, dynamic>.of(task.toMap())..remove('id');
+    await db.update(
+      'download_history',
+      values,
+      where: 'id = ?',
+      whereArgs: [task.id],
+    );
+  }
+
+  /// 删除一条历史记录（不影响主队列）。
+  Future<void> deleteHistoryById(String id) async {
+    final db = await _db;
+    await db.delete(
+      'download_history',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// 批量删除历史记录（不影响主队列）。
+  Future<void> deleteHistoryByIds(Iterable<String> ids) async {
+    final list = ids.where((id) => id.isNotEmpty).toList(growable: false);
+    if (list.isEmpty) return;
+    final db = await _db;
+    final placeholders = List.filled(list.length, '?').join(',');
+    await db.delete(
+      'download_history',
+      where: 'id IN ($placeholders)',
+      whereArgs: list,
+    );
+  }
+
+  /// 清空全部历史记录（不影响主队列和已下载文件）。
+  Future<int> clearHistory() async {
+    final db = await _db;
+    return db.delete('download_history');
   }
 
   /// 指定状态计数
@@ -169,16 +221,13 @@ class DownloadsDao {
     await db.delete('downloads', where: 'id = ?', whereArgs: [id]);
   }
 
-  /// 删除超过保留期的已完成记录（不动文件）
+  /// 删除超过保留期的历史记录（不动文件，也不动主队列）。
   Future<int> deleteHistoryBefore(DateTime cutoff) async {
     final db = await _db;
     return db.delete(
-      'downloads',
-      where: 'status = ? AND COALESCE(completed_at, created_at) < ?',
-      whereArgs: [
-        DownloadStatus.completed.index,
-        cutoff.millisecondsSinceEpoch,
-      ],
+      'download_history',
+      where: 'COALESCE(completed_at, created_at) < ?',
+      whereArgs: [cutoff.millisecondsSinceEpoch],
     );
   }
 

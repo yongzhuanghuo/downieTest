@@ -18,6 +18,8 @@ class HistoryEntry {
   final int height;
   final int fileSize;
   final String? outputPath;
+  final DownloadStatus status;
+  final String error;
   final DateTime createdAt;
   final DateTime? completedAt;
 
@@ -33,6 +35,8 @@ class HistoryEntry {
     this.height = 0,
     this.fileSize = 0,
     this.outputPath,
+    this.status = DownloadStatus.completed,
+    this.error = '',
     required this.createdAt,
     this.completedAt,
   });
@@ -54,6 +58,33 @@ class HistoryEntry {
 
   DateTime get time => completedAt ?? createdAt;
 
+  bool get isCompleted => status == DownloadStatus.completed;
+  bool get isFailed => status == DownloadStatus.failed;
+  bool get isCancelled => status == DownloadStatus.cancelled;
+
+  String get statusLabel {
+    switch (status) {
+      case DownloadStatus.completed:
+        return '已完成';
+      case DownloadStatus.failed:
+        return '失败';
+      case DownloadStatus.cancelled:
+        return '已取消';
+      case DownloadStatus.pending:
+        return '等待中';
+      case DownloadStatus.downloading:
+        return '下载中';
+      case DownloadStatus.merging:
+        return '合并中';
+      case DownloadStatus.paused:
+        return '已暂停';
+      case DownloadStatus.loading:
+        return '加载中';
+      case DownloadStatus.preparing:
+        return '准备中';
+    }
+  }
+
   factory HistoryEntry.fromTask(DownloadTask task) {
     return HistoryEntry(
       id: task.id,
@@ -67,9 +98,25 @@ class HistoryEntry {
       height: task.height,
       fileSize: task.fileSize,
       outputPath: task.outputPath,
+      status: task.status,
+      error: task.error ?? '',
       createdAt: task.createdAt,
       completedAt: task.completedAt,
     );
+  }
+
+  static DownloadStatus _parseStatus(dynamic raw) {
+    if (raw is int) {
+      if (raw >= 0 && raw < DownloadStatus.values.length) {
+        return DownloadStatus.values[raw];
+      }
+      return DownloadStatus.completed;
+    }
+    final name = raw?.toString() ?? '';
+    for (final status in DownloadStatus.values) {
+      if (status.name == name) return status;
+    }
+    return DownloadStatus.completed;
   }
 
   factory HistoryEntry.fromMap(Map<String, dynamic> map) {
@@ -89,6 +136,8 @@ class HistoryEntry {
       height: (map['height'] as num?)?.toInt() ?? 0,
       fileSize: (map['fileSize'] as num?)?.toInt() ?? 0,
       outputPath: map['outputPath']?.toString(),
+      status: _parseStatus(map['status']),
+      error: map['error']?.toString() ?? '',
       createdAt: DateTime.fromMillisecondsSinceEpoch(
         (map['createdAt'] as num?)?.toInt() ?? 0,
       ),
@@ -112,6 +161,8 @@ class HistoryEntry {
     'height': height,
     'fileSize': fileSize,
     'outputPath': outputPath,
+    'status': status.name,
+    'error': error,
     'createdAt': createdAt.millisecondsSinceEpoch,
     'completedAt': completedAt?.millisecondsSinceEpoch,
   };

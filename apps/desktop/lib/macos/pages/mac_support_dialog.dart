@@ -80,6 +80,7 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
   bool _sent = false;
   String? _error;
   String _diagnostics = '';
+  Future<String>? _diagnosticsFuture;
   SupportReport? _lastReport;
 
   @override
@@ -89,16 +90,25 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
     _urlController.text = widget.reportUrl;
     _accountController.text = widget.account;
     _messageController.text = widget.initialMessage;
-    _form = widget.initialMessage.trim().isNotEmpty;
-    _kind = widget.initialMessage.trim().isNotEmpty
-        ? _SupportKind.general
-        : null;
+    final hasReportUrl = widget.reportUrl.trim().isNotEmpty;
+    final hasMessage = widget.initialMessage.trim().isNotEmpty;
+    _form = hasReportUrl || hasMessage;
+    _kind = hasReportUrl
+        ? _SupportKind.link
+        : (hasMessage ? _SupportKind.general : null);
+    _diagnosticsFuture = collectSupportDiagnostics(taskId: widget.taskId);
     unawaited(_loadDiagnostics());
   }
 
   Future<void> _loadDiagnostics() async {
-    final text = await collectSupportDiagnostics(taskId: widget.taskId);
-    if (mounted) setState(() => _diagnostics = text);
+    final future = _diagnosticsFuture;
+    if (future == null) return;
+    try {
+      final text = await future;
+      if (mounted && _diagnostics.isEmpty) {
+        setState(() => _diagnostics = text);
+      }
+    } catch (_) {}
   }
 
   @override
@@ -129,6 +139,15 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
     if (message.isEmpty && (url.isEmpty || _kind == _SupportKind.general)) {
       setState(() => _error = '请填写问题描述或链接');
       return;
+    }
+    // 用户点得很快时诊断日志可能还在收集，发送前等它完成。
+    if (_includeDiagnostics &&
+        _diagnostics.trim().isEmpty &&
+        _diagnosticsFuture != null) {
+      try {
+        _diagnostics = await _diagnosticsFuture!;
+      } catch (_) {}
+      if (!mounted) return;
     }
     setState(() {
       _error = null;
@@ -423,7 +442,7 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            '附带诊断信息（版本、系统、最近错误日志）',
+                            '附带诊断信息（版本、系统、设置摘要、脱敏后的最近日志）',
                             style: MacText.small(p.textSecondary),
                           ),
                         ],
@@ -538,7 +557,11 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
                     title: const Text('隐私信息'),
                     content: SizedBox(
                       width: 420,
-                      child: Text(AppBrand.privacyNote),
+                      child: Text(
+                        '${AppBrand.privacyNote}\n\n'
+                        '诊断信息只包含版本、系统、设置摘要和最近日志；'
+                        '日志中的 Cookie、Token、签名参数会自动替换为 ***。',
+                      ),
                     ),
                     actions: [
                       TextButton(

@@ -114,17 +114,38 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
             (t) =>
                 t.status == DownloadStatus.completed &&
                 t.outputPath != null &&
+                t.outputPath!.isNotEmpty &&
                 !File(t.outputPath!).existsSync(),
           )
           .toList();
+      var cleaned = 0;
       if (missing.isNotEmpty) {
         for (final t in missing) {
           await _dao.deleteById(t.id);
         }
+        await _dao.deleteHistoryByIds(missing.map((t) => t.id));
         all.removeWhere((t) => missing.any((m) => m.id == t.id));
-        _ref.invalidate(historyProvider);
+        cleaned += missing.length;
         debugPrint('[DownloadList] 清理文件已删除的历史 ${missing.length} 条');
       }
+      try {
+        final history = await _dao.findHistory(limit: 2000);
+        final missingHistory = history
+            .where(
+              (t) =>
+                  t.status == DownloadStatus.completed &&
+                  t.outputPath != null &&
+                  t.outputPath!.isNotEmpty &&
+                  !File(t.outputPath!).existsSync(),
+            )
+            .map((t) => t.id)
+            .toList(growable: false);
+        if (missingHistory.isNotEmpty) {
+          await _dao.deleteHistoryByIds(missingHistory);
+          cleaned += missingHistory.length;
+        }
+      } catch (_) {}
+      if (cleaned > 0) _ref.invalidate(historyProvider);
     }
     if (all.isNotEmpty) {
       state = List<DownloadTask>.unmodifiable(all);
@@ -151,11 +172,16 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     }
     if (needResets.isNotEmpty) {
       await _dao.upsertAll(needResets);
+      for (final reset in needResets) {
+        if (reset.isFailed) {
+          await _saveHistory(reset);
+        }
+      }
       state = [
         for (final t in state)
           needResets.where((r) => r.id == t.id).firstOrNull ?? t,
       ];
-      debugPrint('[DownloadList] 恢复 ${needResets.length} 条中断任务为 pending');
+      debugPrint('[DownloadList] 恢复 ${needResets.length} 条中断任务');
     }
 
     // 4. 启动调度器（先把现在的 pending 跑起来）
@@ -1225,18 +1251,23 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     unawaited(_scheduler(force: true));
   }
 
-  /// 删除任务（内存 + DB）
+  /// 删除任务（内存 + DB）。已结束任务的历史快照保留；
+  /// 尚未结束就被移除的任务以「已取消」写入历史。
   Future<void> remove(String id) async {
+    final task = _find(id);
     _cancelRestart(id);
     _queuedRestarts.remove(id);
     _cancelled.add(id);
     _paused.remove(id);
     await _dao.deleteById(id);
     state = state.where((t) => t.id != id).toList();
+    if (task != null && !task.isFinished) {
+      await _saveHistory(_removedHistoryTask(task));
+    }
     _ref.invalidate(historyProvider);
   }
 
-  /// 清空已结束任务
+  /// 清空已结束任务（只清主队列，历史记录保留在历史窗口）
   Future<void> clearFinished() async {
     await _dao.deleteFinished();
     state = state.where((t) => !t.isFinished).toList();
@@ -1269,22 +1300,26 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     }
   }
 
-  /// 清空未激活任务（等待中、暂停、已完成、失败、取消）。
-  /// 正在下载的任务保留。
+  /// 清空未激活任务（等待中、暂停、加载/准备、已完成、失败、取消）。
+  /// 正在下载的任务保留；被移出队列的任务都会保留历史快照。
   Future<void> clearInactive() async {
-    final ids = state.where((t) => !t.isRunning).map((t) => t.id).toSet();
-    if (ids.isEmpty) return;
-    for (final id in ids) {
-      _cancelled.add(id);
-      _paused.remove(id);
-      _queuedRestarts.remove(id);
-      await _dao.deleteById(id);
+    final tasks = state.where((t) => !t.isRunning).toList();
+    if (tasks.isEmpty) return;
+    final ids = tasks.map((t) => t.id).toSet();
+    for (final task in tasks) {
+      _cancelled.add(task.id);
+      _paused.remove(task.id);
+      _queuedRestarts.remove(task.id);
+      if (!task.isFinished) {
+        await _saveHistory(_removedHistoryTask(task));
+      }
+      await _dao.deleteById(task.id);
     }
     state = state.where((t) => !ids.contains(t.id)).toList();
     _ref.invalidate(historyProvider);
   }
 
-  /// 重置队列：停止并删除所有任务（不删除已下载文件）。
+  /// 重置队列：停止并删除所有任务（不删除已下载文件或历史记录）。
   Future<void> resetQueue() async {
     if (state.isEmpty) return;
     final tasks = List<DownloadTask>.of(state);
@@ -1294,6 +1329,9 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
       _paused.remove(task.id);
     }
     for (final task in tasks) {
+      if (!task.isFinished) {
+        await _saveHistory(_removedHistoryTask(task));
+      }
       await _dao.deleteById(task.id);
     }
     state = const [];
@@ -1322,19 +1360,55 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
   Future<void> _apply(String id, DownloadTask Function(DownloadTask) fn) async {
     final before = _find(id);
     if (before == null) return;
-    final after = fn(before);
+    var after = fn(before);
+    // 终态（完成/失败/取消）统一写入结束时间，历史按最近结束时间排序。
+    if (after.isFinished && after.completedAt == null) {
+      after = after.copyWith(completedAt: DateTime.now());
+    }
     state = [
       for (final t in state)
         if (t.id == id) after else t,
     ];
     await _dao.updateProgress(after);
-    // 历史记录只包含 completed；完成/离开完成状态时刷新历史 provider。
-    if ((before.status != DownloadStatus.completed &&
-            after.status == DownloadStatus.completed) ||
-        (before.status == DownloadStatus.completed &&
-            after.status != DownloadStatus.completed)) {
-      _ref.invalidate(historyProvider);
+    if (after.isFinished) {
+      await _saveHistory(after, updateOnly: before.isFinished);
+      if (!before.isFinished ||
+          before.status != after.status ||
+          before.title != after.title ||
+          before.outputPath != after.outputPath ||
+          before.error != after.error ||
+          before.formatLabel != after.formatLabel ||
+          before.fileSize != after.fileSize) {
+        _ref.invalidate(historyProvider);
+      }
     }
+  }
+
+  /// 写历史失败不能影响下载/队列主流程。
+  Future<void> _saveHistory(
+    DownloadTask task, {
+    bool updateOnly = false,
+  }) async {
+    try {
+      if (updateOnly) {
+        await _dao.updateHistoryIfExists(task);
+      } else {
+        await _dao.recordHistory(task);
+      }
+    } catch (e) {
+      debugPrint('[DownloadList] 写入历史失败: $e');
+    }
+  }
+
+  /// 任务在终态前被移出队列时写入历史：记为已取消，避免历史缺一条。
+  DownloadTask _removedHistoryTask(DownloadTask task) {
+    final error = task.error?.trim() ?? '';
+    return task.copyWith(
+      status: DownloadStatus.cancelled,
+      error: error.isEmpty ? '已从队列移除' : error,
+      speed: 0,
+      completedAt: DateTime.now(),
+    );
   }
 
   Future<void> _applyProgress(String id, DownloadProgress p) async {

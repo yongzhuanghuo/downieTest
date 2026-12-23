@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:downie_test/core/sites/site_coverage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,4 +70,29 @@ void main() {
     expect(data.sites[1].matches('YouTube'), isTrue);
     expect(data.sites[2].matches('不存在'), isFalse);
   });
+  test('bundled coverage has no misleading empty yt-dlp matches', () {
+    final raw = File('assets/site_coverage.json').readAsStringSync();
+    final data = SiteCoverageData.fromJson(
+      jsonDecode(raw) as Map<String, dynamic>,
+    );
+    expect(data.total, 786);
+    expect(data.sites, hasLength(786));
+    final ytdlp = data.sites
+        .where((s) => s.status == SiteCoverageStatus.ytdlp)
+        .toList();
+    expect(ytdlp, isNotEmpty);
+    for (final site in ytdlp) {
+      expect(
+        site.ytdlpExtractors,
+        isNotEmpty,
+        reason: '${site.site} 标为 yt-dlp 但没有匹配提取器',
+      );
+    }
+    final qq = data.sites.firstWhere((s) => s.site == 'QQ');
+    expect(qq.status, SiteCoverageStatus.nativePartial);
+    expect(qq.verified, isTrue);
+    final xhs = data.sites.firstWhere((s) => s.site == 'Xiaohongshu');
+    expect(xhs.status, SiteCoverageStatus.native);
+  });
+
 }

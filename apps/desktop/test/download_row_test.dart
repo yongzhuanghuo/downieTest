@@ -117,4 +117,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(notifier.refreshes, 1);
   });
+  testWidgets('failed row shows one-click error report badge', (tester) async {
+    await _pumpRow(tester, _task());
+    expect(find.byKey(const ValueKey('support-error-task')), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.byTooltip('提交报错日志 / 联系支持'), findsOneWidget);
+  });
 }

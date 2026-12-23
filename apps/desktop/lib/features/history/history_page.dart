@@ -5,7 +5,7 @@ import '../../data/models/download_task.dart';
 
 /// 历史记录 Provider
 ///
-/// 从 SQLite 读取已完成的下载任务，带刷新方法。
+/// 从独立的 `download_history` 表读取完成/失败/取消/移除的任务快照。
 final historyProvider =
     AsyncNotifierProvider<HistoryNotifier, List<DownloadTask>>(
         HistoryNotifier.new);
@@ -23,18 +23,15 @@ class HistoryNotifier extends AsyncNotifier<List<DownloadTask>> {
     state = await AsyncValue.guard(() => _dao.findHistory(limit: 500));
   }
 
-  /// 从历史中删除
+  /// 从历史中删除（不影响主队列里的任务）
   Future<void> delete(String id) async {
-    await _dao.deleteById(id);
+    await _dao.deleteHistoryById(id);
     await refresh();
   }
 
-  /// 清空全部历史
+  /// 清空全部历史（不影响主队列和已下载文件）
   Future<void> clearAll() async {
-    final list = await _dao.findHistory();
-    for (final t in list) {
-      await _dao.deleteById(t.id);
-    }
+    await _dao.clearHistory();
     await refresh();
   }
 }

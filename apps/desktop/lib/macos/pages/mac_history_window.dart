@@ -55,7 +55,9 @@ class _MacHistoryWindowState extends State<MacHistoryWindow> {
                     e.displayTitle.toLowerCase().contains(query) ||
                     e.extractor.toLowerCase().contains(query) ||
                     e.openUrl.toLowerCase().contains(query) ||
-                    e.host.toLowerCase().contains(query),
+                    e.host.toLowerCase().contains(query) ||
+                    e.statusLabel.toLowerCase().contains(query) ||
+                    e.error.toLowerCase().contains(query),
               )
               .toList(growable: false);
 
@@ -291,7 +293,7 @@ class _MacHistoryWindowState extends State<MacHistoryWindow> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('清空历史记录'),
-        content: const Text('确认清空全部历史记录？已下载的文件不会被删除。'),
+        content: const Text('确认清空全部历史记录？已下载的文件和主队列任务不会被删除。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -346,10 +348,17 @@ class _HistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final host = entry.host;
-    final meta = '${_dateTime(entry.time)}${host.isEmpty ? '' : ' · $host'}';
+    final meta =
+        '${entry.statusLabel} · ${_dateTime(entry.time)}'
+        '${host.isEmpty ? '' : ' · $host'}';
     final format = entry.formatLabel.isNotEmpty
         ? entry.formatLabel
         : entry.ext.toUpperCase();
+    final statusColor = entry.isFailed
+        ? const Color(0xFFFF8A80)
+        : (entry.isCancelled
+              ? const Color(0xFFFFCC80)
+              : const Color(0xFF69DB7C));
 
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -419,9 +428,21 @@ class _HistoryCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: MacText.style(
                               size: 11.5,
-                              color: Colors.white70,
+                              color: statusColor,
                             ),
                           ),
+                          if (entry.error.trim().isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              entry.error.trim(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: MacText.style(
+                                size: 10.5,
+                                color: Colors.white54,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -456,7 +477,9 @@ class _HistoryCard extends StatelessWidget {
                       icon: Icons.folder_open_rounded,
                       tooltip: '打开',
                       color: Colors.white,
-                      onTap: onOpenLocation,
+                      onTap: (entry.outputPath ?? '').trim().isEmpty
+                          ? null
+                          : onOpenLocation,
                     ),
                     const Spacer(),
                     Padding(

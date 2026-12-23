@@ -585,6 +585,8 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       final stamp =
           '${when.year}/${two(when.month)}/${two(when.day)} '
           '${two(when.hour)}:${two(when.minute)}';
+      final done = t.status == DownloadStatus.completed;
+      final failed = t.isFailed;
       return {
         'title': t.title,
         'meta': [
@@ -592,11 +594,11 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           stamp,
           if (t.fileSize > 0) _formatBytes(t.fileSize),
         ].join(' · '),
-        'status': '已完成',
-        'percent': 100,
+        'status': t.statusText,
+        'percent': done ? 100 : t.percentValue,
         'thumbnail': t.thumbnail,
-        'done': true,
-        'failed': false,
+        'done': done,
+        'failed': failed,
         ..._menuTaskActions(t),
       };
     }).toList();

@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import '../../data/models/download_task.dart';
 import 'settings_storage.dart';
 
 /// SQLite 数据库封装
@@ -11,7 +13,42 @@ class AppDatabase {
   AppDatabase._();
 
   static const _dbName = 'downlo_pro.db';
-  static const _dbVersion = 10;
+  static const _dbVersion = 11;
+
+  /// downloads 与 download_history 共用同一套列，历史表保存任务终态快照，
+  /// 从主队列移除/清空任务时不会丢失历史。
+  static const _downloadsColumns = [
+    'id',
+    'url',
+    'title',
+    'duration',
+    'thumb_url',
+    'format_id',
+    'format_label',
+    'available_formats',
+    'postprocessing',
+    'priority',
+    'height',
+    'ext',
+    'download_subtitles',
+    'subtitle_langs',
+    'download_cover',
+    'throttle_kbps',
+    'connections',
+    'destination_dir',
+    'playlist_title',
+    'file_size',
+    'downloaded_bytes',
+    'speed',
+    'output_path',
+    'status',
+    'error_message',
+    'retry_count',
+    'source',
+    'created_at',
+    'started_at',
+    'completed_at',
+  ];
 
   static Database? _instance;
 
@@ -42,11 +79,9 @@ class AppDatabase {
     return _instance!;
   }
 
-  /// 数据库结构
-  static Future<void> _onCreate(Database db, int version) async {
-    // 下载历史表（所有任务，含未完成）
+  static Future<void> _createDownloadsTable(Database db, String table) async {
     await db.execute('''
-      CREATE TABLE IF NOT EXISTS downloads (
+      CREATE TABLE IF NOT EXISTS $table (
         id TEXT PRIMARY KEY,
         url TEXT NOT NULL,
         title TEXT,
@@ -79,8 +114,22 @@ class AppDatabase {
         completed_at INTEGER
       )
     ''');
+  }
 
-    // 设置项索引（按创建时间倒序查历史）
+  static Future<void> _createHistoryTable(Database db) async {
+    await _createDownloadsTable(db, 'download_history');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_history_time '
+      'ON download_history(completed_at DESC, created_at DESC)',
+    );
+  }
+
+  /// 数据库结构
+  static Future<void> _onCreate(Database db, int version) async {
+    // downloads 是当前队列/未完成任务；download_history 是终态历史快照。
+    await _createDownloadsTable(db, 'downloads');
+    await _createHistoryTable(db);
+
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_downloads_created ON downloads(created_at DESC)',
     );
@@ -132,6 +181,33 @@ class AppDatabase {
     if (oldVersion < 10) {
       await _addColumnIfMissing(db, 'subtitle_langs', "TEXT DEFAULT ''");
     }
+    if (oldVersion < 11) {
+      await _createHistoryTable(db);
+      final columns = _downloadsColumns.join(', ');
+      await db.execute(
+        'INSERT OR REPLACE INTO download_history ($columns) '
+        'SELECT $columns FROM downloads WHERE status IN (?, ?, ?)',
+        [
+          DownloadStatus.completed.index,
+          DownloadStatus.failed.index,
+          DownloadStatus.cancelled.index,
+        ],
+      );
+    }
+  }
+
+  /// 仅用于测试：在内存库中打开完整 schema，供 DAO 回归测试。
+  @visibleForTesting
+  static Future<Database> openForTest() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    _instance = await openDatabase(
+      inMemoryDatabasePath,
+      version: _dbVersion,
+      onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
+    );
+    return _instance!;
   }
 
   /// 仅用于测试：关闭数据库

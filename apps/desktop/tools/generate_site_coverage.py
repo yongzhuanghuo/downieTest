@@ -42,18 +42,76 @@ NATIVE = {
     "WeiboDownloader",
     "WeiboHTML5Downloader",
     "BilibiliBangumiDownloader",
+    "XiaohongshuDownloader",
 }
-NATIVE_PARTIAL: set[str] = set()
+NATIVE_PARTIAL = {
+    # 原生插件覆盖 v.qq.com 的 cover/page 链接；ke.qq.com 课程页尚未验证。
+    "QQDownloader",
+}
+NATIVE_PARTIAL_NOTES = {
+    "QQDownloader": "腾讯视频原生插件（v.qq.com）；2026-12-23 实测 720P 下载通过；ke.qq.com 待验证",
+}
+NATIVE_NOTES = {
+    "XiaohongshuDownloader": "小红书笔记原生插件（og:video 直链，含 xhslink 短链）",
+}
 
-# Downie 类名与 yt-dlp 提取器名不同、但确认由 yt-dlp 覆盖的站点。
+# Downie 类名与 yt-dlp 提取器名不同、但确认由 yt-dlp 同名/同族提取器覆盖的站点。
+# 只做显式映射，避免 BBC → Bandcamp 这类子串误报。
 EXTRACTOR_ALIASES = {
     "OdyseeDownloader": "lbry",
+    "AcFunDownloader": "AcFunVideo",
+    "AcFunBangumiDownloader": "AcFunBangumi",
+    "ARDDownloader": "ARDMediathek",
+    "AreenaDownloader": "YleAreena",
+    "BaiduDownloader": "BaiduVideo",
+    "BrightcoveConcreteDownloader": "brightcove",
+    "BrightcoveEdgeDownloader": "brightcove",
+    "DouyuDownloader": "DouyuTV",
+    "FranceTVBaseDownloader": "francetv",
+    "FranceTVEmbedDownloader": "francetv",
+    "GetCourseDownloader": "GetCourseRu",
+    "HGTVDownloader": "HGTVUsa",
+    "IGNDownloader": "IGNVideo",
+    "IndavideoDownloader": "IndavideoEmbed",
+    "IqDownloader": "iqiyi",
+    "JWPlayerBaseDownloader": "JWPlatform",
+    "JWPlayerDownloader": "JWPlatform",
+    "KalturaBaseDownloader": "Kaltura",
+    "KalturaConcreteDownloader": "Kaltura",
+    "KalturaEmbedFrameDownloader": "Kaltura",
+    "La7Downloader": "la7.it",
+    "MelonDownloader": "MelonVOD",
+    "MTVEmbeddedDownloader": "mtv",
+    "NationalGeographicDownloader": "NationalGeographicTV",
+    "NickDownloader": "nick.com",
+    "NFLDownloader": "nfl.com",
+    "OmnyDownloader": "Omnyfm",
+    "OnetDownloader": "onet.tv",
+    "PRXDownloader": "PRXSeries",
+    "RadioCanadaConfigurationDownloader": "radiocanada",
+    "RoyaDownloader": "RoyaLive",
+    "RTVEDownloader": "rtve.es:television",
+    "RTVSloDownloader": "rtvslo.si",
+    "SinaHTML5Downloader": "Sina",
+    "SinaLiveDownloader": "Sina",
+    "TEDDownloader": "TedTalk",
+    "ThePlatformBaseDownloader": "ThePlatform",
+    "ThePlatformEmbeddedDownloader": "ThePlatform",
+    "VimeoEmbeddedDownloader": "vimeo",
+    "VKDownloader": "vk",
+    "VoxDownloader": "VoxMedia",
+    "WeatherDownloader": "TheWeatherChannel",
+    "WikimediaDownloader": "wikimedia.org",
+    "YoukuCOOPDownloader": "youku",
+    "ZingDownloader": "zingmp3",
+    "DRDownloader": "drtv",
 }
 VERIFIED_NATIVE = {
     "DouyinDownloader",
     "IesdouyinDownloader",
     "BilibiliDownloader",
 }
+VERIFIED_NATIVE_PARTIAL = {"QQDownloader"}
 
 # CSV 里只标了 Disney/Apple；这些服务即使被 yt-dlp 识别，正片仍是 DRM。
 DRM_PREFIXES = (
@@ -127,7 +185,7 @@ def load_extractors() -> list[str]:
     return [
         line.strip()
         for line in EXTRACTORS.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.startswith("CURRENTLY BROKEN")
+        if line.strip() and "(CURRENTLY BROKEN)" not in line
     ]
 
 
@@ -200,7 +258,9 @@ def classify(
         status = "native_partial"
     elif is_drm(row):
         status = "drm"
-    elif row.get("ytdlp") == "yes" or alias:
+    elif matches:
+        # 必须有真实的 yt-dlp 提取器命中才算 yt-dlp 覆盖；仅凭矩阵标记
+        # 会把 Letv、CBS 这类没有可用提取器的站点误报成“yt-dlp 可下”。
         status = "ytdlp"
     else:
         status = "generic"
@@ -213,13 +273,19 @@ def classify(
         notes = f"{notes}；{note}" if notes else note
     if status == "drm" and "drm" not in notes.lower():
         notes = (notes + "；DRM 正片不支持" if notes else "DRM 正片不支持")
+    if status == "native" and cls in NATIVE_NOTES:
+        note = NATIVE_NOTES[cls]
+        notes = f"{notes}；{note}" if notes else note
+    if status == "native_partial" and cls in NATIVE_PARTIAL_NOTES:
+        note = NATIVE_PARTIAL_NOTES[cls]
+        notes = f"{notes}；{note}" if notes else note
     if status == "generic":
-        notes = (
-            notes
-            + "；未原生复刻，需通用资源检测/自定义集成验证"
-            if notes
+        reason = (
+            "yt-dlp 无专用提取器（或提取器已失效），仅通用提取/UGE 兜底"
+            if row.get("ytdlp") == "yes"
             else "未原生复刻，需通用资源检测/自定义集成验证"
         )
+        notes = f"{notes}；{reason}" if notes else reason
 
     return {
         "site": site,
@@ -232,6 +298,7 @@ def classify(
         "status": status,
         "statusLabel": STATUS_LABEL[status],
         "verified": (status == "native" and cls in VERIFIED_NATIVE)
+        or (status == "native_partial" and cls in VERIFIED_NATIVE_PARTIAL)
         or sample_verified,
         "priority": row.get("priority") or "P1",
         "ytdlpExtractors": matches,

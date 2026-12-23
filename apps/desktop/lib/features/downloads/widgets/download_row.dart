@@ -119,6 +119,8 @@ class DownloadRow extends ConsumerWidget {
                           color: Colors.white70,
                         ),
                       )
+                    else if (task.isFailed)
+                      _reportIcon(context, task)
                     else
                       Icon(
                         _statusIcon(task),
@@ -127,17 +129,32 @@ class DownloadRow extends ConsumerWidget {
                       ),
                     const SizedBox(width: 5),
                     Expanded(
-                      child: Text(
-                        _statusLine(task),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: task.isFailed
-                              ? const Color(0xFFFF8A80)
-                              : Colors.white70,
-                        ),
-                      ),
+                      child: task.isFailed
+                          ? Tooltip(
+                              message: '点击提交报错日志',
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _reportLink(context, task),
+                                child: Text(
+                                  _statusLine(task),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFFFF8A80),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : Text(
+                              _statusLine(task),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.white70,
+                              ),
+                            ),
                     ),
                     if (task.isPaused)
                       IconButton(
@@ -561,15 +578,53 @@ class DownloadRow extends ConsumerWidget {
     }
   }
 
+  /// 复用失败状态原有的感叹号图标，只增加点击跳转支持表单。
+  Widget _reportIcon(BuildContext context, DownloadTask task) {
+    return Tooltip(
+      message: '提交报错日志 / 联系支持',
+      child: Semantics(
+        button: true,
+        label: '提交报错日志',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            key: ValueKey('support-error-${task.id}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _reportLink(context, task),
+            child: Icon(
+              _statusIcon(task),
+              size: 14,
+              color: _statusColor(task),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _reportLink(BuildContext context, DownloadTask task) async {
+    final rawError = (task.error ?? '').trim();
+    final error = rawError.isEmpty
+        ? '无'
+        : (rawError.length > 4000
+              ? '${rawError.substring(0, 4000)}…'
+              : rawError);
+    final message = <String>[
+      '错误：$error',
+      '站点：${task.extractor.isEmpty ? '未知' : task.extractor}',
+      '格式：${task.formatLabel.isEmpty ? '未知' : task.formatLabel}',
+      '标题：${task.title.isEmpty ? '未命名视频' : task.title}',
+      '重试次数：${task.retryCount}',
+      if (task.duration > 0) '时长：${task.duration} 秒',
+      if (!task.isFailed) '状态：${task.status.name}',
+      '时间：${DateTime.now().toIso8601String()}',
+    ].join('\n');
     await SupportDialog.show(
       context,
       reportUrl: task.url,
       account: task.extractor,
       taskId: task.id,
-      initialMessage: '错误：${task.error ?? '无'}\n'
-          '格式：${task.formatLabel}\n'
-          '标题：${task.title}\n',
+      initialMessage: '$message\n',
     );
   }
 

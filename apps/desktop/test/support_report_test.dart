@@ -111,11 +111,13 @@ void main() {
   test('sendSupportReport surfaces server failure message', () async {
     final client = MockClient(
       (_) async => http.Response.bytes(
-        utf8.encode(jsonEncode({
-          'ok': false,
-          'error': 'MAIL_NOT_CONFIGURED',
-          'message': '服务端未配置支持邮箱',
-        })),
+        utf8.encode(
+          jsonEncode({
+            'ok': false,
+            'error': 'MAIL_NOT_CONFIGURED',
+            'message': '服务端未配置支持邮箱',
+          }),
+        ),
         503,
         headers: {'content-type': 'application/json; charset=utf-8'},
       ),
@@ -126,5 +128,104 @@ void main() {
     );
     expect(result.ok, isFalse);
     expect(result.message, contains('未配置支持邮箱'));
+  });
+  test(
+    'diagnostic sanitizer masks cookies, headers and signed query params',
+    () {
+      expect(
+        sanitizeSupportDiagnosticLine('2026-12-23 [解析] cookie: 无'),
+        '2026-12-23 [解析] cookie: 无',
+      );
+      final maskedCookie = sanitizeSupportDiagnosticLine(
+        'cookie: SESSDATA=secret123; bili_jct=csrf456; buvid3=keepme',
+      );
+      expect(maskedCookie, contains('cookie: ***'));
+      expect(maskedCookie, isNot(contains('secret123')));
+      expect(maskedCookie, isNot(contains('csrf456')));
+      expect(maskedCookie, isNot(contains('keepme')));
+      expect(
+        sanitizeSupportDiagnosticLine(
+          'Cookie: SID=abc; __Secure-1PSID=xyz; PREF=f6=400',
+        ),
+        isNot(contains('abc')),
+      );
+      expect(
+        sanitizeSupportDiagnosticLine('Authorization: Bearer top-secret-token'),
+        'Authorization: ***',
+      );
+      final maskedJson = sanitizeSupportDiagnosticLine(
+        '{"url":"https://cdn.example/v.mp4?sig=abc","cookie":"buvid3=secret; SESSDATA=x"}',
+      );
+      expect(maskedJson, isNot(contains('secret')));
+      expect(maskedJson, isNot(contains('SESSDATA')));
+      expect(maskedJson, isNot(contains('sig=abc')));
+      expect(maskedJson, contains('"cookie":"***"'));
+      expect(maskedJson, contains('?sig=***'));
+      expect(jsonDecode(maskedJson), isA<Map<String, dynamic>>());
+      expect(
+        sanitizeSupportDiagnosticLine(
+          'GET https://example.com/video.mp4?sig=deadbeef&expire=123&ok=1',
+        ),
+        contains('sig=***'),
+      );
+      expect(
+        sanitizeSupportDiagnosticLine(
+          'GET https://example.com/video.mp4?sig=deadbeef&expire=123&ok=1',
+        ),
+        contains('ok=1'),
+      );
+      expect(
+        sanitizeSupportDiagnosticLine(
+          'LOGIN_INFO=abc; __Secure-3PSID=hunter2; msToken=tok',
+        ),
+        isNot(contains('hunter2')),
+      );
+      expect(
+        sanitizeSupportDiagnosticLine('ERROR: [youtube] abc: HTTP Error 403'),
+        'ERROR: [youtube] abc: HTTP Error 403',
+      );
+    },
+  );
+
+  test('log formatter filters cookie noise and keeps errors', () {
+    final text = formatSupportDiagnosticLogs([
+      '[解析]   名字: SESSDATA, bili_jct',
+      '[解析] plugin=Bilibili target=https://www.bilibili.com/video/BV1',
+      '[登录]   cookie: SESSDATA=secret',
+      'ERROR: [youtube] abc: Unable to download webpage',
+    ]);
+    expect(text, contains('plugin=Bilibili'));
+    expect(text, contains('ERROR: [youtube] abc'));
+    expect(text, isNot(contains('名字:')));
+    expect(text, isNot(contains('secret')));
+  });
+
+  test('log formatter collapses long download progress runs', () {
+    final lines = <String>[
+      '[download] Destination: video.mp4',
+      for (var i = 0; i < 100; i++)
+        '[download] ${i}.0% of 10.00MiB at 1.00MiB/s',
+      'ERROR: [youtube] abc: HTTP Error 403',
+    ];
+    final text = formatSupportDiagnosticLogs(
+      lines,
+      collapseProgress: true,
+      maxLines: 50,
+    );
+    expect(text, contains('省略 97 条进度输出'));
+    expect(text, contains('99.0% of 10.00MiB'));
+    expect(text, contains('ERROR: [youtube] abc'));
+    expect(text, contains('[download] Destination: video.mp4'));
+  });
+
+  test('log formatter keeps newest tail and bounds length', () {
+    final lines = [for (var i = 0; i < 50; i++) 'line-$i'];
+    final tail = formatSupportDiagnosticLogs(lines, maxLines: 5);
+    expect(tail, 'line-45\nline-46\nline-47\nline-48\nline-49');
+    final capped = formatSupportDiagnosticLogs([
+      for (var i = 0; i < 200; i++) 'x' * 100,
+    ], maxChars: 500);
+    expect(capped.length, lessThanOrEqualTo(500));
+    expect(capped, contains('较早日志已截断'));
   });
 }

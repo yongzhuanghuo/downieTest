@@ -34,3 +34,4 @@ YouTube,https://www.youtube.com/watch?v=dQw4w9WgXcQ,公开稳定样本
 JWPlayer,https://cdn.jwplayer.com/players/nPripu9l-ALJ3XQCI.js,平台型资源（通用嗅探）
 Wavve,,暂无公开样本；通用嗅探
 Disney,http://video.disney.com/watch/moana-trailer-545ed1857afee5a0ec239977,DRM 正片不支持；此处只验证非 DRM 预告片
+QQ,https://v.qq.com/x/cover/mzc002007pslg8t/s41024cmzf8.html,原生插件（v.qq.com）；2026-12-23 实测解析与 720P 下载通过；ke.qq.com 待验证

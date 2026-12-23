@@ -271,6 +271,13 @@ class YtDlpRunner {
     }
 
     if (result.exitCode != 0) {
+      final stderrText = result.stderr.trim();
+      if (stderrText.isNotEmpty) {
+        debugPrint(
+          '[解析] yt-dlp 失败（exit=${result.exitCode}）:\n'
+          '${_tailForLog(stderrText)}',
+        );
+      }
       // YouTube 的 --dump-json 阶段报 Requested format is not available，
       // 说明播放器响应里一个可下载格式都没有（常见于风控/未登录，只剩
       // storyboard）。映射成登录提示，让 UI 弹登录窗口，而不是误导成
@@ -348,6 +355,13 @@ class YtDlpRunner {
       url,
     ]);
     if (result.exitCode != 0) {
+      final stderrText = result.stderr.trim();
+      if (stderrText.isNotEmpty) {
+        debugPrint(
+          '[解析] 播放列表 yt-dlp 失败（exit=${result.exitCode}）:\n'
+          '${_tailForLog(stderrText)}',
+        );
+      }
       throw YtDlpException(
         '播放列表解析失败: ${_extractErrorMessage(result.stderr)}',
         exitCode: result.exitCode,
@@ -1749,6 +1763,13 @@ class YtDlpRunner {
     final configured = SettingsStorage.instance.current.proxy.trim();
     if (configured.isNotEmpty) return SystemProxy.normalize(configured);
     return await SystemProxy.detect() ?? '';
+  }
+
+  /// 日志里只保留尾部关键错误，避免 --verbose 输出把应用日志撑爆。
+  static String _tailForLog(String text, {int maxChars = 4000}) {
+    final trimmed = text.trim();
+    if (trimmed.length <= maxChars) return trimmed;
+    return '...(前部已截断)\n${trimmed.substring(trimmed.length - maxChars)}';
   }
 
   /// 从错误输出提取可读错误信息
