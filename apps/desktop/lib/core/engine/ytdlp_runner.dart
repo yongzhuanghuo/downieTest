@@ -77,6 +77,13 @@ List<String> filterCookiePathsForSite(
   return const [];
 }
 
+/// 是否为腾讯视频页面（v.qq.com）。
+@visibleForTesting
+bool isTencentVideoUrl(String url) {
+  final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  return host == 'v.qq.com' || host.endsWith('.v.qq.com');
+}
+
 /// YouTube 解析失败后是否值得整进程重试一次。
 ///
 /// 只针对超时/网络瞬断；登录风控、格式不可用、视频不存在等不重试，
@@ -222,13 +229,14 @@ class YtDlpRunner {
     // - 停滞或网络瞬断时退避 2 秒后整次重试一次；
     // - 10 分钟仅作为极端情况的安全上限，持续有进展时不会被误杀。
     final isYouTube = _isYouTubeUrl(url);
+    final isTencentVideo = isTencentVideoUrl(url);
     final args = [
       '--dump-json',
       '--no-warnings',
       '--no-playlist',
       if (isYouTube) '--verbose',
       '--socket-timeout',
-      isYouTube ? '60' : '8',
+      isYouTube ? '60' : (isTencentVideo ? '20' : '8'),
       if (proxy.isNotEmpty) ...['--proxy', proxy],
       ...await _youtubeArgs(url),
       ...await _cookieArgs(cookiePaths, url: url),
@@ -237,7 +245,13 @@ class YtDlpRunner {
     debugPrint('[解析] proxy: ${proxy.isEmpty ? 'direct' : proxy}');
     Future<({int exitCode, String stdout, String stderr})> runParse() {
       if (!isYouTube) {
-        return _runCommand(args, timeout: const Duration(seconds: 15));
+        // 腾讯视频 VQQ 提取器需要依次请求多个页面/播放清单，实测 20~30 秒，
+        // 15 秒会误杀；单独放宽到 60 秒。其余长尾不支持页面仍保持 15 秒，
+        // 以便尽快引导到用户自定义提取。
+        return _runCommand(
+          args,
+          timeout: Duration(seconds: isTencentVideo ? 60 : 15),
+        );
       }
       return _runCommand(
         args,
@@ -1374,6 +1388,10 @@ class YtDlpRunner {
     );
   }
 
+  @visibleForTesting
+  static List<FormatOption> parseFormatsForTest(Map<String, dynamic> json) =>
+      _parseFormats(json);
+
   /// 从 JSON 解析格式列表
   ///
   /// 为每个视频流自动配对最佳音频流，生成组合 formatId（如 "137+140"）。
@@ -1391,23 +1409,34 @@ class YtDlpRunner {
       final formatId = f['format_id']?.toString();
       if (formatId == null) continue;
 
-      final vCodec = f['vcodec']?.toString() ?? 'none';
-      final aCodec = f['acodec']?.toString() ?? 'none';
+      final rawVCodec = f['vcodec'];
+      final rawACodec = f['acodec'];
+      final vCodec = rawVCodec?.toString() ?? '';
+      final aCodec = rawACodec?.toString() ?? '';
       final protocol = f['protocol']?.toString() ?? '';
 
-      // 过滤 storyboard / mhtml / m3u8
-      if (vCodec == 'images' ||
-          (vCodec == 'none' && aCodec == 'none') ||
-          protocol == 'm3u8') {
-        continue;
-      }
+      // 过滤 storyboard / mhtml / 已知旧 m3u8 格式
+      if (vCodec == 'images' || protocol == 'm3u8') continue;
 
-      final hasVideo = vCodec != 'none' && vCodec.isNotEmpty;
-      final hasAudio = aCodec != 'none' && aCodec.isNotEmpty;
+      final width = (f['width'] as num?)?.toInt() ?? 0;
+      final height = (f['height'] as num?)?.toInt() ?? 0;
+      final hasVCodec = vCodec.isNotEmpty && vCodec != 'none';
+      final hasACodec = aCodec.isNotEmpty && aCodec != 'none';
+      final hasVideo =
+          hasVCodec ||
+          height > 0 ||
+          width > 0 ||
+          ((f['video_ext']?.toString() ?? '') != 'none');
+      final hasAudio =
+          hasACodec || ((f['audio_ext']?.toString() ?? '') != 'none');
 
       final mapF = Map<String, dynamic>.from(f);
 
-      if (hasVideo && hasAudio) {
+      if (rawVCodec == null && rawACodec == null && hasVideo) {
+        // 腾讯视频等 m3u8_native 格式 yt-dlp 未探测 codec（vcodec/acodec
+        // 为 null），但实际是带音轨的单条 HLS 流，按组合流处理，不能过滤掉。
+        combinedStreams.add(mapF);
+      } else if (hasVideo && hasAudio) {
         // 组合格式（如 18 = 360p mp4 自带音视频）
         combinedStreams.add(mapF);
       } else if (hasVideo) {
@@ -1539,10 +1568,14 @@ class YtDlpRunner {
       final fps = (c['fps'] as num?)?.toInt();
       final vbr = (c['vbr'] as num?)?.toInt();
 
+      final note = (c['format_note']?.toString() ?? '').trim();
+      final resLabel = RegExp(r'^\d+[pP]$').hasMatch(note)
+          ? note.toLowerCase()
+          : '${height}p';
       options.add(
         FormatOption(
           formatId: formatId,
-          label: '${height}p ${ext.toUpperCase()}',
+          label: '$resLabel ${ext.toUpperCase()}',
           height: height,
           ext: ext,
           audioOnly: false,

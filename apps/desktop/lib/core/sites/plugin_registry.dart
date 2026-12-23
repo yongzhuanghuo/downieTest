@@ -5,6 +5,7 @@ import 'plugins/generic_web_plugin.dart';
 import 'plugins/kkys_plugin.dart';
 import 'plugins/kuaishou_plugin.dart';
 import 'plugins/tiktok_plugin.dart';
+import 'plugins/tencent_video_plugin.dart';
 import 'plugins/weibo_plugin.dart';
 import 'plugins/xiaohongshu_plugin.dart';
 import 'site_plugin.dart';
@@ -27,6 +28,7 @@ class PluginRegistry {
     XiaohongshuPlugin(),
     FreedramaPlugin(),
     KkysPlugin(),
+    TencentVideoPlugin(),
     GenericWebPlugin(),
     // 后续：YouTubePlugin / InstagramPlugin / XPlugin
   ]);
