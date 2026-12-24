@@ -173,6 +173,9 @@ IconData _fallbackIcon(String name) {
     case 'ellipsis':
     case 'ellipsis.circle':
       return Icons.more_horiz;
+    case 'line.3.horizontal':
+    case 'line.3.horizontal.circle':
+      return Icons.menu;
     case 'xmark':
       return Icons.close;
     case 'trash':

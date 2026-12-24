@@ -56,18 +56,19 @@ void main() {
   });
 
   test('platform packages point to OSS extension URLs', () {
+    expect(BrowserExtensionPlatform.values, [
+      BrowserExtensionPlatform.chromium,
+      BrowserExtensionPlatform.firefox,
+    ]);
     expect(
       BrowserBridge.extensionDownloadUrl(
-        BrowserExtensionPlatform.chrome.packageName,
+        BrowserExtensionPlatform.chromium.packageName,
       ),
       'https://4kdownlebucket.oss-cn-shanghai.aliyuncs.com/extensions/Downie4-Chrome.zip',
     );
-    expect(BrowserExtensionPlatform.edge.packageName, 'Downie4-Edge.zip');
+    expect(BrowserExtensionPlatform.chromium.packageName, 'Downie4-Chrome.zip');
     expect(BrowserExtensionPlatform.firefox.packageName, 'Downie4-Firefox.zip');
-    expect(
-      BrowserExtensionPlatform.chrome.id,
-      'chrome',
-    );
+    expect(BrowserExtensionPlatform.chromium.id, 'chromium');
   });
 
   test('prefers requested Chromium browser and falls back', () {

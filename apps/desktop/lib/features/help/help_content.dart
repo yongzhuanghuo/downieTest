@@ -99,19 +99,21 @@ final List<HelpTopic> kHelpTopics = [
   ),
   const HelpTopic(
     title: '浏览器插件',
-    summary: 'Chrome / Edge / Firefox 扩展的安装和使用。',
+    summary: 'Chrome / Edge 等 Chromium 内核浏览器 / Firefox 扩展的安装和使用。',
     paragraphs: [
-      '支持 Chrome、Edge、Firefox 三个浏览器扩展（Safari 原生扩展暂未提供）。'
+      '支持 Chrome、Edge、Brave、Opera、Vivaldi、Chromium 等 Chromium 内核浏览器，'
+          '以及 Firefox（Safari 原生扩展暂未提供）。'
           '扩展可以把当前网页、右键选中的链接直接发送到 Downie 并加入下载队列，'
           '不需要填写 token 或配置端口。',
-      '安装步骤（Chrome / Edge）：\n'
-          '1. 打开「偏好设置 → 浏览器插件」，点击 Chrome 或 Edge 图标。\n'
+      '安装步骤（Chromium 内核浏览器）：\n'
+          '1. 打开「偏好设置 → 浏览器插件」，点击 Chromium 内核浏览器图标。\n'
           '2. 在向导里点击「继续」，程序会从服务器下载扩展包；下载完成后点「继续」。\n'
           '3. 点击「选择文件夹…」，选择一个保存扩展的目录；程序会显示并打开导出的文件夹。\n'
-          '4. Chrome 在地址栏打开 chrome://extensions；Edge 打开 edge://extensions。\n'
+          '4. 在浏览器地址栏打开对应的扩展页：'
+          'Chrome 为 chrome://extensions，Edge 为 edge://extensions，'
+          'Brave 为 brave://extensions。\n'
           '5. 打开右上角「开发者模式」/「开发人员模式」。\n'
-          '6. 点击「加载已解压的扩展程序」，选择第 3 步打开的文件夹：'
-          'Chrome 为 Downie Extension，Edge 为 Downie Extension Edge。',
+          '6. 点击「加载已解压的扩展程序」，选择第 3 步打开的 Downie Extension 文件夹。',
       '安装步骤（Firefox）：\n'
           '点击 Firefox 图标，按向导下载并选择保存目录；程序会打开 Firefox 的 '
           'about:debugging#/runtime/this-firefox 页面。点击「临时载入附加组件」，'

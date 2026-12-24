@@ -14,6 +14,7 @@ import 'core/platform/binary_initializer.dart';
 import 'core/platform/binary_locator.dart';
 import 'core/platform/single_instance.dart';
 import 'core/sites/custom_integration.dart';
+import 'core/storage/legacy_data_migration.dart';
 import 'core/storage/settings_storage.dart';
 import 'features/license/license_provider.dart';
 import 'macos/mac_uge_window_app.dart';
@@ -39,6 +40,10 @@ void main(List<String> args) async {
 
   // 初始化窗口管理器（桌面端）
   await _initWindowManager();
+
+  // Windows 改名后应用数据目录从 Downie6 变为 Downie4：把旧目录里的设置、
+  // Cookie 等文件拷过来；旧下载历史不迁移，新历史从空库开始写。
+  await LegacyDataMigration.runBeforeStorageInit();
 
   // 初始化本地存储（Hive KV）—— 设置 + 许可证
   await SettingsStorage.instance.init();

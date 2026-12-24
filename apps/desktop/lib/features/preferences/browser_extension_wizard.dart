@@ -26,7 +26,6 @@ enum _WizardStep {
   downloaded,
   folder,
   instructions,
-  manual,
   error,
 }
 
@@ -42,7 +41,6 @@ class _BrowserExtensionWizard extends StatefulWidget {
 
 class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
   _WizardStep _step = _WizardStep.intro;
-  _WizardStep _manualReturn = _WizardStep.intro;
   String? _zipPath;
   String? _exportPath;
   String? _errorDetail;
@@ -58,9 +56,7 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
     if (_isFirefox) {
       _target = BrowserExtensionInstaller.firefoxTarget();
     } else {
-      _target = BrowserExtensionInstaller.chromiumTarget(
-        preferredId: _platform.id,
-      );
+      _target = BrowserExtensionInstaller.chromiumTarget();
     }
   }
 
@@ -146,40 +142,6 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
     }
   }
 
-  Future<void> _openManual() async {
-    _manualReturn = _step;
-    var path = _exportPath;
-    if (path == null) {
-      try {
-        var zip = _zipPath;
-        zip ??= await BrowserBridge.downloadExtensionPackage(
-          _platform.packageName,
-        );
-        _zipPath = zip;
-        path = await BrowserBridge.extractExtensionZip(
-          zip,
-          folderName: _platform.folderName,
-          targetSubdir: _isFirefox
-              ? 'browser-extension-firefox'
-              : 'browser-extension',
-        );
-        unawaited(BrowserExtensionInstaller.revealFolder(path));
-      } catch (e) {
-        if (!mounted) return;
-        setState(() {
-          _errorDetail = '$e';
-          _step = _WizardStep.error;
-        });
-        return;
-      }
-    }
-    if (!mounted) return;
-    setState(() {
-      _exportPath = path;
-      _step = _WizardStep.manual;
-    });
-  }
-
   String _primaryLabel() {
     return switch (_step) {
       _WizardStep.intro => '继续',
@@ -187,7 +149,6 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
       _WizardStep.downloaded => '继续',
       _WizardStep.folder => '继续',
       _WizardStep.instructions => '完成',
-      _WizardStep.manual => '返回',
       _WizardStep.error => '重试',
     };
   }
@@ -201,7 +162,6 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
       _WizardStep.folder =>
         _exportPath == null || _preparing ? null : _showInstructions,
       _WizardStep.instructions => () => Navigator.of(context).pop(),
-      _WizardStep.manual => () => setState(() => _step = _manualReturn),
       _WizardStep.error => _startDownload,
     };
   }
@@ -262,12 +222,6 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
                               : null,
                         ),
                         const SizedBox(width: 10),
-                        _WizardButton(
-                          label: '手动安装…',
-                          onTap: _step == _WizardStep.manual
-                              ? null
-                              : () => unawaited(_openManual()),
-                        ),
                         const Spacer(),
                         _WizardButton(
                           label: _primaryLabel(),
@@ -288,12 +242,9 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
 
   String get _introTitle {
     switch (_platform) {
-      case BrowserExtensionPlatform.chrome:
-        return '由于 Google 的政策，Downie 的扩展已无法通过 Chrome 商店提供，'
-            '需要手动安装。此向导将从服务器下载该扩展，并引导您完成安装。';
-      case BrowserExtensionPlatform.edge:
-        return 'Edge 扩展需要手动安装。此向导将从服务器下载该扩展，'
-            '并引导您完成安装。';
+      case BrowserExtensionPlatform.chromium:
+        return '由于 Google 的政策，Downie 的扩展已无法通过 Chrome 商店提供。'
+            '此向导将从服务器下载该扩展，并引导您完成安装。';
       case BrowserExtensionPlatform.firefox:
         return 'Firefox 扩展需要手动载入。此向导将从服务器下载该扩展，'
             '并引导您完成安装。';
@@ -317,8 +268,10 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
             ),
             const SizedBox(height: 12),
             Text(
-              '如果您愿意，也可以完全手动完成安装。如需说明，'
-              '请点击下方的「手动安装」按钮。',
+              _isFirefox
+                  ? '支持 Firefox。安装完成后，在 Firefox 中临时载入扩展即可使用。'
+                  : '支持 Chrome、Edge、Brave、Opera、Vivaldi、Chromium、Arc 等 '
+                      'Chromium 内核浏览器。',
               style: MacText.style(
                 size: 12,
                 color: p.textSecondary,
@@ -430,43 +383,12 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
         );
       case _WizardStep.instructions:
         return _buildInstructions(p);
-      case _WizardStep.manual:
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '手动安装',
-              style: MacText.style(
-                size: 13.5,
-                weight: FontWeight.w600,
-                color: p.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            ..._manualSteps(p),
-            if (_exportPath != null) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: p.hover,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: SelectableText(
-                  _exportPath!,
-                  style: MacText.style(size: 11.5, color: p.textPrimary),
-                ),
-              ),
-            ],
-          ],
-        );
       case _WizardStep.error:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '请重新尝试安装。如果问题仍然存在，请尝试手动安装该扩展。',
+              '请重新尝试安装。',
               style: MacText.style(
                 size: 13.5,
                 weight: FontWeight.w600,
@@ -490,36 +412,6 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
     }
   }
 
-  List<Widget> _manualSteps(MacPalette p) {
-    final style = MacText.style(
-      size: 12.5,
-      color: p.textPrimary,
-      height: 1.55,
-    );
-    if (_isFirefox) {
-      return [
-        Text(
-          '1. 打开 Firefox，在地址栏输入 about:debugging#/runtime/this-firefox。\n'
-          '2. 点击「临时载入附加组件」。\n'
-          '3. 选择扩展文件夹里的 manifest.json。\n'
-          '临时扩展在重启 Firefox 后会失效，需要重新载入。',
-          style: style,
-        ),
-      ];
-    }
-    final url = _platform == BrowserExtensionPlatform.edge
-        ? 'edge://extensions'
-        : 'chrome://extensions';
-    return [
-      Text(
-        '1. 打开浏览器，在地址栏输入 $url 并按回车。\n'
-        '2. 开启「开发者模式」。\n'
-        '3. 点击「加载已解压的扩展程序」，选择扩展文件夹。',
-        style: style,
-      ),
-    ];
-  }
-
   Widget _buildInstructions(MacPalette p) {
     final rows = <Widget>[];
     if (_isFirefox) {
@@ -541,13 +433,14 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
         ),
       ]);
     } else {
-      final url = _platform == BrowserExtensionPlatform.edge
-          ? 'edge://extensions'
-          : 'chrome://extensions';
+      final target = _target;
+      final url = target?.extensionUrl ?? 'chrome://extensions';
       rows.addAll([
         _WizardStepRow(
           number: '1',
-          text: '打开您的浏览器，在地址栏输入 $url 并按回车，进入扩展页面。',
+          text: target != null
+              ? '打开 ${target.name}，在地址栏输入 $url 并按回车，进入扩展页面。'
+              : '打开您的 Chromium 内核浏览器，在地址栏输入 $url 并按回车，进入扩展页面。',
           palette: p,
         ),
         _WizardStepRow(
@@ -591,12 +484,22 @@ class _BrowserExtensionWizardState extends State<_BrowserExtensionWizard> {
             ),
           ),
         ],
-        if (_target == null) ...[
+        if (_isFirefox) ...[
           const SizedBox(height: 10),
           Text(
-            _isFirefox
-                ? '未检测到 Firefox，请手动打开 Firefox 的扩展调试页。'
-                : '未检测到 Chrome / Edge 等 Chromium 浏览器，请手动打开浏览器扩展页。',
+            '支持 Firefox。若未检测到 Firefox，请手动打开 Firefox 的扩展调试页。',
+            style: MacText.style(
+              size: 11.5,
+              color: p.textSecondary,
+              height: 1.4,
+            ),
+          ),
+        ] else ...[
+          const SizedBox(height: 10),
+          Text(
+            '支持 Chrome、Edge、Brave、Opera、Vivaldi、Chromium、Arc 等 '
+            'Chromium 内核浏览器；不同浏览器的扩展页地址不同'
+            '（Chrome 为 chrome://extensions，Edge 为 edge://extensions）。',
             style: MacText.style(
               size: 11.5,
               color: p.textSecondary,
@@ -639,14 +542,7 @@ class _WizardBrowserIcons extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Image.asset(
-          'assets/browser_icons/chrome.png',
-          width: 30,
-          height: 30,
-          filterQuality: FilterQuality.high,
-        ),
-        const SizedBox(width: 12),
-        Image.asset(
-          'assets/browser_icons/edge.png',
+          'assets/browser_icons/chromium.png',
           width: 30,
           height: 30,
           filterQuality: FilterQuality.high,

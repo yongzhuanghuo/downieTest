@@ -21,6 +21,8 @@ import '../../features/license/license_actions.dart';
 import '../../features/license/license_provider.dart';
 import '../../features/license/purchase_launcher.dart';
 import '../../features/preferences/preferences_window.dart';
+import '../../macos/theme/mac_theme.dart';
+import '../../macos/widgets/mac_icon_button.dart';
 import '../branding/app_brand.dart';
 import '../theme/design_tokens.dart';
 
@@ -51,7 +53,6 @@ class _WindowMenuButtonState extends ConsumerState<WindowMenuButton> {
     final panel = dark ? AppTokens.panel : AppTokens.panelLight;
     final divider = dark ? AppTokens.divider : AppTokens.dividerLight;
     final text = dark ? AppTokens.textPrimary : AppTokens.textPrimaryLight;
-    final secondary = dark ? AppTokens.textSecondary : AppTokens.textSecondaryLight;
 
     return MenuAnchor(
       controller: _controller,
@@ -238,18 +239,17 @@ class _WindowMenuButtonState extends ConsumerState<WindowMenuButton> {
         ),
       ],
       builder: (context, controller, child) {
-        return IconButton(
-          onPressed: () {
+        return MacIconButton(
+          symbol: 'ellipsis.circle',
+          tooltip: '菜单',
+          color: MacPalette.of(context).accent,
+          onTap: () {
             if (controller.isOpen) {
               controller.close();
             } else {
               controller.open();
             }
           },
-          tooltip: '菜单',
-          icon: Icon(Icons.more_horiz, size: 17, color: secondary),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints.tightFor(width: 28, height: 28),
         );
       },
     );

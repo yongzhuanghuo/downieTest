@@ -79,11 +79,12 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.text('点击浏览器的图标安装扩展：'), findsOneWidget);
-    expect(find.text('Chrome'), findsOneWidget);
-    expect(find.text('Edge'), findsOneWidget);
+    expect(find.text('Chromium 内核浏览器'), findsOneWidget);
+    expect(find.text('Chrome'), findsNothing);
+    expect(find.text('Edge'), findsNothing);
     expect(find.text('Firefox'), findsOneWidget);
     expect(find.text('Safari'), findsNothing);
-    expect(find.textContaining('Chromium'), findsWidgets);
+    expect(find.textContaining('Chrome / Edge / Brave'), findsOneWidget);
     // 浏览器插件页不再内嵌“读取浏览器登录状态”和 token/书签设置。
     expect(find.text('读取浏览器登录状态'), findsNothing);
     expect(find.textContaining('token'), findsNothing);
@@ -112,11 +113,12 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('浏览器插件').last);
     await tester.pump();
-    await tester.tap(find.text('Chrome'));
+    await tester.tap(find.text('Chromium 内核浏览器'));
     await tester.pump();
 
     expect(find.textContaining('由于 Google 的政策'), findsOneWidget);
-    expect(find.text('手动安装…'), findsOneWidget);
+    expect(find.textContaining('Chromium 内核浏览器'), findsWidgets);
+    expect(find.text('手动安装…'), findsNothing);
     expect(find.text('继续'), findsOneWidget);
     expect(find.text('取消'), findsOneWidget);
 

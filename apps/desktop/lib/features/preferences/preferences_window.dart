@@ -2374,23 +2374,13 @@ class _BrowserExtensionsPane extends StatelessWidget {
                   children: [
                     Expanded(
                       child: _BrowserInstallColumn(
-                        icon: const _ChromeLogo(),
-                        title: 'Chrome',
-                        subtitle: 'Chromium / Opera\n其他 Chromium 浏览器',
+                        icon: const _ChromiumLogo(),
+                        title: 'Chromium 内核浏览器',
+                        subtitle: 'Chrome / Edge / Brave\n'
+                            'Opera / Vivaldi / Chromium / Arc',
                         onTap: () => showBrowserExtensionWizard(
                           context,
-                          BrowserExtensionPlatform.chrome,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: _BrowserInstallColumn(
-                        icon: const _EdgeLogo(),
-                        title: 'Edge',
-                        subtitle: 'Microsoft Edge',
-                        onTap: () => showBrowserExtensionWizard(
-                          context,
-                          BrowserExtensionPlatform.edge,
+                          BrowserExtensionPlatform.chromium,
                         ),
                       ),
                     ),
@@ -2506,27 +2496,13 @@ class _FirefoxLogo extends StatelessWidget {
   }
 }
 
-class _EdgeLogo extends StatelessWidget {
-  const _EdgeLogo();
+class _ChromiumLogo extends StatelessWidget {
+  const _ChromiumLogo();
 
   @override
   Widget build(BuildContext context) {
     return Image.asset(
-      'assets/browser_icons/edge.png',
-      width: 52,
-      height: 52,
-      filterQuality: FilterQuality.high,
-    );
-  }
-}
-
-class _ChromeLogo extends StatelessWidget {
-  const _ChromeLogo();
-
-  @override
-  Widget build(BuildContext context) {
-    return Image.asset(
-      'assets/browser_icons/chrome.png',
+      'assets/browser_icons/chromium.png',
       width: 52,
       height: 52,
       filterQuality: FilterQuality.high,

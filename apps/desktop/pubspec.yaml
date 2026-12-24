@@ -2,7 +2,7 @@ name: downie_test
 description: "4KDownle - 网页视频下载工具"
 publish_to: 'none'
 
-version: 4.0.23+90
+version: 4.0.24+91
 
 environment:
   sdk: ^3.13.0
@@ -68,6 +68,7 @@ flutter:
     - assets/logo.png
     - assets/tray.ico
     - assets/browser_icons/firefox.png
+    - assets/browser_icons/chromium.png
     - assets/browser_icons/chrome.png
     - assets/browser_icons/edge.png
     - assets/bin/macos/

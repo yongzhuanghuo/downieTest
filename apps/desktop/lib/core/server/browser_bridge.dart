@@ -183,7 +183,6 @@ ${autoClose ? '<script>setTimeout(function(){window.close()},1200)</script>' : '
   static const String extensionOssBase =
       'https://4kdownlebucket.oss-cn-shanghai.aliyuncs.com/extensions';
   static const String chromeExtensionPackage = 'Downie4-Chrome.zip';
-  static const String edgeExtensionPackage = 'Downie4-Edge.zip';
   static const String firefoxExtensionPackage = 'Downie4-Firefox.zip';
 
   static String extensionDownloadUrl(String packageName) =>

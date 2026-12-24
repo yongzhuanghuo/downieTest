@@ -2,17 +2,12 @@ import 'dart:io';
 
 /// 浏览器扩展支持平台。
 enum BrowserExtensionPlatform {
-  chrome(
-    id: 'chrome',
+  /// Chrome / Edge / Brave / Opera / Vivaldi 等 Chromium 内核浏览器共用同一个扩展包。
+  chromium(
+    id: 'chromium',
     label: 'Chrome',
     packageName: 'Downie4-Chrome.zip',
     folderName: 'Downie Extension',
-  ),
-  edge(
-    id: 'edge',
-    label: 'Edge',
-    packageName: 'Downie4-Edge.zip',
-    folderName: 'Downie Extension Edge',
   ),
   firefox(
     id: 'firefox',
