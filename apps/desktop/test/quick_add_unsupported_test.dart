@@ -69,7 +69,7 @@ void main() {
     late WidgetRef ref;
     String? sessionId;
 
-    const nativeChannel = MethodChannel('downie6/windows');
+    const nativeChannel = MethodChannel('downie4/windows');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(nativeChannel, (call) async {
           if (call.method == 'createWindow') {
@@ -135,7 +135,7 @@ void main() {
       }),
     );
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .handlePlatformMessage('downie6/windows', message, (_) {});
+        .handlePlatformMessage('downie4/windows', message, (_) {});
     await tester.pump();
     expect(await future, QuickAddResult.failed);
   });
@@ -146,7 +146,7 @@ void main() {
     late BuildContext ctx;
     late WidgetRef ref;
 
-    const nativeChannel = MethodChannel('downie6/windows');
+    const nativeChannel = MethodChannel('downie4/windows');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(nativeChannel, (call) async {
           fail('登录失败时不应打开自定义提取窗口: ${call.method}');
@@ -201,7 +201,7 @@ void main() {
     late BuildContext ctx;
     late WidgetRef ref;
 
-    const nativeChannel = MethodChannel('downie6/windows');
+    const nativeChannel = MethodChannel('downie4/windows');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(nativeChannel, (call) async {
           fail('登录重试失败后不应打开自定义提取窗口: ${call.method}');
@@ -256,7 +256,7 @@ void main() {
     late BuildContext ctx;
     late WidgetRef ref;
 
-    const nativeChannel = MethodChannel('downie6/windows');
+    const nativeChannel = MethodChannel('downie4/windows');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(nativeChannel, (call) async {
           fail('解析超时不应打开自定义提取窗口: ${call.method}');

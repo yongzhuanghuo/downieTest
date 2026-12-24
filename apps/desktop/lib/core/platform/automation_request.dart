@@ -3,8 +3,8 @@ import '../../data/models/download_task.dart';
 /// Downie 兼容的自动化请求。
 ///
 /// 支持两类输入：
-/// - 直接 HTTP(S) 链接（`open -a Downie6 <url>`）
-/// - `downie6://XUOpenURL?url=...&postprocessing=...&destination=...`
+/// - 直接 HTTP(S) 链接（`open -a Downie4 <url>`）
+/// - `downie4://XUOpenURL?url=...&postprocessing=...&destination=...`
 class AutomationRequest {
   final String url;
   final String title;
@@ -31,11 +31,14 @@ AutomationRequest? parseAutomationRequest(String raw) {
   if (scheme == 'http' || scheme == 'https') {
     return AutomationRequest(url: trimmed);
   }
-  // 兼容 Downie 原生协议写法；系统级注册仍用 downie6，避免抢占 Downie 4。
-  if (scheme != 'downie6' && scheme != 'downie') return null;
+  // 兼容 Downie 原生协议写法；系统级注册仍用 downie4，避免抢占 Downie 4。
+  if (scheme != 'downie4' && scheme != 'downie') return null;
 
   final host = uri.host.toLowerCase();
-  if (host != 'xuopenurl' && host != 'open') return null;
+  // Downie 4 浏览器扩展使用 XUOpenLink，旧协议/脚本使用 XUOpenURL 或 open。
+  if (host != 'xuopenlink' && host != 'xuopenurl' && host != 'open') {
+    return null;
+  }
   final params = uri.queryParameters;
   final url = (params['url'] ?? '').trim();
   if (!url.startsWith('http://') && !url.startsWith('https://')) return null;
@@ -54,6 +57,7 @@ PostprocessingMode? _mode(String? value) {
     case 'mp4':
       return PostprocessingMode.mp4;
     case 'audio':
+    case 'mp3':
       return PostprocessingMode.audio;
     default:
       return null;

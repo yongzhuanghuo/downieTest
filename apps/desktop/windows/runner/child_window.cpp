@@ -138,7 +138,7 @@ bool ChildWindow::OnCreate() {
 
   bridge_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          controller_->engine()->messenger(), "downie6/window_bridge",
+          controller_->engine()->messenger(), "downie4/window_bridge",
           &flutter::StandardMethodCodec::GetInstance());
   bridge_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
@@ -185,7 +185,7 @@ void ChildWindow::RegisterChildPlugins() {
         engine->GetRegistrarForPlugin(
             "FlutterInappwebviewWindowsPluginCApi"));
   }
-  if (type_ == "uge" || type_ == "help") {
+  if (type_ == "uge" || type_ == "help" || type_ == "support") {
     UrlLauncherWindowsRegisterWithRegistrar(
         engine->GetRegistrarForPlugin("UrlLauncherWindows"));
   }
@@ -411,7 +411,7 @@ void ChildWindowManager::Initialize(flutter::BinaryMessenger* main_messenger,
   shutting_down_ = false;
   main_channel_ =
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
-          main_messenger, "downie6/windows",
+          main_messenger, "downie4/windows",
           &flutter::StandardMethodCodec::GetInstance());
   main_channel_->SetMethodCallHandler(
       [this](const flutter::MethodCall<flutter::EncodableValue>& call,
@@ -775,7 +775,9 @@ std::string ChildWindowManager::CreateChildWindow(
                                    ? "偏好设置"
                                    : (type == "history"
                                           ? "历史记录"
-                                          : "用户自定义视频提取")));
+                                          : (type == "support"
+                                                 ? "联系支持"
+                                                 : "用户自定义视频提取"))));
   }
 
   HMONITOR monitor =

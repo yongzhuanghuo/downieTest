@@ -6,14 +6,14 @@ import 'package:flutter/foundation.dart';
 
 /// 单实例与命令行转发。
 ///
-/// Windows 通过 downie6:// 协议启动时，如果应用已在运行，新进程会把命令行
+/// Windows 通过 downie4:// 协议启动时，如果应用已在运行，新进程会把命令行
 /// 参数发给已有实例后退出，避免两个实例同时写 SQLite/Hive。
 /// macOS 正常由系统保证单实例，这里也不会造成冲突。
 class SingleInstance {
   SingleInstance._();
 
   static const int port = 47653;
-  static const String _appTag = 'downie6-ipc-v1';
+  static const String _appTag = 'downie4-ipc-v1';
 
   static ServerSocket? _server;
   // 单订阅控制器会缓冲监听前到达的事件（主实例启动早期可能收到转发）。

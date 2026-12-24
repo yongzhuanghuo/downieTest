@@ -1,18 +1,45 @@
 {
   "manifest_version": 3,
-  "name": "Downie6 发送当前页面",
-  "version": "1.0.0",
-  "description": "把当前标签页发送到本机 Downie6 下载队列",
-  "permissions": ["activeTab", "storage"],
-  "host_permissions": ["http://127.0.0.1:8765/*"],
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "downie6@local",
-      "strict_min_version": "109.0"
-    }
+  "name": "Downie4",
+  "description": "发送当前页面到 Downie4。",
+  "version": "2.0.0",
+  "background": {
+    "service_worker": "background.js"
   },
   "action": {
-    "default_title": "发送到 Downie6",
-    "default_popup": "popup.html"
+    "default_title": "用 Downie4 打开",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": ["contextMenus", "tabs", "storage"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "commands": {
+    "XUOpenCurrentSite": {
+      "description": "用 Downie4 打开当前页面",
+      "suggested_key": {
+        "default": "Ctrl+Shift+D",
+        "mac": "MacCtrl+Shift+D"
+      }
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "downie4@local",
+      "strict_min_version": "123.0"
+    }
   }
 }

@@ -153,7 +153,7 @@ jobs:
       - name: 单元测试
         run: |
           set -o pipefail
-          flutter test test/site_plugin_test.dart test/bilibili_wbi_test.dart test/bilibili_plugin_test.dart test/generic_web_plugin_test.dart test/generic_html_extractor_test.dart test/download_task_test.dart test/trial_info_test.dart test/window_panel_test.dart test/url_extraction_test.dart test/search_engines_test.dart test/browser_bridge_test.dart test/playlist_test.dart test/site_cookies_test.dart test/file_naming_test.dart test/douyin_parser_test.dart test/site_coverage_test.dart test/format_selector_test.dart test/douyin_downloader_test.dart test/tiktok_plugin_test.dart test/kuaishou_plugin_test.dart test/weibo_plugin_test.dart test/import_links_test.dart test/automation_request_test.dart test/license_automation_test.dart test/license_purchase_test.dart test/support_report_test.dart test/adult_filter_test.dart test/ytdlp_args_test.dart test/uge_panel_controller_test.dart test/subtitle_tracks_test.dart test/subtitle_selection_dialog_test.dart test/quick_add_subtitle_test.dart test/quick_add_unsupported_test.dart test/mac_menu_bar_app_test.dart test/uge_bridge_test.dart test/media_sidecars_test.dart test/cover_downloader_test.dart test/download_row_test.dart test/downloads_dao_history_test.dart test/history_window_test.dart test/mac_support_dialog_test.dart 2>&1 | tee test_output.log
+          flutter test test/site_plugin_test.dart test/bilibili_wbi_test.dart test/bilibili_plugin_test.dart test/generic_web_plugin_test.dart test/generic_html_extractor_test.dart test/download_task_test.dart test/trial_info_test.dart test/window_panel_test.dart test/url_extraction_test.dart test/search_engines_test.dart test/browser_bridge_test.dart test/playlist_test.dart test/site_cookies_test.dart test/file_naming_test.dart test/douyin_parser_test.dart test/site_coverage_test.dart test/format_selector_test.dart test/douyin_downloader_test.dart test/tiktok_plugin_test.dart test/kuaishou_plugin_test.dart test/weibo_plugin_test.dart test/import_links_test.dart test/automation_request_test.dart test/license_automation_test.dart test/license_purchase_test.dart test/custom_integration_test.dart test/support_report_test.dart test/adult_filter_test.dart test/ytdlp_args_test.dart test/uge_panel_controller_test.dart test/subtitle_tracks_test.dart test/subtitle_selection_dialog_test.dart test/quick_add_subtitle_test.dart test/quick_add_unsupported_test.dart test/mac_menu_bar_app_test.dart test/uge_bridge_test.dart test/media_sidecars_test.dart test/cover_downloader_test.dart test/download_row_test.dart test/downloads_dao_history_test.dart test/history_window_test.dart test/mac_support_dialog_test.dart test/browser_extension_installer_test.dart test/browser_extension_export_test.dart test/preferences_dialog_test.dart 2>&1 | tee test_output.log
 
       - name: 测试失败注解
         if: failure()
@@ -199,7 +199,7 @@ jobs:
             # 仅诊断用途；runner 上偶发某个挂载点异常会让 df 返回 1，
             # 在 bash -e 下会直接中断 DMG 打包。
             df -h || true
-            APP_DIR="dist/Downie6-macos"
+            APP_DIR="dist/Downie4-macos"
             rm -rf "$APP_DIR" && mkdir -p "$APP_DIR/.background"
             echo "=== Release contents ==="
             ls -ld build/macos/Build/Products/Release/*.app || true
@@ -207,15 +207,15 @@ jobs:
             echo "APP_PATH=$APP_PATH"
             test -n "$APP_PATH"
             test -d "$APP_PATH"
-            cp -R "$APP_PATH" "$APP_DIR/Downie6.app"
+            cp -R "$APP_PATH" "$APP_DIR/Downie4.app"
             cp macos/installer/install-guide.png "$APP_DIR/安装说明.png"
             cp macos/installer/dmg-layout/.DS_Store "$APP_DIR/.DS_Store"
             cp macos/installer/dmg-layout/.background/background.png "$APP_DIR/.background/background.png"
             ln -s /Applications "$APP_DIR/Applications"
-            rm -f Downie6.dmg
+            rm -f Downie4.dmg
             du -sh "$APP_DIR"
-            hdiutil create -volname "Downie6" -srcfolder "$APP_DIR" -ov -format UDZO -fs HFS+ "Downie6.dmg"
-            hdiutil verify Downie6.dmg
+            hdiutil create -volname "Downie4" -srcfolder "$APP_DIR" -ov -format UDZO -fs HFS+ "Downie4.dmg"
+            hdiutil verify Downie4.dmg
           } 2>&1 | tee dmg.log
 
       - name: DMG 失败注解
@@ -240,13 +240,13 @@ jobs:
           fi
           tools/sign-and-notarize-macos.sh \
             build/macos/Build/Products/Release/Downie.app \
-            Downie6.dmg
+            Downie4.dmg
 
       - name: 上传产物
         uses: actions/upload-artifact@v4
         with:
-          name: Downie6-pro-macos
-          path: apps/desktop/Downie6.dmg
+          name: Downie4-pro-macos
+          path: apps/desktop/Downie4.dmg
           retention-days: 30
 
   # ==================== Windows ====================
@@ -371,19 +371,19 @@ jobs:
       - name: 重命名安装包（固定名，供版本更新固定下载 URL）
         shell: pwsh
         run: |
-          Get-ChildItem "windows/installer/Output/*.exe" | Rename-Item -NewName "Downie6-Windows-Setup.exe"
+          Get-ChildItem "windows/installer/Output/*.exe" | Rename-Item -NewName "Downie4-Windows-Setup.exe"
 
       - name: 上传安装包
         uses: actions/upload-artifact@v4
         with:
-          name: Downie6-pro-windows-setup
-          path: apps/desktop/windows/installer/Output/Downie6-Windows-Setup.exe
+          name: Downie4-pro-windows-setup
+          path: apps/desktop/windows/installer/Output/Downie4-Windows-Setup.exe
           retention-days: 30
 
       - name: 上传产物（便携版）
         uses: actions/upload-artifact@v4
         with:
-          name: Downie6-pro-windows
+          name: Downie4-pro-windows
           path: apps/desktop/build/windows/x64/runner/Release/
           retention-days: 30
 
@@ -426,8 +426,8 @@ jobs:
       - name: 计算安装包 SHA256/大小
         id: sums
         run: |
-          DMG=dist/Downie6-pro-macos/Downie6.dmg
-          EXE=dist/Downie6-pro-windows-setup/Downie6-Windows-Setup.exe
+          DMG=dist/Downie4-pro-macos/Downie4.dmg
+          EXE=dist/Downie4-pro-windows-setup/Downie4-Windows-Setup.exe
           echo "dmg_sha=$(shasum -a 256 "$DMG" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
           echo "dmg_size=$(stat -c%s "$DMG")" >> "$GITHUB_OUTPUT"
           echo "exe_sha=$(shasum -a 256 "$EXE" | awk '{print $1}')" >> "$GITHUB_OUTPUT"
@@ -450,10 +450,10 @@ jobs:
           LATEST=(-i "$OSS_KEY_ID" -k "$OSS_KEY_SECRET" -e oss-cn-shanghai.aliyuncs.com -f --meta Cache-Control:no-cache)
 
           # 固定下载地址，保持长期不变
-          ossutil cp dist/Downie6-pro-macos/Downie6.dmg \
-            oss://4kdownlebucket/releases/Downie6.dmg "${LATEST[@]}"
-          ossutil cp dist/Downie6-pro-windows-setup/Downie6-Windows-Setup.exe \
-            oss://4kdownlebucket/releases/Downie6-Windows-Setup.exe "${LATEST[@]}"
+          ossutil cp dist/Downie4-pro-macos/Downie4.dmg \
+            oss://4kdownlebucket/releases/Downie4.dmg "${LATEST[@]}"
+          ossutil cp dist/Downie4-pro-windows-setup/Downie4-Windows-Setup.exe \
+            oss://4kdownlebucket/releases/Downie4-Windows-Setup.exe "${LATEST[@]}"
 
       - name: 通知服务端发布版本
         env:
@@ -470,8 +470,8 @@ jobs:
           test -n "$RELEASE_TOKEN" || { echo "::error::缺少 RELEASE_TOKEN secret"; exit 1; }
           API_BASE="${API_BASE:-http://8.153.99.239:3000}"
           BASE="https://4kdownlebucket.oss-cn-shanghai.aliyuncs.com"
-          MACOS_URL="${BASE}/releases/Downie6.dmg"
-          WINDOWS_URL="${BASE}/releases/Downie6-Windows-Setup.exe"
+          MACOS_URL="${BASE}/releases/Downie4.dmg"
+          WINDOWS_URL="${BASE}/releases/Downie4-Windows-Setup.exe"
           export MACOS_URL WINDOWS_URL
           python3 - <<'PY'
           import json

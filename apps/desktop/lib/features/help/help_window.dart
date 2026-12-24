@@ -36,7 +36,7 @@ class HelpWindow extends StatefulWidget {
 }
 
 class _HelpWindowState extends State<HelpWindow> {
-  static const _bridge = MethodChannel('downie6/window_bridge');
+  static const _bridge = MethodChannel('downie4/window_bridge');
 
   final _searchController = TextEditingController();
   final _contentScrollController = ScrollController();

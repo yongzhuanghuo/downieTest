@@ -174,7 +174,7 @@ void main() {
   });
 
   test('openHistory 以独立子窗口创建，已打开时聚焦', () async {
-    const channel = MethodChannel('downie6/windows');
+    const channel = MethodChannel('downie4/windows');
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
@@ -192,7 +192,7 @@ void main() {
         }),
       );
       await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage('downie6/windows', close, (_) {});
+          .handlePlatformMessage('downie4/windows', close, (_) {});
     });
 
     await MacWindowBridge.instance.openHistory();
@@ -219,7 +219,7 @@ void main() {
   });
 
   testWidgets('HistoryChildApp 从主引擎加载、转发打开位置并提示文件不存在', (tester) async {
-    const channel = MethodChannel('downie6/window_bridge');
+    const channel = MethodChannel('downie4/window_bridge');
     final calls = <MethodCall>[];
     final sample = [
       entry('1', '独立窗口视频', outputPath: '/tmp/missing.mp4').toMap(),
@@ -262,7 +262,7 @@ void main() {
       const MethodCall('openHistory'),
     );
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .handlePlatformMessage('downie6/window_bridge', open, (_) {});
+        .handlePlatformMessage('downie4/window_bridge', open, (_) {});
     await tester.pumpAndSettle();
     final initsAfter = calls
         .where(

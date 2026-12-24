@@ -23,7 +23,7 @@ class PreferencesChildApp extends StatefulWidget {
 }
 
 class _PreferencesChildAppState extends State<PreferencesChildApp> {
-  static const _channel = MethodChannel('downie6/window_bridge');
+  static const _channel = MethodChannel('downie4/window_bridge');
 
   bool _ready = false;
   bool _refreshing = false;

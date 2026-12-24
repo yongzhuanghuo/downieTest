@@ -88,7 +88,7 @@ class ChildWindow : public Win32Window {
   bool pending_history_ = false;
 };
 
-/// 管理所有独立子窗口，并把子窗口调用转发给主引擎的 `downie6/windows` 通道。
+/// 管理所有独立子窗口，并把子窗口调用转发给主引擎的 `downie4/windows` 通道。
 class ChildWindowManager {
  public:
   static ChildWindowManager& GetInstance();

@@ -12,6 +12,9 @@
 .AppleDouble
 .LSOverride
 Icon?
+# 浏览器扩展图标目录：名称匹配 macOS 的 Icon? 规则，需显式保留
+!apps/desktop/browser-extension/icons/
+!apps/desktop/browser-extension/icons/**
 Thumbs.db
 ehthumbs.db
 Desktop.ini

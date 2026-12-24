@@ -1,25 +1,30 @@
 import 'dart:async';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../../features/help/help_window.dart';
 import '../../features/help/support_report.dart';
 import '../../features/license/license_provider.dart';
 import '../../shared/branding/app_brand.dart';
 import '../../shared/routes/navigator_key.dart';
-import '../../shared/widgets/window_caption_buttons.dart';
 import '../theme/mac_theme.dart';
 
-/// Downie 4 式支持窗口：791×567 的整窗弹框，先选支持类型，再填表单。
+/// 联系支持界面：在独立的「联系支持」子窗口中运行，也可单独嵌入测试。
 class MacSupportFlow extends StatefulWidget {
   final String reportUrl;
   final String initialMessage;
   final String account;
   final String? taskId;
+
+  /// 以下回调用于独立子窗口：关闭窗口、切换帮助、初始邮箱与远端诊断。
+  /// 不传时按普通页面（Navigator 弹层）行为处理。
+  final VoidCallback? onClose;
+  final VoidCallback? onOpenHelp;
+  final String? initialEmail;
+  final Future<String> Function()? loadDiagnostics;
 
   const MacSupportFlow({
     super.key,
@@ -27,39 +32,11 @@ class MacSupportFlow extends StatefulWidget {
     this.initialMessage = '',
     this.account = '',
     this.taskId,
+    this.onClose,
+    this.onOpenHelp,
+    this.initialEmail,
+    this.loadDiagnostics,
   });
-
-  static Future<void> show(
-    BuildContext context, {
-    String reportUrl = '',
-    String initialMessage = '',
-    String account = '',
-    String? taskId,
-  }) async {
-    final previousSize = await windowManager.getSize();
-    await windowManager.setSize(const Size(791, 567));
-    if (!context.mounted) {
-      await windowManager.setSize(previousSize);
-      return;
-    }
-    try {
-      await Navigator.of(context, rootNavigator: true).push<void>(
-        PageRouteBuilder<void>(
-          opaque: true,
-          transitionDuration: Duration.zero,
-          reverseTransitionDuration: Duration.zero,
-          pageBuilder: (_, __, ___) => MacSupportFlow(
-            reportUrl: reportUrl,
-            initialMessage: initialMessage,
-            account: account,
-            taskId: taskId,
-          ),
-        ),
-      );
-    } finally {
-      await windowManager.setSize(previousSize);
-    }
-  }
 
   @override
   State<MacSupportFlow> createState() => _MacSupportFlowState();
@@ -86,7 +63,8 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
   @override
   void initState() {
     super.initState();
-    _emailController.text = LicenseStorage.instance.current?.email ?? '';
+    _emailController.text =
+        widget.initialEmail ?? LicenseStorage.instance.current?.email ?? '';
     _urlController.text = widget.reportUrl;
     _accountController.text = widget.account;
     _messageController.text = widget.initialMessage;
@@ -96,7 +74,9 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
     _kind = hasReportUrl
         ? _SupportKind.link
         : (hasMessage ? _SupportKind.general : null);
-    _diagnosticsFuture = collectSupportDiagnostics(taskId: widget.taskId);
+    _diagnosticsFuture =
+        widget.loadDiagnostics?.call() ??
+        collectSupportDiagnostics(taskId: widget.taskId);
     unawaited(_loadDiagnostics());
   }
 
@@ -167,9 +147,23 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
     });
   }
 
-  Future<void> _openHelp() async {
-    final ctx = rootNavigatorKey.currentContext;
+  void _close() {
+    final onClose = widget.onClose;
+    if (onClose != null) {
+      onClose();
+      return;
+    }
     Navigator.of(context).maybePop();
+  }
+
+  Future<void> _openHelp() async {
+    final onOpenHelp = widget.onOpenHelp;
+    if (onOpenHelp != null) {
+      onOpenHelp();
+      return;
+    }
+    final ctx = rootNavigatorKey.currentContext;
+    _close();
     if (ctx != null) await HelpWindow.show(ctx);
   }
 
@@ -188,57 +182,22 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
   @override
   Widget build(BuildContext context) {
     final p = MacPalette.of(context);
-    final content = Material(
+    Widget content = Material(
       color: p.panel,
       child: _sent ? _buildSent(p) : _form ? _buildForm(p) : _buildChooser(p),
     );
-    if (!Platform.isWindows) return content;
-    void close() => Navigator.of(context).maybePop();
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.escape): close,
-        const SingleActivator(LogicalKeyboardKey.keyW, control: true): close,
-      },
-      child: Focus(
-        autofocus: true,
-        child: Material(
-          color: p.panel,
-          child: Column(
-            children: [
-              Container(
-                height: 28,
-                color: p.panel,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onPanStart: (_) => windowManager.startDragging(),
-                        onDoubleTap: () async {
-                          if (await windowManager.isMaximized()) {
-                            await windowManager.unmaximize();
-                          } else {
-                            await windowManager.maximize();
-                          }
-                        },
-                        child: const SizedBox.expand(),
-                      ),
-                    ),
-                    WindowCaptionButtons(
-                      onClose: close,
-                      color: p.textSecondary,
-                      hoverColor: p.hover,
-                      closeHoverColor: p.error,
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(child: content),
-            ],
-          ),
-        ),
-      ),
-    );
+    if (widget.onClose != null) {
+      final isMac = defaultTargetPlatform == TargetPlatform.macOS;
+      content = CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.escape): _close,
+          SingleActivator(LogicalKeyboardKey.keyW, meta: isMac, control: !isMac):
+              _close,
+        },
+        child: Focus(autofocus: true, child: content),
+      );
+    }
+    return content;
   }
 
   Widget _brand(MacPalette p) {
@@ -525,7 +484,7 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
                 borderRadius: BorderRadius.circular(6),
               ),
               child: GestureDetector(
-                onTap: () => Navigator.of(context).maybePop(),
+                onTap: _close,
                 child: Text(
                   '完成',
                   style: MacText.body(Colors.white).copyWith(
@@ -581,7 +540,7 @@ class _MacSupportFlowState extends State<MacSupportFlow> {
               const Spacer(),
               _SecondaryButton(
                 label: '取消',
-                onTap: () => Navigator.of(context).maybePop(),
+                onTap: _close,
               ),
               const SizedBox(width: 10),
               _PrimaryButton(

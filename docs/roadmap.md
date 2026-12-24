@@ -293,7 +293,7 @@
 7. **直播录制**：`hls_downloader.dart` 目前拒绝无 `ENDLIST` 的清单；可显式走 yt-dlp 录制，增加“录制中/停止录制”、磁盘空间保护。
 8. **Geo Bypass / 按站点代理**：在 `system_proxy.dart` + 设置里增加 `站点 → 代理` 映射，按 host 选择；比 Downie 的转发中间层简单。
 9. **Safari 扩展**：需要 macOS 原生 Web Extension target 与用户手动启用，成本高；继续保留书签脚本方案。
-10. **AppleScript 字典**：Downie 暴露 `open all URLs` / `start queue`；我们现在有 `downie6://` 协议和 `automation_queue.dart`，如需 AppleScript 再加 sdef。
+10. **AppleScript 字典**：Downie 暴露 `open all URLs` / `start queue`；我们现在有 `downie4://` 协议和 `automation_queue.dart`，如需 AppleScript 再加 sdef。
 
 **不建议**：为了“复刻 791 个下载器”逐个铺量。优先做自定义集成 + 高价值站点插件 + UGE 历史；通用检测覆盖的 472 个站点先用自定义集成兜底。
 

@@ -413,7 +413,7 @@ class SiteCookies {
     if (merged.isEmpty) return null;
     try {
       final dir = Directory(
-        '${Directory.systemTemp.path}${Platform.pathSeparator}downie6_ytdlp_cookies',
+        '${Directory.systemTemp.path}${Platform.pathSeparator}downie4_ytdlp_cookies',
       );
       if (!await dir.exists()) await dir.create(recursive: true);
       // 顺手清理 24 小时前的临时 cookie 文件，避免长期运行堆积。

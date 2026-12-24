@@ -8,8 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/engine/ytdlp_runner.dart';
 import '../../core/ffmpeg/ffmpeg_runner.dart';
 import '../../core/sites/custom_integration.dart';
+import '../../core/sites/dci_format.dart';
 import '../../core/platform/binary_locator.dart';
 import '../../core/server/browser_bridge.dart';
+import '../../core/server/browser_extension_installer.dart';
 import '../../core/storage/settings_storage.dart';
 import '../../core/storage/site_cookies.dart';
 import '../../core/sites/search_engines.dart';
@@ -18,7 +20,9 @@ import '../../macos/mac_window_bridge.dart';
 import '../../macos/theme/mac_theme.dart';
 import '../../shared/theme/design_tokens.dart';
 import '../downloads/download_provider.dart';
+import '../help/help_window.dart';
 import '../history/history_page.dart';
+import 'browser_extension_wizard.dart';
 import '../license/license_actions.dart';
 import '../settings/settings_provider.dart';
 
@@ -60,7 +64,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
     _PrefItem('外观', Icons.palette_outlined, 1, Colors.purple),
     _PrefItem('下载位置', Icons.folder_outlined, 2, Colors.orange),
     _PrefItem('历史记录', Icons.history, 3, Colors.teal),
-    _PrefItem('浏览器扩展', Icons.extension_outlined, 4, Colors.indigo),
+    _PrefItem('浏览器插件', Icons.extension_outlined, 4, Colors.indigo),
     _PrefItem('后处理', Icons.tune, 5, Colors.grey),
     _PrefItem('字幕与音频', Icons.subtitles_outlined, 6, Colors.deepOrange),
     _PrefItem('代理服务器', Icons.vpn_lock_outlined, 7, Colors.green),
@@ -76,7 +80,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
     1: '外观',
     2: '下载位置',
     3: '历史记录',
-    4: '浏览器扩展',
+    4: '浏览器插件',
     5: '后处理',
     6: '字幕与音频',
     7: '代理服务器',
@@ -498,202 +502,7 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
           ],
         );
       case 4:
-        return ListView(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          children: [
-            Text('浏览器扩展', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Downie 为常用浏览器提供扩展：在视频页点击工具栏按钮，'
-              '把当前链接发送到本机下载队列。点击浏览器图标导出/安装扩展：',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Wrap(
-              spacing: AppSpacing.xl,
-              runSpacing: AppSpacing.md,
-              children: [
-                _BrowserBadge(
-                  label: 'Chrome',
-                  color: const Color(0xFF4285F4),
-                  icon: Icons.public,
-                  onTap: () => _exportExtension(context),
-                ),
-                _BrowserBadge(
-                  label: 'Edge',
-                  color: const Color(0xFF0AA1DD),
-                  icon: Icons.waves,
-                  onTap: () => _exportExtension(context),
-                ),
-                _BrowserBadge(
-                  label: 'Safari',
-                  color: const Color(0xFF2F7CF6),
-                  icon: Icons.explore_outlined,
-                  onTap: () => _unsupportedBrowser(context, 'Safari'),
-                ),
-                _BrowserBadge(
-                  label: 'Firefox',
-                  color: const Color(0xFFFF7139),
-                  icon: Icons.local_fire_department_outlined,
-                  onTap: () => _showExtensionGuide(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Chrome/Edge 会导出扩展文件夹，在浏览器扩展页选择「加载已解压的扩展程序」；'
-              'Firefox 可在 about:debugging 临时载入同一目录的 manifest.json（未签名）。'
-              'Safari 暂未提供，可先用书签脚本。',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            const Divider(height: 1),
-            const SizedBox(height: AppSpacing.lg),
-            Text('读取浏览器登录状态', style: Theme.of(context).textTheme.bodyMedium),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              '让 yt-dlp 直接复用本机浏览器里已登录的 cookie，适合 YouTube、'
-              'Instagram、X 等站点。默认关闭。',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            DropdownButtonFormField<String>(
-              initialValue: settings.cookiesFromBrowser,
-              decoration: const InputDecoration(
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.sm,
-                ),
-              ),
-              items: const [
-                DropdownMenuItem(value: '', child: Text('不使用浏览器 cookie')),
-                DropdownMenuItem(value: 'chrome', child: Text('Google Chrome')),
-                DropdownMenuItem(value: 'safari', child: Text('Safari')),
-                DropdownMenuItem(value: 'edge', child: Text('Microsoft Edge')),
-                DropdownMenuItem(value: 'firefox', child: Text('Firefox')),
-                DropdownMenuItem(value: 'brave', child: Text('Brave')),
-              ],
-              onChanged: (value) => notifier.setCookiesFromBrowser(value ?? ''),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              '读取 Chrome/Edge 时可能需要关闭浏览器，macOS 可能弹出钥匙串授权。'
-              '读取失败不会影响普通下载；也可以继续用应用内登录。',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.xxxl),
-            Text('浏览器书签', style: Theme.of(context).textTheme.bodyMedium),
-            const SizedBox(height: AppSpacing.sm),
-            SwitchListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: const Text('接收本机浏览器发来的页面'),
-              subtitle: Text(
-                '监听 127.0.0.1:${BrowserBridge.defaultPort}，在浏览器里点书签即可加入下载',
-              ),
-              value: settings.browserBridgeEnabled,
-              onChanged: notifier.setBrowserBridgeEnabled,
-            ),
-            if (settings.browserBridgeEnabled) ...[
-              if (settings.browserBridgeToken.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  '扩展 token（浏览器扩展弹窗里填写）',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SelectableText(
-                        settings.browserBridgeToken,
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () async {
-                        await Clipboard.setData(
-                          ClipboardData(text: settings.browserBridgeToken),
-                        );
-                        if (context.mounted) {
-                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                            const SnackBar(content: Text('token 已复制')),
-                          );
-                        }
-                      },
-                      tooltip: '复制 token',
-                      icon: const Icon(Icons.copy, size: 14),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 30,
-                        height: 30,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Container(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerHighest
-                        .withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(AppRadius.button),
-                  ),
-                  child: SelectableText(
-                    BrowserBridge.bookmarklet(
-                      token: settings.browserBridgeToken,
-                    ),
-                    maxLines: 4,
-                    style: const TextStyle(fontSize: 10),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () async {
-                        await Clipboard.setData(
-                          ClipboardData(
-                            text: BrowserBridge.bookmarklet(
-                              token: settings.browserBridgeToken,
-                            ),
-                          ),
-                        );
-                        if (context.mounted) {
-                          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                            const SnackBar(content: Text('书签脚本已复制')),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.copy, size: 14),
-                      label: const Text('复制书签脚本'),
-                    ),
-                    TextButton(
-                      onPressed: notifier.regenerateBrowserBridgeToken,
-                      child: const Text('重置 token'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _exportExtension(context),
-                      icon: const Icon(Icons.extension_outlined, size: 14),
-                      label: const Text('导出浏览器扩展'),
-                    ),
-                    TextButton(
-                      onPressed: () => _showExtensionGuide(context),
-                      child: const Text('安装向导…'),
-                    ),
-                  ],
-                ),
-                Text(
-                  '可以复制书签脚本作为浏览器书签，或导出 Chrome/Edge 扩展后'
-                  '在扩展管理页「加载已解压的扩展程序」。'
-                  'token 只保存在本机，重置后旧书签/扩展需要重新填写。',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
-            ],
-          ],
-        );
+        return const _BrowserExtensionsPane();
       case 5:
         return ListView(
           padding: const EdgeInsets.all(AppSpacing.xl),
@@ -1048,56 +857,6 @@ class _PreferencesWindowState extends ConsumerState<PreferencesWindow> {
           ),
         );
     }
-  }
-
-  void _unsupportedBrowser(BuildContext context, String name) {
-    ScaffoldMessenger.maybeOf(context)
-        ?.showSnackBar(SnackBar(content: Text('$name 扩展暂未提供，可以先用下方书签脚本')));
-  }
-
-  Future<void> _exportExtension(BuildContext context) async {
-    try {
-      final path = await BrowserBridge.exportExtension();
-      await Process.run(Platform.isMacOS ? 'open' : 'explorer', [path]);
-      if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(SnackBar(content: Text('扩展已导出到 $path')));
-      }
-    } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(SnackBar(content: Text('导出扩展失败：$e')));
-      }
-    }
-  }
-
-  Future<void> _showExtensionGuide(BuildContext context) async {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('浏览器扩展安装向导'),
-        content: const SizedBox(
-          width: 480,
-          child: SelectableText(
-            '1. 点击「导出浏览器扩展」，选择保存目录。\n'
-            '2. Chrome / Edge 打开扩展管理页，开启右上角「开发者模式」。\n'
-            '3. 点击「加载已解压的扩展程序」，选择刚导出的目录。\n'
-            '4. 按提示填写本页的浏览器桥接 token；工具会自动填写。\n'
-            '5. Firefox 打开 about:debugging#/runtime/this-firefox，'
-            '点「临时载入附加组件」选择 manifest.json（未签名，重启后会失效）。\n\n'
-            '安装后，在视频页面点击扩展图标或书签即可把链接发送到 '
-            'Downie；扩展不会读取页面内容，只发送当前页面地址。',
-            style: TextStyle(fontSize: 12, height: 1.6),
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('关闭'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _clearCookies(BuildContext context) async {
@@ -1662,6 +1421,144 @@ class _AdvancedPaneState extends ConsumerState<_AdvancedPane> {
           const SizedBox(height: AppSpacing.md),
           Text(_message!, style: Theme.of(context).textTheme.bodySmall),
         ],
+        const Divider(height: 32),
+        Text('读取浏览器登录状态', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          '让 yt-dlp 直接复用本机浏览器里已登录的 cookie，适合 YouTube、'
+          'Instagram、X 等站点。默认关闭。',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        DropdownButtonFormField<String>(
+          initialValue: settings.cookiesFromBrowser,
+          decoration: const InputDecoration(
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.sm,
+            ),
+          ),
+          items: const [
+            DropdownMenuItem(value: '', child: Text('不使用浏览器 cookie')),
+            DropdownMenuItem(value: 'chrome', child: Text('Google Chrome')),
+            DropdownMenuItem(value: 'safari', child: Text('Safari')),
+            DropdownMenuItem(value: 'edge', child: Text('Microsoft Edge')),
+            DropdownMenuItem(value: 'firefox', child: Text('Firefox')),
+            DropdownMenuItem(value: 'brave', child: Text('Brave')),
+          ],
+          onChanged: (value) => notifier.setCookiesFromBrowser(value ?? ''),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          '读取 Chrome/Edge 时可能需要关闭浏览器，macOS 可能弹出钥匙串授权。'
+          '读取失败不会影响普通下载；也可以继续用应用内登录。',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const Divider(height: 32),
+        Text('浏览器书签（备用）', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          '新版扩展通过 downie4:// 协议发送链接，不需要端口和 token。'
+          '下面的本机接收端口用于书签脚本或旧版扩展。',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: const Text('接收本机浏览器发来的页面'),
+          subtitle: Text(
+            '监听 127.0.0.1:${BrowserBridge.defaultPort}，在浏览器里点书签即可加入下载',
+          ),
+          value: settings.browserBridgeEnabled,
+          onChanged: notifier.setBrowserBridgeEnabled,
+        ),
+        if (settings.browserBridgeEnabled)
+          if (settings.browserBridgeToken.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              '书签 / 旧版扩展 token',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: [
+                Expanded(
+                  child: SelectableText(
+                    settings.browserBridgeToken,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () async {
+                    await Clipboard.setData(
+                      ClipboardData(text: settings.browserBridgeToken),
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        const SnackBar(content: Text('token 已复制')),
+                      );
+                    }
+                  },
+                  tooltip: '复制 token',
+                  icon: const Icon(Icons.copy, size: 14),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 30,
+                    height: 30,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest
+                    .withValues(alpha: 0.4),
+                borderRadius: BorderRadius.circular(AppRadius.button),
+              ),
+              child: SelectableText(
+                BrowserBridge.bookmarklet(
+                  token: settings.browserBridgeToken,
+                ),
+                maxLines: 4,
+                style: const TextStyle(fontSize: 10),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                TextButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(
+                      ClipboardData(
+                        text: BrowserBridge.bookmarklet(
+                          token: settings.browserBridgeToken,
+                        ),
+                      ),
+                    );
+                    if (context.mounted) {
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        const SnackBar(content: Text('书签脚本已复制')),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.copy, size: 14),
+                  label: const Text('复制书签脚本'),
+                ),
+                TextButton(
+                  onPressed: notifier.regenerateBrowserBridgeToken,
+                  child: const Text('重置 token'),
+                ),
+              ],
+            ),
+            Text(
+              'token 只保存在本机，重置后旧书签/旧版扩展需要重新填写。',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
       ],
     );
   }
@@ -1760,13 +1657,14 @@ class _CustomIntegrationsPane extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '给未内置支持的站点写一条“URL 正则 + 页面脚本”。'
-                    '命中后会在内置浏览器执行脚本，脚本调用下面接口上报媒体：',
+                    '给未内置支持的站点写一条插件：支持页面 JavaScript 或资源检测。'
+                    'JS 通过 window.downie 上报，兼容 Downie .dci 导入：',
                     style: theme.textTheme.bodySmall,
                   ),
                   const SizedBox(height: 4),
                   SelectableText(
-                    "window.downie.reportDownload({url, title, preview});\n"
+                    "window.downie.reportDownload({qualities:[{url}], title});\n"
+                    "window.downie.reportEmbeddedDownload({url});\n"
                     "window.downie.reportDone();",
                     style: TextStyle(
                       fontSize: 10.5,
@@ -1775,22 +1673,31 @@ class _CustomIntegrationsPane extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       FilledButton(
                         onPressed: () => _edit(context, ref, null),
                         child: const Text('新建'),
                       ),
-                      const SizedBox(width: 8),
                       TextButton(
                         onPressed: () => _import(context, ref),
                         child: const Text('从剪贴板导入'),
                       ),
                       TextButton(
-                        onPressed: () => _export(context, items),
-                        child: const Text('导出到剪贴板'),
+                        onPressed: () => _importFile(context, ref),
+                        child: const Text('导入文件…'),
                       ),
-                      const Spacer(),
+                      TextButton(
+                        onPressed: () => _export(context, items),
+                        child: const Text('导出 JSON'),
+                      ),
+                      TextButton(
+                        onPressed: () => _showConsole(context),
+                        child: const Text('控制台'),
+                      ),
                       Text(
                         '${items.length} 条',
                         style: theme.textTheme.labelSmall,
@@ -1831,7 +1738,7 @@ class _CustomIntegrationsPane extends ConsumerWidget {
                             ),
                           ),
                           subtitle: Text(
-                            item.urlRegex,
+                            '${item.executionType.label} · ${item.urlRegex}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1872,7 +1779,7 @@ class _CustomIntegrationsPane extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
               child: Text(
-                '脚本只在内置浏览器里运行，用于上报媒体地址；导入他人脚本前请确认来源。',
+                '插件只在内置浏览器里运行，用于上报媒体地址或匹配资源；导入他人插件前请确认来源。',
                 style: theme.textTheme.labelSmall,
               ),
             ),
@@ -1941,11 +1848,11 @@ class _CustomIntegrationsPane extends ConsumerWidget {
   Future<void> _import(BuildContext context, WidgetRef ref) async {
     final data = await Clipboard.getData('text/plain');
     final raw = data?.text?.trim() ?? '';
-    final imported = CustomIntegrationsStore.decodeItems(raw);
+    final imported = parseIntegrationImport(raw);
     if (imported.isEmpty) {
       if (context.mounted) {
         ScaffoldMessenger.maybeOf(context)
-            ?.showSnackBar(const SnackBar(content: Text('剪贴板里没有可用的集成 JSON')));
+            ?.showSnackBar(const SnackBar(content: Text('剪贴板里没有可用的插件 JSON 或 .dci')));
       }
       return;
     }
@@ -1955,8 +1862,114 @@ class _CustomIntegrationsPane extends ConsumerWidget {
     await onChanged?.call();
     if (context.mounted) {
       ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text('已导入 ${imported.length} 条集成')));
+          ?.showSnackBar(SnackBar(content: Text('已导入 ${imported.length} 条插件')));
     }
+  }
+
+  Future<void> _importFile(BuildContext context, WidgetRef ref) async {
+    final result = await FilePicker.platform.pickFiles(
+      dialogTitle: '导入插件（.dci / .json）',
+      type: FileType.custom,
+      allowedExtensions: const ['dci', 'plist', 'json', 'xml'],
+    );
+    final path = result?.files.firstOrNull?.path;
+    if (path == null) return;
+    try {
+      final raw = await File(path).readAsString();
+      final imported = parseIntegrationImport(raw);
+      if (imported.isEmpty) {
+        if (context.mounted) {
+          ScaffoldMessenger.maybeOf(context)
+              ?.showSnackBar(const SnackBar(content: Text('无法识别该插件文件')));
+        }
+        return;
+      }
+      await ref
+          .read(customIntegrationsProvider.notifier)
+          .appendImported(imported);
+      await onChanged?.call();
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text('已导入 ${imported.length} 条插件')));
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text('导入失败：$e')));
+      }
+    }
+  }
+
+  Future<void> _showConsole(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => _CustomIntegrationConsoleDialog(),
+    );
+  }
+}
+
+class _CustomIntegrationConsoleDialog extends StatefulWidget {
+  @override
+  State<_CustomIntegrationConsoleDialog> createState() =>
+      _CustomIntegrationConsoleDialogState();
+}
+
+class _CustomIntegrationConsoleDialogState
+    extends State<_CustomIntegrationConsoleDialog> {
+  String _text = '';
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final text = await CustomIntegrationLog.readTail();
+    if (!mounted) return;
+    setState(() {
+      _text = text;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('插件控制台'),
+      content: SizedBox(
+        width: 660,
+        height: 360,
+        child: _loading
+            ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+            : _text.isEmpty
+            ? Center(
+                child: Text('暂无日志', style: theme.textTheme.bodySmall),
+              )
+            : SingleChildScrollView(
+                child: SelectableText(
+                  _text,
+                  style: const TextStyle(fontSize: 11, fontFamily: 'Menlo'),
+                ),
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () async {
+            await CustomIntegrationLog.clear();
+            await _load();
+          },
+          child: const Text('清空'),
+        ),
+        TextButton(onPressed: _load, child: const Text('刷新')),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
   }
 }
 
@@ -1993,7 +2006,12 @@ if (media) {
   late final TextEditingController _ua;
   late final TextEditingController _delay;
   late final TextEditingController _js;
+  late final TextEditingController _match;
+  late final TextEditingController _connectionLimit;
   late bool _enabled;
+  late IntegrationExecutionType _executionType;
+  late ResourceDetectionScope _scope;
+  late ResourceDetectionMatching _matching;
 
   @override
   void initState() {
@@ -2006,7 +2024,15 @@ if (media) {
       text: (item?.postLoadDelayMs ?? 0) > 0 ? '${item!.postLoadDelayMs}' : '',
     );
     _js = TextEditingController(text: item?.js ?? '');
+    _match = TextEditingController(text: item?.resourceDetectionMatch ?? '');
+    _connectionLimit = TextEditingController(
+      text: item?.matchedResourceConnectionLimit?.toString() ?? '',
+    );
     _enabled = item?.enabled ?? true;
+    _executionType = item?.executionType ?? IntegrationExecutionType.javaScript;
+    _scope = item?.resourceDetectionScope ?? ResourceDetectionScope.fullURL;
+    _matching =
+        item?.resourceDetectionMatching ?? ResourceDetectionMatching.literal;
   }
 
   @override
@@ -2016,6 +2042,8 @@ if (media) {
     _ua.dispose();
     _delay.dispose();
     _js.dispose();
+    _match.dispose();
+    _connectionLimit.dispose();
     super.dispose();
   }
 
@@ -2023,9 +2051,25 @@ if (media) {
     final text = value?.trim() ?? '';
     if (text.isEmpty) return '请填写 URL 正则';
     try {
-      RegExp(text);
+      RegExp(normalizeIntegrationRegex(text));
     } catch (e) {
       return '正则无效：$e';
+    }
+    return null;
+  }
+
+  String? _validateMatch(String? value) {
+    if (_executionType != IntegrationExecutionType.resourceDetection) {
+      return null;
+    }
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return '请填写匹配内容';
+    if (_matching == ResourceDetectionMatching.regex) {
+      try {
+        RegExp(text);
+      } catch (e) {
+        return '正则无效：$e';
+      }
     }
     return null;
   }
@@ -2033,7 +2077,6 @@ if (media) {
   void _save() {
     if (_formKey.currentState?.validate() != true) return;
     final js = _js.text.trim();
-    if (js.isEmpty) return;
     final now = DateTime.now();
     final item = CustomIntegration(
       id: widget.initial?.id ?? now.microsecondsSinceEpoch.toString(),
@@ -2044,6 +2087,15 @@ if (media) {
       js: js,
       enabled: _enabled,
       updatedAt: now.millisecondsSinceEpoch,
+      executionType: _executionType,
+      resourceDetectionScope: _scope,
+      resourceDetectionMatching: _matching,
+      resourceDetectionMatch: _match.text.trim(),
+      matchedResourceConnectionLimit: int.tryParse(
+        _connectionLimit.text.trim(),
+      ),
+      version: widget.initial?.version ?? '1.0.0',
+      isFromOnlineRegistry: widget.initial?.isFromOnlineRegistry ?? false,
     );
     Navigator.of(context).pop(item);
   }
@@ -2082,6 +2134,20 @@ if (media) {
                   validator: _validateRegex,
                 ),
                 const SizedBox(height: 10),
+                DropdownButtonFormField<IntegrationExecutionType>(
+                  initialValue: _executionType,
+                  decoration: const InputDecoration(labelText: '执行类型'),
+                  items: [
+                    for (final type in IntegrationExecutionType.values)
+                      DropdownMenuItem(value: type, child: Text(type.label)),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => _executionType = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
@@ -2110,35 +2176,122 @@ if (media) {
                   ],
                 ),
                 const SizedBox(height: 10),
-                TextFormField(
-                  controller: _js,
-                  minLines: 9,
-                  maxLines: 14,
-                  style: const TextStyle(fontSize: 12, fontFamily: 'Menlo'),
-                  decoration: const InputDecoration(
-                    labelText: '页面脚本（JavaScript）',
-                    hintText:
-                        "const u = document.querySelector('meta[property=\"og:video\"]')?.content;\n"
-                        "if (u) window.downie.reportDownload({url: u, title: document.title});\n"
-                        "window.downie.reportDone();",
+                if (_executionType == IntegrationExecutionType.javaScript) ...[
+                  TextFormField(
+                    controller: _js,
+                    minLines: 9,
+                    maxLines: 14,
+                    style: const TextStyle(fontSize: 12, fontFamily: 'Menlo'),
+                    validator: (value) =>
+                        (value?.trim().isEmpty ?? true) ? '请填写页面脚本' : null,
+                    decoration: const InputDecoration(
+                      labelText: '页面脚本（JavaScript）',
+                      hintText:
+                          "const u = document.querySelector('meta[property=\"og:video\"]')?.content;\n"
+                          "if (u) window.downie.reportDownload({url: u, title: document.title});\n"
+                          "window.downie.reportDone();",
+                    ),
                   ),
-                ),
-                Row(
-                  children: [
-                    Text(
-                      '可用接口：window.downie.reportDownload({url, title, preview})；'
-                      '结束时调用 reportDone()。',
-                      style: theme.textTheme.labelSmall,
-                    ),
-                    const Spacer(),
-                    TextButton(
-                      onPressed: () {
-                        _js.text = _jsonLdExample;
-                      },
-                      child: const Text('插入 JSON-LD 示例'),
-                    ),
-                  ],
-                ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '可用接口：reportDownload({url|qualities, title, preview, headers, subtitles})、'
+                          'reportEmbeddedDownload、reportError、log、reportDone、context。',
+                          style: theme.textTheme.labelSmall,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          _js.text = _jsonLdExample;
+                        },
+                        child: const Text('插入 JSON-LD 示例'),
+                      ),
+                    ],
+                  ),
+                ] else ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<ResourceDetectionScope>(
+                          initialValue: _scope,
+                          decoration: const InputDecoration(labelText: '匹配范围'),
+                          items: [
+                            for (final scope
+                                in ResourceDetectionScope.values)
+                              DropdownMenuItem(
+                                value: scope,
+                                child: Text(scope.label),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) setState(() => _scope = value);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<
+                          ResourceDetectionMatching
+                        >(
+                          initialValue: _matching,
+                          decoration: const InputDecoration(labelText: '匹配类型'),
+                          items: [
+                            for (final matching
+                                in ResourceDetectionMatching.values)
+                              DropdownMenuItem(
+                                value: matching,
+                                child: Text(matching.label),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) {
+                              setState(() => _matching = value);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: _match,
+                          style: const TextStyle(fontSize: 13),
+                          validator: _validateMatch,
+                          decoration: InputDecoration(
+                            labelText: '匹配内容',
+                            hintText:
+                                _matching == ResourceDetectionMatching.literal
+                                ? '例如：playlist.m3u8'
+                                : r'例如：^playlist\.m3u8($|\?)',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 150,
+                        child: TextFormField(
+                          controller: _connectionLimit,
+                          style: const TextStyle(fontSize: 13),
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: '连接数限制',
+                            hintText: '可选',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '资源检测会加载页面并匹配页面加载到的资源（HLS / DASH / 直链视频），'
+                    '命中第一个资源后交给下载队列。',
+                    style: theme.textTheme.labelSmall,
+                  ),
+                ],
                 const SizedBox(height: 4),
                 SwitchListTile(
                   dense: true,
@@ -2163,48 +2316,220 @@ if (media) {
   }
 }
 
-class _BrowserBadge extends StatelessWidget {
-  final String label;
-  final Color color;
-  final IconData icon;
+class _BrowserExtensionsPane extends StatelessWidget {
+  const _BrowserExtensionsPane();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = MacPalette.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(38, 26, 18, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '点击浏览器的图标安装扩展：',
+                  style: MacText.style(
+                    size: 13,
+                    weight: FontWeight.w600,
+                    color: p.textPrimary,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '浏览器插件帮助',
+                onPressed: () =>
+                    HelpWindow.show(context, topic: '浏览器插件'),
+                icon: Container(
+                  width: 22,
+                  height: 22,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: p.dark
+                        ? const Color(0xFF3A3A3D)
+                        : const Color(0xFFD8D8DC),
+                  ),
+                  child: Icon(
+                    Icons.question_mark_rounded,
+                    size: 13,
+                    color: p.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 26),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            child: Column(
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _BrowserInstallColumn(
+                        icon: const _ChromeLogo(),
+                        title: 'Chrome',
+                        subtitle: 'Chromium / Opera\n其他 Chromium 浏览器',
+                        onTap: () => showBrowserExtensionWizard(
+                          context,
+                          BrowserExtensionPlatform.chrome,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: _BrowserInstallColumn(
+                        icon: const _EdgeLogo(),
+                        title: 'Edge',
+                        subtitle: 'Microsoft Edge',
+                        onTap: () => showBrowserExtensionWizard(
+                          context,
+                          BrowserExtensionPlatform.edge,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: _BrowserInstallColumn(
+                        icon: const _FirefoxLogo(),
+                        title: 'Firefox',
+                        onTap: () => showBrowserExtensionWizard(
+                          context,
+                          BrowserExtensionPlatform.firefox,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 26),
+                Text(
+                  '点击图标后会从服务器下载对应扩展，并打开浏览器扩展页引导安装。',
+                  textAlign: TextAlign.center,
+                  style: MacText.small(p.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BrowserInstallColumn extends StatefulWidget {
+  final Widget icon;
+  final String title;
+  final String? subtitle;
   final VoidCallback onTap;
 
-  const _BrowserBadge({
-    required this.label,
-    required this.color,
+  const _BrowserInstallColumn({
     required this.icon,
+    required this.title,
+    this.subtitle,
     required this.onTap,
   });
 
   @override
+  State<_BrowserInstallColumn> createState() => _BrowserInstallColumnState();
+}
+
+class _BrowserInstallColumnState extends State<_BrowserInstallColumn> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final text = dark ? AppTokens.textPrimary : AppTokens.textPrimaryLight;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.panel),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(AppRadius.panel),
+    final p = MacPalette.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          decoration: BoxDecoration(
+            color: _hover ? p.hover : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              widget.icon,
+              const SizedBox(height: 9),
+              Text(
+                widget.title,
+                style: MacText.style(
+                  size: 13,
+                  weight: FontWeight.w600,
+                  color: p.textSecondary,
+                ),
               ),
-              child: Icon(icon, size: 20, color: Colors.white),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(label, style: TextStyle(fontSize: 11, color: text)),
-          ],
+              if (widget.subtitle != null) ...[
+                const SizedBox(height: 3),
+                Text(
+                  widget.subtitle!,
+                  textAlign: TextAlign.center,
+                  style: MacText.style(
+                    size: 11.5,
+                    weight: FontWeight.w500,
+                    color: p.textSecondary,
+                    height: 1.25,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+class _FirefoxLogo extends StatelessWidget {
+  const _FirefoxLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      'assets/browser_icons/firefox.png',
+      width: 52,
+      height: 52,
+      filterQuality: FilterQuality.high,
+    );
+  }
+}
+
+class _EdgeLogo extends StatelessWidget {
+  const _EdgeLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      'assets/browser_icons/edge.png',
+      width: 52,
+      height: 52,
+      filterQuality: FilterQuality.high,
+    );
+  }
+}
+
+class _ChromeLogo extends StatelessWidget {
+  const _ChromeLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      'assets/browser_icons/chrome.png',
+      width: 52,
+      height: 52,
+      filterQuality: FilterQuality.high,
     );
   }
 }

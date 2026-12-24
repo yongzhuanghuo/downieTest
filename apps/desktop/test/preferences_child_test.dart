@@ -8,7 +8,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('偏好设置子窗口从主引擎同步设置并转发修改', (tester) async {
-    const channel = MethodChannel('downie6/window_bridge');
+    const channel = MethodChannel('downie4/window_bridge');
     final calls = <MethodCall>[];
     final initial = AppSettings.defaults.copyWith(
       maxConcurrent: 5,
@@ -67,7 +67,7 @@ void main() {
       const MethodCall('openPrefs'),
     );
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .handlePlatformMessage('downie6/window_bridge', open, (_) {});
+        .handlePlatformMessage('downie4/window_bridge', open, (_) {});
     await tester.pumpAndSettle();
     final after = calls.where((c) {
       if (c.method != 'callMain') return false;

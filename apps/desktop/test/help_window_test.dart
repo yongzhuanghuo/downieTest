@@ -17,6 +17,28 @@ void main() {
     expect(text, contains('选项'));
   });
 
+  test('浏览器插件帮助包含安装步骤和使用方法', () {
+    final topic = findHelpTopic('浏览器插件');
+    expect(topic, isNotNull);
+    final text = topic!.paragraphs.join('\n');
+    expect(text, contains('Chrome / Edge'));
+    expect(text, contains('edge://extensions'));
+    expect(text, contains('chrome://extensions'));
+    expect(text, contains('about:debugging'));
+    expect(text, contains('Ctrl+Shift+D'));
+    expect(text, contains('始终允许'));
+    expect(text, contains('重新加载'));
+    expect(text, contains('Downie4'));
+  });
+
+  test('自动化帮助使用 downie4 协议与 Downie4.exe', () {
+    final topic = findHelpTopic('自动化添加');
+    expect(topic, isNotNull);
+    final text = topic!.paragraphs.join('\n');
+    expect(text, contains('downie4://'));
+    expect(text, contains('Downie4.exe'));
+  });
+
   testWidgets('HelpWindow 带 initialTopic 直接显示自定义提取说明', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -53,7 +75,7 @@ void main() {
       const MethodCall('selectTopic', kUgeHelpTopicId),
     );
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .handlePlatformMessage('downie6/window_bridge', message, (_) {});
+        .handlePlatformMessage('downie4/window_bridge', message, (_) {});
     await tester.pumpAndSettle();
 
     expect(find.text('在内置浏览器中打开网页，自动捕获页面里的媒体地址。'), findsOneWidget);
@@ -77,7 +99,7 @@ void main() {
     Future<void> send(MethodCall call) async {
       final message = const StandardMethodCodec().encodeMethodCall(call);
       await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage('downie6/window_bridge', message, (_) {});
+          .handlePlatformMessage('downie4/window_bridge', message, (_) {});
       await tester.pumpAndSettle();
     }
 

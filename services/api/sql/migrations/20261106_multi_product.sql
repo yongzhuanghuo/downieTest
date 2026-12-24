@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS products (
 INSERT IGNORE INTO products
   (id, code, name, trial_days, default_max_devices, purchase_url, support_email, status)
 VALUES
-  (1, 'downie6', 'Downie6', 14, 4, '', 'huoyongzhuang@qq.com', 1),
+  (1, 'downie6', 'Downie4', 14, 4, '', 'huoyongzhuang@qq.com', 1),
   (2, 'launch',  'launch',  14, 1, '', 'huoyongzhuang@qq.com', 1);
 
 -- ---------- licenses.product_id ----------
@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS trials (
   KEY idx_trial_product_status_end (product_id, status, trial_end)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 把旧 trial_devices 归到 Downie6；旧表保留作回滚备份
+-- 把旧 trial_devices 归到 Downie4；旧表保留作回滚备份
 SET @has_old := (
   SELECT COUNT(*) FROM information_schema.TABLES
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='trial_devices'

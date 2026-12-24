@@ -115,7 +115,7 @@ onMounted(load);
     <el-dialog v-model="visible" :title="isEdit ? '编辑产品' : '新增产品'" width="520">
       <el-form label-width="110px">
         <el-form-item label="产品名称">
-          <el-input v-model="form.name" placeholder="如 Downie6 / launch" />
+          <el-input v-model="form.name" placeholder="如 Downie4 / launch" />
         </el-form-item>
         <el-form-item label="产品编码">
           <el-input

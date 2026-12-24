@@ -166,14 +166,24 @@ class GenericWebPlugin extends SitePlugin {
       'User-Agent': userAgent,
       if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
     };
+    final customHeaders = spec['headers'];
+    if (customHeaders is Map) {
+      customHeaders.forEach((key, value) {
+        final name = key?.toString().trim() ?? '';
+        if (name.isNotEmpty && value != null) {
+          headers[name] = value.toString();
+        }
+      });
+    }
     final settings = SettingsStorage.instance.current;
     // HLS 分片小，CDN 通常按连接限速；16 连接起步（用户设更高则跟随）。
     final configuredConnections = request.task.connections > 0
         ? request.task.connections
         : settings.connectionsPerDownload;
-    final hlsConnections = configuredConnections < 16
-        ? 16
-        : configuredConnections;
+    final connectionLimit = (spec['connections'] as num?)?.toInt();
+    final hlsConnections = connectionLimit != null && connectionLimit > 0
+        ? connectionLimit
+        : (configuredConnections < 16 ? 16 : configuredConnections);
     // 小鹅通 CDN 在国内；系统代理通常是给 YouTube 用的。走代理反而可能
     // 被 TLS 拦截/绕路（Windows 上已出现 HandshakeException），优先直连。
     final hlsProxy = _isDomesticHlsHost(url) ? null : proxy;
@@ -321,9 +331,11 @@ class GenericWebPlugin extends SitePlugin {
     // 直链 MP4/FLV：用多连接 Range 下载。CDN 常按单连接限速，4 连接能
     // 把速度拉回正常水平；服务器不支持 Range 时抛异常并回退 ffmpeg。
     if (!isHls && !isDash) {
-      final connectionCount = request.task.connections > 0
-          ? request.task.connections
-          : settings.connectionsPerDownload;
+      final connectionCount = connectionLimit != null && connectionLimit > 0
+          ? connectionLimit
+          : (request.task.connections > 0
+                ? request.task.connections
+                : settings.connectionsPerDownload);
       final chunkMb = settings.chunkSizeMb > 0 ? settings.chunkSizeMb : 2;
       try {
         await ChunkedHttpDownloader.download(

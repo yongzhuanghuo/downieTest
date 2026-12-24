@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../macos/pages/mac_support_dialog.dart';
+import '../../macos/mac_window_bridge.dart';
 
-/// 联系支持入口：统一打开双端共用的支持窗口。
+/// 联系支持入口：统一打开独立的「联系支持」子窗口。
 class SupportDialog {
   SupportDialog._();
 
@@ -13,8 +13,7 @@ class SupportDialog {
     String account = '',
     String? taskId,
   }) {
-    return MacSupportFlow.show(
-      context,
+    return MacWindowBridge.instance.openSupport(
       reportUrl: reportUrl,
       initialMessage: initialMessage,
       account: account,

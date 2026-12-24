@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Downie4 扩展选项</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 14px;
+        font: 13px/1.5 -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+      }
+      label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      button {
+        margin-top: 12px;
+        padding: 5px 12px;
+      }
+      #status {
+        display: inline-block;
+        margin-left: 8px;
+        opacity: 0.75;
+      }
+    </style>
+  </head>
+  <body>
+    <label>
+      <input type="checkbox" id="close_after_send" />
+      发送链接后关闭标签页
+    </label>
+    <div>
+      <button id="save">保存</button><span id="status"></span>
+    </div>
+    <script src="options.js"></script>
+  </body>
+</html>

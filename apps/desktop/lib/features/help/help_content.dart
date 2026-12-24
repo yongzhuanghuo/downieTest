@@ -74,12 +74,12 @@ final List<HelpTopic> kHelpTopics = [
     title: '自动化添加',
     summary: '从脚本、快捷指令或命令行把链接交给应用。',
     paragraphs: [
-      'macOS 可以用 open -a Downie6 <链接>，也可以使用自定义协议：\n'
-          'downie6://XUOpenURL?url=<编码后的链接>&postprocessing=mp4\n'
+      'macOS 可以用 open -a Downie4 <链接>，也可以使用自定义协议：\n'
+          'downie4://XUOpenURL?url=<编码后的链接>&postprocessing=mp4\n'
           '可选参数：title、destination（保存目录）、'
           'postprocessing=mp4/audio、action=open_in_uge。',
-      'Windows 安装版会注册 downie6:// 协议；也可以直接运行 '
-          'Downie6.exe "downie6://..."。自动化请求不会弹出保存位置询问，'
+      'Windows 安装版会注册 downie4:// 协议；也可以直接运行 '
+          'Downie4.exe "downie4://..."。自动化请求不会弹出保存位置询问，'
           '未指定 destination 时使用全局下载目录。',
       '出于安全考虑，只接受 http/https 链接；file:// 等本地路径会被忽略。',
     ],
@@ -98,17 +98,40 @@ final List<HelpTopic> kHelpTopics = [
     ],
   ),
   const HelpTopic(
-    title: '浏览器扩展',
-    summary: '浏览器里看到视频，怎么交给应用。',
+    title: '浏览器插件',
+    summary: 'Chrome / Edge / Firefox 扩展的安装和使用。',
     paragraphs: [
-      '偏好设置 → 浏览器扩展里可以开启本机接收端口（127.0.0.1:8765），'
-          '点「导出浏览器扩展」把内置扩展复制到磁盘，再在 Chrome/Edge 的扩展管理页'
-          '「加载已解压的扩展程序」。填入面板里的 token 后，'
-          '在视频页面点扩展图标即可发回应用。',
-      '不用扩展也可以复制面板里的书签脚本，新建浏览器书签使用。'
-          '端口只监听本机，并用随机 token 鉴权；关闭开关即可停用。'
-          '如果端口被占用，应用会在日志里提示，书签不会生效。'
-          '也可以继续用复制链接粘贴或「用户自定义视频提取」。',
+      '支持 Chrome、Edge、Firefox 三个浏览器扩展（Safari 原生扩展暂未提供）。'
+          '扩展可以把当前网页、右键选中的链接直接发送到 Downie 并加入下载队列，'
+          '不需要填写 token 或配置端口。',
+      '安装步骤（Chrome / Edge）：\n'
+          '1. 打开「偏好设置 → 浏览器插件」，点击 Chrome 或 Edge 图标。\n'
+          '2. 在向导里点击「继续」，程序会从服务器下载扩展包；下载完成后点「继续」。\n'
+          '3. 点击「选择文件夹…」，选择一个保存扩展的目录；程序会显示并打开导出的文件夹。\n'
+          '4. Chrome 在地址栏打开 chrome://extensions；Edge 打开 edge://extensions。\n'
+          '5. 打开右上角「开发者模式」/「开发人员模式」。\n'
+          '6. 点击「加载已解压的扩展程序」，选择第 3 步打开的文件夹：'
+          'Chrome 为 Downie Extension，Edge 为 Downie Extension Edge。',
+      '安装步骤（Firefox）：\n'
+          '点击 Firefox 图标，按向导下载并选择保存目录；程序会打开 Firefox 的 '
+          'about:debugging#/runtime/this-firefox 页面。点击「临时载入附加组件」，'
+          '选择 Downie Extension Firefox 文件夹里的 manifest.json。'
+          'Firefox 临时扩展在浏览器重启后会失效，需要重新载入。',
+      '安装后如果工具栏没有显示图标，点浏览器右上角的扩展图标（拼图按钮），'
+          '把 Downie4 固定到工具栏。扩展会直接从该文件夹运行，安装后不要移动或删除这个文件夹。',
+      '使用方法：\n'
+          '• 点击工具栏的 Downie4 图标：发送当前页面。\n'
+          '• 在页面空白处右键：发送当前页面，或直接选择「[MP4]」「[仅音频]」。\n'
+          '• 在链接上右键：发送该链接。\n'
+          '• 按 Ctrl+Shift+D：发送当前标签页。\n'
+          '发送后应用会切到前台并开始解析、加入下载队列。',
+      '第一次在 Chrome / Edge 发送时，浏览器可能会弹出「此站点正在尝试打开 Downie。」'
+          '的外部协议确认框：勾选「始终允许」，再点「打开」即可；之后不会再询问。',
+      '扩展选项：在浏览器扩展管理页打开 Downie4 的「选项」，可以勾选'
+          '「发送链接后关闭标签页」。如果之前加载过旧版扩展、或应用升级后发送无反应，'
+          '请到扩展管理页点一下「重新加载」，或删除后按上面的步骤重新加载一次。',
+      '不用扩展也可以把链接拖到 Dock 图标、复制粘贴到 Downie 主窗口，'
+          '或使用「高级」里的浏览器书签脚本作为备用。',
     ],
   ),
   const HelpTopic(
@@ -190,7 +213,7 @@ final List<HelpTopic> kHelpTopics = [
       'macOS 提示「无法验证开发者」：右键应用 → 打开，或到'
           '「系统设置 → 隐私与安全性 → 安全性」点「仍要打开」。',
       'macOS 提示「已损坏」：打开终端，输入 xattr -cr （末尾有空格），'
-          '把 Downie6.app 拖进终端，回车后再打开。',
+          '把 Downie4.app 拖进终端，回车后再打开。',
       '解析失败：先尝试站点登录；仍然失败可以在设置里检查 yt-dlp 更新，'
           '或使用用户自定义视频提取。',
     ],
@@ -249,7 +272,7 @@ final List<HelpTopic> kHelpTopics = [
           '偏好设置 → 高级里可以手动检查 yt-dlp 更新。',
       '日志按天保存在应用数据目录的 logs/ 下，排查问题时可以查看。'
           '代理可以在偏好设置 → 代理服务器里配置，会传给 yt-dlp。',
-      '偏好设置 → 浏览器扩展可以开启「读取浏览器登录状态」，'
+      '偏好设置 → 高级可以开启「读取浏览器登录状态」，'
           '让 yt-dlp 复用 Chrome/Safari/Edge/Firefox/Brave 的 cookie；'
           '默认关闭，读取失败不会影响普通下载。',
     ],

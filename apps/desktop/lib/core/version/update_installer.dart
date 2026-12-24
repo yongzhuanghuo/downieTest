@@ -26,7 +26,7 @@ class UpdateInstaller {
     void Function(int received, int total)? onProgress,
     String expectedSha256 = '',
   }) async {
-    final dir = await Directory.systemTemp.createTemp('downie6-update-');
+    final dir = await Directory.systemTemp.createTemp('downie4-update-');
     final name = Uri.parse(url).pathSegments.isEmpty
         ? 'update.bin'
         : Uri.parse(url).pathSegments.last;
@@ -71,7 +71,7 @@ class UpdateInstaller {
     if (!Platform.isMacOS) {
       throw Exception('当前平台不是 macOS');
     }
-    final mount = await Directory.systemTemp.createTemp('downie6-mount-');
+    final mount = await Directory.systemTemp.createTemp('downie4-mount-');
     final attach = await Process.run('hdiutil', [
       'attach',
       '-nobrowse',
@@ -97,7 +97,7 @@ class UpdateInstaller {
         throw Exception('安装包里没有找到 .app');
       }
 
-      final staging = await Directory.systemTemp.createTemp('downie6-app-');
+      final staging = await Directory.systemTemp.createTemp('downie4-app-');
       final stagedApp = p.join(staging.path, p.basename(appDir.path));
       final copy = await Process.run('ditto', [appDir.path, stagedApp]);
       if (copy.exitCode != 0) {
@@ -171,7 +171,7 @@ open "\$APP"
 
   static String _currentAppBundlePath() {
     final exe = Platform.resolvedExecutable;
-    // .../Downie6.app/Contents/MacOS/<exe>
+    // .../Downie4.app/Contents/MacOS/<exe>
     final macos = Directory(p.dirname(exe));
     final contents = macos.parent;
     return contents.parent.path;

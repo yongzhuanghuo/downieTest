@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 // 旧版 4KDownle 6 图标生成脚本：紫色圆角方块 + 白色云下载符号。
-// 当前品牌图标已换成 Downie6，勿运行本脚本覆盖 assets/logo6.png。
+// 当前品牌图标已换成 Downie4，勿运行本脚本覆盖 assets/logo6.png。
 // 如确需恢复旧图标，运行：cd apps/desktop && swift tools/generate_brand_icon.swift
 // 输出：assets/logo6-original.png（1024x1024）。
 

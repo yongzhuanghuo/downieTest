@@ -4,7 +4,7 @@
 # 用法：
 #   DEVELOPER_ID_APPLICATION="Developer ID Application: Your Name (TEAMID)" \
 #   NOTARY_PROFILE="4kdownle-notary" \
-#   tools/sign-and-notarize-macos.sh <4KDownle.app> [Downie6.dmg]
+#   tools/sign-and-notarize-macos.sh <4KDownle.app> [Downie4.dmg]
 #
 # 如果不用 keychain profile，也可以提供：
 #   APPLE_ID / APPLE_TEAM_ID / APP_SPECIFIC_PASSWORD
@@ -15,7 +15,7 @@ DMG_PATH="${2:-}"
 IDENTITY="${DEVELOPER_ID_APPLICATION:-}"
 
 if [[ -z "$APP_PATH" || ! -d "$APP_PATH" ]]; then
-  echo "usage: $0 <4KDownle.app> [Downie6.dmg]" >&2
+  echo "usage: $0 <4KDownle.app> [Downie4.dmg]" >&2
   exit 2
 fi
 if [[ -z "$IDENTITY" ]]; then

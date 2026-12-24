@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS products (
 INSERT IGNORE INTO products
   (id, code, name, trial_days, default_max_devices, purchase_url, support_email, status)
 VALUES
-  (1, 'downie6', 'Downie6', 14, 4, '', 'huoyongzhuang@qq.com', 1),
+  (1, 'downie6', 'Downie4', 14, 4, '', 'huoyongzhuang@qq.com', 1),
   (2, 'launch',  'launch',  14, 1, '', 'huoyongzhuang@qq.com', 1);
 
 CREATE TABLE IF NOT EXISTS licenses (

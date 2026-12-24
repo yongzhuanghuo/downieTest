@@ -88,7 +88,7 @@ def health():
 
 
 def _env_latest(platform: str) -> dict:
-    """旧版本兼容：DB 没有发布记录时回退到 .env（仅 Downie6）。"""
+    """旧版本兼容：DB 没有发布记录时回退到 .env（仅 Downie4）。"""
     s = config.settings
     is_windows = platform == "windows"
     url = s.download_url_windows if is_windows else s.download_url_macos

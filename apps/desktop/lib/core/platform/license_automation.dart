@@ -4,7 +4,7 @@
 ///   downie-license://activate?email=me@example.com&license=XXXXX-...
 ///   downie-license://deactivate?email=me@example.com&license=XXXXX-...
 ///
-/// 也接受 `downie6-license://`，避免与已安装的 Downie 4 抢占 scheme。
+/// 也接受 `downie4-license://`，避免与已安装的 Downie 4 抢占 scheme。
 class LicenseAutomationRequest {
   final bool activate;
   final String email;
@@ -23,7 +23,7 @@ LicenseAutomationRequest? parseLicenseAutomation(String raw) {
   final uri = Uri.tryParse(raw.trim());
   if (uri == null) return null;
   final scheme = uri.scheme.toLowerCase();
-  if (scheme != 'downie-license' && scheme != 'downie6-license') return null;
+  if (scheme != 'downie-license' && scheme != 'downie4-license') return null;
   final action = uri.host.toLowerCase();
   if (action != 'activate' && action != 'deactivate') return null;
   final email = (uri.queryParameters['email'] ?? '').trim();

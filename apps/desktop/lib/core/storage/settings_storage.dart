@@ -53,6 +53,7 @@ class AppSettings {
   /// 浏览器接收端口的鉴权 token
   final String browserBridgeToken;
 
+
   /// 下载完成后发送系统通知
   final bool notifyOnComplete;
 

@@ -15,9 +15,9 @@ void main() {
     expect(request.hide, isTrue);
   });
 
-  test('parses downie6-license deactivate alias', () {
+  test('parses downie4-license deactivate alias', () {
     final request = parseLicenseAutomation(
-      'downie6-license://deactivate?email=me@example.com&license=ABCDE',
+      'downie4-license://deactivate?email=me@example.com&license=ABCDE',
     );
     expect(request, isNotNull);
     expect(request!.activate, isFalse);
@@ -26,7 +26,7 @@ void main() {
 
   test('command-line queue separates license and download links', () {
     AutomationQueue.seed([
-      'downie6-license://activate?email=a%40b.com&license=ABCDE',
+      'downie4-license://activate?email=a%40b.com&license=ABCDE',
       'https://example.com/video',
     ]);
     final licenses = AutomationQueue.drainLicenses();
@@ -47,7 +47,7 @@ void main() {
       isNull,
     );
     expect(
-      parseLicenseAutomation('downie6://XUOpenURL?url=https%3A%2F%2Fa.com'),
+      parseLicenseAutomation('downie4://XUOpenURL?url=https%3A%2F%2Fa.com'),
       isNull,
     );
     expect(parseLicenseAutomation('https://example.com'), isNull);

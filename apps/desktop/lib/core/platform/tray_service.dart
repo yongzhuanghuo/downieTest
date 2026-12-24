@@ -14,7 +14,7 @@ class TrayService with TrayListener {
   TrayService._();
 
   static final TrayService instance = TrayService._();
-  static const _menuBarChannel = MethodChannel('downie6/menubar');
+  static const _menuBarChannel = MethodChannel('downie4/menubar');
 
   bool _listenerAdded = false;
   bool _enabled = false;

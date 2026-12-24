@@ -2,6 +2,8 @@ import Cocoa
 import FlutterMacOS
 import file_picker
 import flutter_inappwebview_macos
+import package_info_plus
+import url_launcher_macos
 
 class MainFlutterWindow: NSWindow {
   private var symbolChannel: FlutterMethodChannel?
@@ -17,13 +19,13 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
 
     let linkChannel = FlutterMethodChannel(
-      name: "downie6/links",
+      name: "downie4/links",
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
     AppDelegate.attachLinkChannel(linkChannel)
 
     let symbols = FlutterMethodChannel(
-      name: "downie6/symbols",
+      name: "downie4/symbols",
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
     symbols.setMethodCallHandler { [weak self] call, result in
@@ -189,7 +191,7 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
 
   func attach(mainMessenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
-      name: "downie6/windows",
+      name: "downie4/windows",
       binaryMessenger: mainMessenger
     )
     channel.setMethodCallHandler { [weak self] call, result in
@@ -450,7 +452,8 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
     let controller = FlutterViewController(project: project)
     controller.backgroundColor = NSColor.windowBackgroundColor
 
-    // 自定义提取需要 WebView；偏好设置需要文件/目录选择插件。
+    // 自定义提取需要 WebView；偏好设置需要文件/目录选择插件；
+    // 联系支持需要版本信息与回退邮件客户端。
     if type == "uge" {
       InAppWebViewFlutterPlugin.register(
         with: controller.registrar(forPlugin: "InAppWebViewFlutterPlugin")
@@ -461,9 +464,17 @@ final class ChildWindowManager: NSObject, NSWindowDelegate {
         with: controller.registrar(forPlugin: "FilePickerPlugin")
       )
     }
+    if type == "support" {
+      UrlLauncherPlugin.register(
+        with: controller.registrar(forPlugin: "UrlLauncherPlugin")
+      )
+      FPPPackageInfoPlusPlugin.register(
+        with: controller.registrar(forPlugin: "FPPPackageInfoPlusPlugin")
+      )
+    }
 
     let bridge = FlutterMethodChannel(
-      name: "downie6/window_bridge",
+      name: "downie4/window_bridge",
       binaryMessenger: controller.engine.binaryMessenger
     )
     let entry = Entry(
@@ -659,7 +670,7 @@ final class MenuBarPopoverController: NSObject {
 
   func attach(mainMessenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
-      name: "downie6/menubar",
+      name: "downie4/menubar",
       binaryMessenger: mainMessenger
     )
     channel.setMethodCallHandler { [weak self] call, result in
@@ -805,7 +816,7 @@ final class MenuBarPopoverController: NSObject {
     panel.contentView = effect
 
     let bridge = FlutterMethodChannel(
-      name: "downie6/window_bridge",
+      name: "downie4/window_bridge",
       binaryMessenger: controller.engine.binaryMessenger
     )
     bridge.setMethodCallHandler { [weak self] call, result in
@@ -866,7 +877,7 @@ final class MenuBarPopoverController: NSObject {
       (3, 180, 10, 200, 28, "显示主窗口"),
       (4, 466, 10, 26, 28, "清空已结束"),
       (5, 492, 10, 26, 28, "下载记录"),
-      (6, 518, 10, 26, 28, "帮助"),
+      (6, 518, 10, 26, 28, "联系支持"),
     ]
     for (tag, x, y, w, h, tip) in specs {
       let button = NSButton(frame: NSRect(x: x, y: y, width: w, height: h))
@@ -903,7 +914,7 @@ final class MenuBarPopoverController: NSObject {
       forward("menubar.history")
       closePopover()
     case 6:
-      forward("menubar.help")
+      forward("menubar.support")
       closePopover()
     default:
       break

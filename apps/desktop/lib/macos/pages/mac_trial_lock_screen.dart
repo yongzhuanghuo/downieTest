@@ -281,7 +281,7 @@ class _MacTrialLockScreenState extends ConsumerState<MacTrialLockScreen> {
               child: TextField(
                 controller: _emailController,
                 style: MacText.body(p.textPrimary),
-                decoration: const InputDecoration(hintText: '电子邮箱地址'),
+                decoration: const InputDecoration(hintText: '请输入您的电子邮箱'),
               ),
             ),
             const SizedBox(width: 10),
@@ -290,7 +290,7 @@ class _MacTrialLockScreenState extends ConsumerState<MacTrialLockScreen> {
                 controller: _codeController,
                 autofocus: true,
                 style: MacText.body(p.textPrimary),
-                decoration: const InputDecoration(hintText: '许可证代码'),
+                decoration: const InputDecoration(hintText: '请输入激活码'),
                 onSubmitted: (_) => _activate(),
               ),
             ),
@@ -300,10 +300,9 @@ class _MacTrialLockScreenState extends ConsumerState<MacTrialLockScreen> {
         Row(
           children: [
             Expanded(
-              child: Text(
-                _message ?? '输入购买时使用的邮箱和许可证代码即可解锁。',
-                style: MacText.small(p.error),
-              ),
+              child: _message == null
+                  ? const SizedBox.shrink()
+                  : Text(_message!, style: MacText.small(p.error)),
             ),
             _PrimaryButton(
               label: _busy ? '正在激活…' : '激活',

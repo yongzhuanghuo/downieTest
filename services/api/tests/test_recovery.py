@@ -31,7 +31,7 @@ class _FakeSession:
 
 
 def _product() -> Product:
-    return Product(id=1, code="downie6", name="Downie6", trial_days=14, default_max_devices=4, status=1)
+    return Product(id=1, code="downie6", name="Downie4", trial_days=14, default_max_devices=4, status=1)
 
 
 def _license(code: str, **extra) -> License:
@@ -67,8 +67,8 @@ def test_recover_sends_all_codes(monkeypatch):
     assert len(sent) == 1
     to, subject, body, from_name = sent[0]
     assert to == "buyer@example.com"
-    assert "Downie6" in subject
-    assert from_name == "Downie6"
+    assert "Downie4" in subject
+    assert from_name == "Downie4"
     assert "ABCDE-FGHJK-LMNPQ-RSTUV" in body
     assert "ZYXWV-UTSRQ-PONML-KJHGF" in body
 

@@ -142,8 +142,8 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
   /// 不再依赖登录后的 HTTP 签名/风控。
   static const String _douyinHook = r'''
 (function () {
-  if (window.__downie6AwemeHook) return;
-  window.__downie6AwemeHook = true;
+  if (window.__downie4AwemeHook) return;
+  window.__downie4AwemeHook = true;
   function isAweme(url) {
     var u = String(url || '');
     return u.indexOf('aweme/detail') >= 0 ||
@@ -168,14 +168,14 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
         if (pageId && urlId && pageId !== urlId) return;
       } else if (u.indexOf('aweme/post') >= 0) {
         // aweme/post 只是兜底，不能覆盖已经抓到的 detail
-        if (window.__downie6_aweme) return;
+        if (window.__downie4_aweme) return;
         if (pageId && urlId && pageId !== urlId) return;
       } else {
         return;
       }
-      window.__downie6_aweme = text;
-      window.__downie6_awemeUrl = u;
-      window.__downie6_awemeAt = Date.now();
+      window.__downie4_aweme = text;
+      window.__downie4_awemeUrl = u;
+      window.__downie4_awemeAt = Date.now();
     } catch (e) {}
   }
   function xhrBody(xhr) {
@@ -205,13 +205,13 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
   var os = XMLHttpRequest.prototype.send;
   var osh = XMLHttpRequest.prototype.setRequestHeader;
   XMLHttpRequest.prototype.open = function (m, u) {
-    this.__downie6Url = u;
+    this.__downie4Url = u;
     return oo.apply(this, arguments);
   };
   XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
     try {
       if (String(name).toLowerCase() === 'uifid') {
-        window.__downie6_uifid = String(value);
+        window.__downie4_uifid = String(value);
       }
     } catch (e) {}
     return osh.apply(this, arguments);
@@ -219,7 +219,7 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
   XMLHttpRequest.prototype.send = function () {
     var self = this;
     this.addEventListener('load', function () {
-      put(self.__downie6Url, xhrBody(self));
+      put(self.__downie4Url, xhrBody(self));
     });
     return os.apply(this, arguments);
   };
@@ -655,9 +655,9 @@ class _SiteLoginDialogState extends State<SiteLoginDialog> {
         JSON.stringify((() => {
           const out = {
             href: location.href,
-            data: window.__downie6_aweme || '',
-            hook: !!window.__downie6AwemeHook,
-            uifid: (window.__downie6_uifid || '').length,
+            data: window.__downie4_aweme || '',
+            hook: !!window.__downie4AwemeHook,
+            uifid: (window.__downie4_uifid || '').length,
             title: document.title || '',
             height: 0,
             detail: '',

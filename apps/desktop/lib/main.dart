@@ -9,6 +9,7 @@ import 'app.dart';
 import 'core/engine/ytdlp_runner.dart';
 import 'core/ffmpeg/ffmpeg_runner.dart';
 import 'core/platform/automation_queue.dart';
+import 'core/platform/auto_start.dart';
 import 'core/platform/binary_initializer.dart';
 import 'core/platform/binary_locator.dart';
 import 'core/platform/single_instance.dart';
@@ -41,6 +42,9 @@ void main(List<String> args) async {
 
   // 初始化本地存储（Hive KV）—— 设置 + 许可证
   await SettingsStorage.instance.init();
+  unawaited(
+    AutoStart.migrateLegacy(enabled: SettingsStorage.instance.current.autoStart),
+  );
   await LicenseStorage.instance.init();
   await CustomIntegrationsStore.instance.load();
 

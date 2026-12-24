@@ -174,6 +174,31 @@ void main() {
     expect(opened, Uri.parse(_buyUrl));
   });
 
+  testWidgets('lock screen activation form uses new hints and hides helper', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MacThemeData.forBrightness(Brightness.light),
+        home: const Scaffold(
+          body: SizedBox(
+            width: 756,
+            height: 360,
+            child: MacTrialLockScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.text('输入许可证代码'));
+    await tester.pump();
+
+    expect(find.text('输入购买时使用的邮箱和许可证代码即可解锁。'), findsNothing);
+    expect(find.text('请输入您的电子邮箱'), findsOneWidget);
+    expect(find.text('请输入激活码'), findsOneWidget);
+  });
+
   testWidgets('about window shows buy button for unlicensed users', (
     tester,
   ) async {

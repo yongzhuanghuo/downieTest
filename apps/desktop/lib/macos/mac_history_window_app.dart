@@ -20,7 +20,7 @@ class HistoryChildApp extends StatefulWidget {
 }
 
 class _HistoryChildAppState extends State<HistoryChildApp> {
-  static const _channel = MethodChannel('downie6/window_bridge');
+  static const _channel = MethodChannel('downie4/window_bridge');
 
   List<HistoryEntry> _entries = const [];
   bool _loading = true;

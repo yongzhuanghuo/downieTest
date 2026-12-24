@@ -8,7 +8,7 @@ import '../../features/downloads/download_provider.dart';
 import '../../features/downloads/queue_search_panel.dart';
 import '../../features/downloads/quick_add.dart';
 import '../../features/downloads/web_capture_dialog.dart';
-import '../../features/help/help_window.dart';
+import '../../features/help/support_dialog.dart';
 import '../../features/history/history_window.dart';
 import '../../features/license/license_actions.dart';
 import '../../features/license/license_provider.dart';
@@ -138,9 +138,9 @@ class MacStatusBar extends ConsumerWidget {
                   ),
                   MacIconButton(
                     symbol: 'questionmark.circle',
-                    tooltip: '帮助',
+                    tooltip: '联系支持',
                     color: palette.accent,
-                    onTap: () => HelpWindow.show(context),
+                    onTap: () => SupportDialog.show(context),
                   ),
                   const SizedBox(width: 4),
                 ],

@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  const channel = MethodChannel('downie6/window_bridge');
+  const channel = MethodChannel('downie4/window_bridge');
   late String snapshot;
 
   setUp(() {

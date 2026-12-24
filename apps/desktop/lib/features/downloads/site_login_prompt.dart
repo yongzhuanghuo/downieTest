@@ -25,7 +25,7 @@ String loginRequiredMessage(String url) {
   }
   if (isYouTubeUrl(url)) {
     return 'YouTube 风控要求登录/验证：请用登录浏览器登录 YouTube，'
-        '或在设置→浏览器扩展选择已登录 YouTube 的浏览器 Cookie';
+        '或在设置→高级选择已登录 YouTube 的浏览器 Cookie';
   }
   return '该网站需要登录后才能解析';
 }

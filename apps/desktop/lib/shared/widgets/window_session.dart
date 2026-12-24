@@ -32,6 +32,7 @@ import '../../features/history/history_page.dart';
 import '../../features/history/history_window.dart';
 import '../../features/help/help_content.dart';
 import '../../features/help/support_dialog.dart';
+import '../../features/help/support_report.dart';
 import '../../features/home/home_provider.dart';
 import '../../features/license/license_actions.dart';
 import '../../features/license/license_provider.dart';
@@ -45,7 +46,7 @@ import '../routes/navigator_key.dart';
 ///
 /// 只管与外观无关的部分。Windows 和 macOS 外壳各自实现布局，都混入这里。
 mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
-  static const _linkChannel = MethodChannel('downie6/links');
+  static const _linkChannel = MethodChannel('downie4/links');
 
   StreamSubscription<List<String>>? _instanceSub;
   Timer? _licenseCheckTimer;
@@ -55,10 +56,24 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (Platform.isMacOS || Platform.isWindows) {
       MacWindowBridge.instance.registerHandler('help.support', (_) async {
         final ctx = rootNavigatorKey.currentContext;
-        if (ctx != null) {
-          await showMainWindow();
-          unawaited(SupportDialog.show(ctx));
-        }
+        if (ctx != null) unawaited(SupportDialog.show(ctx));
+        return null;
+      });
+      // 独立联系支持子窗口：读取账户邮箱/诊断信息在主引擎执行。
+      MacWindowBridge.instance.registerHandler('support.init', (_) async {
+        return {'email': LicenseStorage.instance.current?.email ?? ''};
+      });
+      MacWindowBridge.instance.registerHandler('support.diagnostics', (
+        payload,
+      ) async {
+        final raw = payload is Map ? payload['taskId']?.toString() : null;
+        final taskId = raw?.trim() ?? '';
+        return collectSupportDiagnostics(
+          taskId: taskId.isEmpty ? null : taskId,
+        );
+      });
+      MacWindowBridge.instance.registerHandler('support.help', (_) async {
+        unawaited(MacWindowBridge.instance.openHelp());
         return null;
       });
       MacWindowBridge.instance.registerHandler('uge.help', (_) async {
@@ -283,6 +298,11 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     });
     bridge.registerHandler('menubar.help', (_) async {
       unawaited(MacWindowBridge.instance.openHelp());
+      return null;
+    });
+    bridge.registerHandler('menubar.support', (_) async {
+      final ctx = rootNavigatorKey.currentContext ?? context;
+      unawaited(SupportDialog.show(ctx));
       return null;
     });
     bridge.registerHandler('menubar.uge', (_) async {
@@ -627,6 +647,9 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (Platform.isMacOS || Platform.isWindows) {
       for (final name in const [
         'help.support',
+        'support.init',
+        'support.diagnostics',
+        'support.help',
         'uge.help',
         'prefs.init',
         'prefs.save',
@@ -644,6 +667,7 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
         'menubar.add',
         'menubar.history',
         'menubar.help',
+        'menubar.support',
         'menubar.uge',
         'menubar.clear',
         'menubar.settings',
@@ -717,7 +741,7 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     return '$y-$m-$d';
   }
 
-  /// macOS AppDelegate 转发来的 `open -a` / `downie6://` 链接。
+  /// macOS AppDelegate 转发来的 `open -a` / `downie4://` 链接。
   Future<dynamic> _onLinkCall(MethodCall call) async {
     if (call.method != 'openUrl') return null;
     final raw = call.arguments;

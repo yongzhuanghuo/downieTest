@@ -309,7 +309,7 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       'AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 '
       'Mobile/15E148 Safari/604.1';
   static const MethodChannel _windowBridge =
-      MethodChannel('downie6/window_bridge');
+      MethodChannel('downie4/window_bridge');
 
   final _addressController = TextEditingController();
   final _addressFocus = FocusNode();

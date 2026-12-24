@@ -9,7 +9,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('closeMenuBarPopover 调用原生 closePopover', () async {
-    const channel = MethodChannel('downie6/menubar');
+    const channel = MethodChannel('downie4/menubar');
     final calls = <String>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
@@ -27,7 +27,7 @@ void main() {
 
 
   test('openHelp 携带主题创建帮助窗口，已打开时 focusWindow 携带主题', () async {
-    const channel = MethodChannel('downie6/windows');
+    const channel = MethodChannel('downie4/windows');
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
@@ -45,7 +45,7 @@ void main() {
         }),
       );
       await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage('downie6/windows', close, (_) {});
+          .handlePlatformMessage('downie4/windows', close, (_) {});
     });
 
     await MacWindowBridge.instance.openHelp(topic: kUgeHelpTopicId);
@@ -68,7 +68,7 @@ void main() {
   });
 
   test('windowCall 中 uge.help 走已注册处理器', () async {
-    const channel = MethodChannel('downie6/windows');
+    const channel = MethodChannel('downie4/windows');
     final calls = <String>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
@@ -86,7 +86,7 @@ void main() {
         }),
       );
       await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage('downie6/windows', close, (_) {});
+          .handlePlatformMessage('downie4/windows', close, (_) {});
     });
 
     var handled = 0;
@@ -103,7 +103,7 @@ void main() {
       }),
     );
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .handlePlatformMessage('downie6/windows', message, (_) {});
+        .handlePlatformMessage('downie4/windows', message, (_) {});
     expect(handled, 1);
     expect(calls, contains('createWindow'));
   });

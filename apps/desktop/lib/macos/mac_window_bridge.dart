@@ -14,8 +14,8 @@ class MacWindowBridge {
   MacWindowBridge._();
 
   static final MacWindowBridge instance = MacWindowBridge._();
-  static const _channel = MethodChannel('downie6/windows');
-  static const _menuBarChannel = MethodChannel('downie6/menubar');
+  static const _channel = MethodChannel('downie4/windows');
+  static const _menuBarChannel = MethodChannel('downie4/menubar');
 
   /// 关闭菜单栏图标弹出的 NSPopover。
   Future<void> closeMenuBarPopover() async {
@@ -30,6 +30,7 @@ class MacWindowBridge {
   bool _helpOpen = false;
   bool _preferencesOpen = false;
   bool _historyOpen = false;
+  bool _supportOpen = false;
   int _nextId = 0;
 
   /// 主引擎注册给子窗口调用的处理器（帮助支持入口、菜单栏快照等）。
@@ -180,6 +181,44 @@ class MacWindowBridge {
     }
   }
 
+  /// 打开独立的联系支持窗口；已经打开时把它提到前面。
+  Future<void> openSupport({
+    String reportUrl = '',
+    String initialMessage = '',
+    String account = '',
+    String? taskId,
+  }) async {
+    _install();
+    if (_supportOpen) {
+      try {
+        await _channel.invokeMethod('focusWindow', {'sessionId': 'support'});
+      } catch (_) {}
+      return;
+    }
+    _supportOpen = true;
+    final safeTaskId = taskId?.trim() ?? '';
+    try {
+      await _channel.invokeMethod<String>('createWindow', {
+        'sessionId': 'support',
+        'type': 'support',
+        'title': '联系支持',
+        'fullSize': false,
+        'width': 791.0,
+        'height': 567.0,
+        'payload': jsonEncode({
+          'type': 'support',
+          'reportUrl': reportUrl,
+          'initialMessage': initialMessage,
+          'account': account,
+          if (safeTaskId.isNotEmpty) 'taskId': safeTaskId,
+        }),
+      });
+    } catch (e) {
+      _supportOpen = false;
+      debugPrint('[窗口] 创建联系支持窗口失败: $e');
+    }
+  }
+
   Future<dynamic> _handleMainCall(MethodCall call) async {
     final args = call.arguments;
     if (args is! Map) return null;
@@ -228,6 +267,7 @@ class MacWindowBridge {
         if (sessionId == 'help') _helpOpen = false;
         if (sessionId == 'preferences') _preferencesOpen = false;
         if (sessionId == 'history') _historyOpen = false;
+        if (sessionId == 'support') _supportOpen = false;
         if (session != null) session.complete(const []);
         if (sessionId != null) _sessions.remove(sessionId);
         onWindowsChanged?.call();
@@ -266,7 +306,7 @@ CapturedMedia? parseUgeAddMediaPayload(Object? payload) {
 class MacChildBridge {
   MacChildBridge._();
 
-  static const _channel = MethodChannel('downie6/window_bridge');
+  static const _channel = MethodChannel('downie4/window_bridge');
 
   static Future<dynamic> callMain(String method, [dynamic payload]) {
     return _channel.invokeMethod('callMain', {

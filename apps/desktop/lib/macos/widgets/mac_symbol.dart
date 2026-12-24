@@ -25,7 +25,7 @@ class MacSymbol extends StatefulWidget {
 }
 
 class _MacSymbolState extends State<MacSymbol> {
-  static const _channel = MethodChannel('downie6/symbols');
+  static const _channel = MethodChannel('downie4/symbols');
   static final Map<_SymbolKey, Uint8List> _cache = {};
 
   Uint8List? _bytes;

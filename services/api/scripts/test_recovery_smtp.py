@@ -65,7 +65,7 @@ class ScalarRows:
 class FakeSession:
     def __init__(self):
         self.product = Product(
-            id=1, code="downie6", name="Downie6", trial_days=14, default_max_devices=4, status=1
+            id=1, code="downie6", name="Downie4", trial_days=14, default_max_devices=4, status=1
         )
         self.rows = [
             License(
@@ -118,9 +118,9 @@ def main() -> int:
 
             msg = email.message_from_bytes(sink.messages[0])
             subject = str(make_header(decode_header(msg["Subject"])))
-            assert "Downie6" in subject, subject
+            assert "Downie4" in subject, subject
             assert msg["To"] == "buyer@example.com", msg["To"]
-            assert msg["From"] == "Downie6 <bot@local.test>", msg["From"]
+            assert msg["From"] == "Downie4 <bot@local.test>", msg["From"]
             text = msg.get_payload(decode=True).decode("utf-8")
             assert "ABCDE-FGHJK-LMNPQ-RSTUV" in text, text
             assert "永久授权" in text, text

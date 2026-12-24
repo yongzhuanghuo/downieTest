@@ -5,7 +5,7 @@ import '../../data/models/download_task.dart';
 /// 历史记录窗口使用的轻量条目（只包含展示和操作需要的字段）。
 ///
 /// 历史窗口运行在独立子引擎里，不直接访问 SQLite；由主引擎查库后
-/// 转成该结构，通过 `downie6/window_bridge` 通道传过去。
+/// 转成该结构，通过 `downie4/window_bridge` 通道传过去。
 class HistoryEntry {
   final String id;
   final String url;

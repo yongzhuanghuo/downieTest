@@ -35,7 +35,7 @@ class _PopoverHome extends StatefulWidget {
 }
 
 class _PopoverHomeState extends State<_PopoverHome> {
-  static const _rawBridge = MethodChannel('downie6/window_bridge');
+  static const _rawBridge = MethodChannel('downie4/window_bridge');
   Timer? _timer;
   _Snapshot _snapshot = const _Snapshot(queue: [], history: [], count: 0);
   bool _loaded = false;
@@ -236,9 +236,9 @@ class _PopoverHomeState extends State<_PopoverHome> {
             ),
             _barButton(
               Icons.help_outline,
-              '帮助',
+              '联系支持',
               p.accent,
-              () => _run('menubar.help'),
+              () => _run('menubar.support'),
             ),
             const SizedBox(width: 4),
           ],

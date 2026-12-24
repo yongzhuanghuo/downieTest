@@ -1,12 +1,12 @@
-; Downie6 Windows 安装包脚本（Inno Setup 6）
+; Downie4 Windows 安装包脚本（Inno Setup 6）
 ; 生成单个 setup.exe，用户双击即可安装（含开始菜单/桌面快捷方式/卸载）
 ; 用法：iscc setup.iss
 
-#define MyAppName "Downie6"
-; 安装目录使用 Downie6；旧版 4KDownle 的目录不会被自动迁移
-#define MyAppDirName "Downie6"
-#define MyAppVersion "4.0.21"
-#define MyAppExeName "Downie6.exe"
+#define MyAppName "Downie4"
+; 安装目录使用 Downie4；旧版 4KDownle 的目录不会被自动迁移
+#define MyAppDirName "Downie4"
+#define MyAppVersion "4.0.22"
+#define MyAppExeName "Downie4.exe"
 
 [Setup]
 AppId={{7C1A2B3D-4E5F-4A6B-8C9D-0E1F2A3B4C5D}
@@ -16,7 +16,7 @@ AppVerName={#MyAppName} {#MyAppVersion}
 DefaultDirName={autopf}\{#MyAppDirName}
 DefaultGroupName={#MyAppName}
 OutputDir=Output
-OutputBaseFilename=Downie6-Setup-{#MyAppVersion}
+OutputBaseFilename=Downie4-Setup-{#MyAppVersion}
 SetupIconFile=..\runner\resources\app_icon.ico
 Compression=lzma2
 SolidCompression=yes
@@ -38,15 +38,15 @@ Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
-; downie6:// 自动化协议（Windows 通过命令行参数传给 Dart main）
-Root: HKLM; Subkey: "Software\Classes\downie6"; ValueType: string; ValueName: ""; ValueData: "URL:Downie6 Protocol"; Flags: uninsdeletekey
-Root: HKLM; Subkey: "Software\Classes\downie6"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKLM; Subkey: "Software\Classes\downie6\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
-Root: HKLM; Subkey: "Software\Classes\downie6\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
-; 授权自动化：同时接受 Downie 原生 downie-license 和 downie6-license
-Root: HKLM; Subkey: "Software\Classes\downie6-license"; ValueType: string; ValueName: ""; ValueData: "URL:Downie6 License Protocol"; Flags: uninsdeletekey
-Root: HKLM; Subkey: "Software\Classes\downie6-license"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
-Root: HKLM; Subkey: "Software\Classes\downie6-license\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+; downie4:// 自动化协议（Windows 通过命令行参数传给 Dart main）
+Root: HKLM; Subkey: "Software\Classes\downie4"; ValueType: string; ValueName: ""; ValueData: "URL:Downie4 Protocol"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\Classes\downie4"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKLM; Subkey: "Software\Classes\downie4\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#MyAppExeName},0"
+Root: HKLM; Subkey: "Software\Classes\downie4\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
+; 授权自动化：同时接受 Downie 原生 downie-license 和 downie4-license
+Root: HKLM; Subkey: "Software\Classes\downie4-license"; ValueType: string; ValueName: ""; ValueData: "URL:Downie4 License Protocol"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\Classes\downie4-license"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKLM; Subkey: "Software\Classes\downie4-license\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 Root: HKLM; Subkey: "Software\Classes\downie-license"; ValueType: string; ValueName: ""; ValueData: "URL:Downie License Protocol"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "Software\Classes\downie-license"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKLM; Subkey: "Software\Classes\downie-license\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
@@ -66,7 +66,7 @@ begin
   // 在启动安装器后 500ms 才 exit(0)，若安装器抢先复制文件，文件被占用时
   // /SUPPRESSMSGBOXES 会把 Abort/Retry/Ignore 默认为 Abort，整包回滚，
   // 旧版本残留 → 每次打开都提示更新且不会自动重启。
-  // 这里等旧窗口真正消失（未消失则强制结束 Downie6.exe），再让安装继续。
+  // 这里等旧窗口真正消失（未消失则强制结束 Downie4.exe），再让安装继续。
   if WizardSilent then
   begin
     for I := 1 to 40 do

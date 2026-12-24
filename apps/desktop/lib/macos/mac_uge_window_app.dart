@@ -15,6 +15,7 @@ import 'mac_help_window_app.dart';
 import 'mac_history_window_app.dart';
 import 'mac_menu_bar_app.dart';
 import 'mac_preferences_window_app.dart';
+import 'mac_support_window_app.dart';
 import 'theme/mac_theme.dart';
 
 /// 子窗口引擎的启动入口（由 main 的 multi_window 参数分流）。
@@ -42,6 +43,17 @@ Future<void> runMacChildWindow(List<String> args) async {
   }
   if (type == 'history') {
     runApp(const HistoryChildApp());
+    return;
+  }
+  if (type == 'support') {
+    runApp(
+      MacSupportWindowApp(
+        reportUrl: (data['reportUrl'] as String?) ?? '',
+        initialMessage: (data['initialMessage'] as String?) ?? '',
+        account: (data['account'] as String?) ?? '',
+        taskId: data['taskId'] as String?,
+      ),
+    );
     return;
   }
   if (type != 'uge') {
@@ -72,7 +84,7 @@ class MacUgeWindowApp extends StatefulWidget {
 }
 
 class _MacUgeWindowAppState extends State<MacUgeWindowApp> {
-  static const _bridge = MethodChannel('downie6/window_bridge');
+  static const _bridge = MethodChannel('downie4/window_bridge');
   final _navigatorKey = GlobalKey<NavigatorState>();
   WebViewEnvironment? _environment;
   bool _ready = false;

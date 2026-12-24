@@ -1,16 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 
 import '../storage/settings_storage.dart';
 
-/// 本机浏览器接收端口。
+/// 本机浏览器接收端口（书签脚本/旧版扩展使用）。
 ///
-/// 浏览器扩展/书签把当前页面 URL 发到 `127.0.0.1:8765/add`，应用复用正常
+/// 书签或旧版扩展把当前页面 URL 发到 `127.0.0.1:8765/add`，应用复用正常
 /// 解析流程并加入队列。只监听回环地址，并用随机 token 防止网页随意调用。
+/// 新版浏览器扩展通过 downie4://XUOpenLink 协议直接发送，不依赖本端口。
 class BrowserBridge {
   BrowserBridge._();
   static final instance = BrowserBridge._();
@@ -176,18 +179,134 @@ ${autoClose ? '<script>setTimeout(function(){window.close()},1200)</script>' : '
     await response.close();
   }
 
-  /// 把内置浏览器扩展写到应用数据目录，返回目录路径。
+  /// 浏览器扩展包在 OSS 上的固定地址。
+  static const String extensionOssBase =
+      'https://4kdownlebucket.oss-cn-shanghai.aliyuncs.com/extensions';
+  static const String chromeExtensionPackage = 'Downie4-Chrome.zip';
+  static const String edgeExtensionPackage = 'Downie4-Edge.zip';
+  static const String firefoxExtensionPackage = 'Downie4-Firefox.zip';
+
+  static String extensionDownloadUrl(String packageName) =>
+      '$extensionOssBase/$packageName';
+
+  /// 从 OSS 下载指定扩展包到应用数据目录，返回 zip 本地路径。
+  static Future<String> downloadExtensionPackage(
+    String packageName, {
+    http.Client? client,
+  }) async {
+    final base = await SettingsStorage.getStorageDir();
+    final dir = Directory('${base.path}/extensions-cache');
+    await dir.create(recursive: true);
+    final file = File('${dir.path}/$packageName');
+    final uri = Uri.parse(extensionDownloadUrl(packageName));
+    final sender = client ?? http.Client();
+    try {
+      final response = await sender
+          .get(uri)
+          .timeout(const Duration(seconds: 30));
+      if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+        throw HttpException(
+          '下载扩展失败（HTTP ${response.statusCode}）',
+          uri: uri,
+        );
+      }
+      await file.writeAsBytes(response.bodyBytes, flush: true);
+      return file.path;
+    } on TimeoutException {
+      throw const HttpException('下载扩展超时，请检查网络后重试');
+    } finally {
+      if (client == null) sender.close();
+    }
+  }
+
+  /// 把扩展 zip 解压到指定父目录或应用数据目录。
+  ///
+  /// 默认目录：父目录为 `Downie Extension` 子目录；未指定父目录时为
+  /// 应用数据目录的 `targetSubdir`（默认 browser-extension）。
+  static Future<String> extractExtensionZip(
+    String zipPath, {
+    String? parentDir,
+    String folderName = 'Downie Extension',
+    String targetSubdir = 'browser-extension',
+  }) async {
+    final Directory dir;
+    final parent = parentDir?.trim() ?? '';
+    if (parent.isNotEmpty) {
+      dir = Directory('$parent${Platform.pathSeparator}$folderName');
+    } else {
+      final base = await SettingsStorage.getStorageDir();
+      dir = Directory('${base.path}$Platform.pathSeparator$targetSubdir');
+    }
+    if (await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
+    await dir.create(recursive: true);
+    ProcessResult result;
+    if (Platform.isMacOS) {
+      result = await Process.run('/usr/bin/ditto', ['-x', '-k', zipPath, dir.path]);
+    } else if (Platform.isWindows) {
+      final ps =
+          "Expand-Archive -LiteralPath '${zipPath.replaceAll("'", "''")}' "
+          "-DestinationPath '${dir.path.replaceAll("'", "''")}' -Force";
+      result = await Process.run(
+        'powershell',
+        ['-NoProfile', '-NonInteractive', '-Command', ps],
+      );
+    } else {
+      result = await Process.run('unzip', ['-q', '-o', zipPath, '-d', dir.path]);
+    }
+    if (result.exitCode != 0) {
+      throw Exception('解压扩展失败：${(result.stderr as String).trim()}');
+    }
+    if (!await File('${dir.path}/manifest.json').exists()) {
+      throw Exception('扩展包无效：缺少 manifest.json');
+    }
+    return dir.path;
+  }
+
+  /// 内置浏览器扩展包含的文件（相对 browser-extension/）。
+  static const List<String> extensionFiles = [
+    'manifest.json',
+    'background.js',
+    'options.html',
+    'options.js',
+    'icons/icon16.png',
+    'icons/icon32.png',
+    'icons/icon48.png',
+    'icons/icon128.png',
+  ];
+
+  /// 把内置浏览器扩展写到应用数据目录（或指定父目录下的 Downie Extension），
+  /// 返回最终目录路径。
   ///
   /// 打包后资源在 assets 里，不能直接让浏览器加载；复制出来再
-  /// 在 Chrome/Edge 里「加载已解压的扩展程序」。
-  static Future<String> exportExtension() async {
-    final base = await SettingsStorage.getStorageDir();
-    final dir = Directory('${base.path}/browser-extension');
+  /// 在 Chrome/Edge 里「加载已解压的扩展程序」。旧版本导出的
+  /// popup.html/popup.js 会被清理，避免浏览器仍尝试加载旧弹窗。
+  static Future<String> exportExtension({String? parentDir}) async {
+    final Directory dir;
+    if (parentDir != null && parentDir.trim().isNotEmpty) {
+      dir = Directory(
+        '$parentDir${Platform.pathSeparator}Downie Extension',
+      );
+    } else {
+      final base = await SettingsStorage.getStorageDir();
+      dir = Directory('${base.path}/browser-extension');
+    }
     await dir.create(recursive: true);
-    const files = ['manifest.json', 'popup.html', 'popup.js'];
-    for (final name in files) {
-      final content = await rootBundle.loadString('browser-extension/$name');
-      await File('${dir.path}/$name').writeAsString(content);
+    for (final legacy in const ['popup.html', 'popup.js']) {
+      final file = File('${dir.path}/$legacy');
+      if (await file.exists()) {
+        await file.delete();
+      }
+    }
+    for (final name in extensionFiles) {
+      final bytes = await rootBundle.load('browser-extension/$name');
+      final file = File('${dir.path}/$name');
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(bytes.buffer.asUint8List(
+        bytes.offsetInBytes,
+        bytes.lengthInBytes,
+      ));
     }
     return dir.path;
   }
@@ -199,6 +318,6 @@ ${autoClose ? '<script>setTimeout(function(){window.close()},1200)</script>' : '
     return "javascript:(function(){window.open('$base?url='"
         "+encodeURIComponent(location.href)"
         "+'&token=${Uri.encodeQueryComponent(token)}&response=html',"
-        "'downie6','width=420,height=180')})()";
+        "'downie4','width=420,height=180')})()";
   }
 }

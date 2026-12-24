@@ -12,7 +12,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('偏好设置以独立子窗口创建，已打开时聚焦而不是嵌套', () async {
-    const channel = MethodChannel('downie6/windows');
+    const channel = MethodChannel('downie4/windows');
     final calls = <MethodCall>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
@@ -30,7 +30,7 @@ void main() {
         }),
       );
       await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage('downie6/windows', close, (_) {});
+          .handlePlatformMessage('downie4/windows', close, (_) {});
     });
 
     // 菜单/快捷键最终通过桥入口创建独立窗口。
@@ -75,14 +75,54 @@ void main() {
     expect(find.text('设置'), findsOneWidget);
     expect(find.text('家长控制与隐私'), findsOneWidget);
 
-    await tester.tap(find.text('浏览器扩展').last);
+    await tester.tap(find.text('浏览器插件').last);
     await tester.pump();
     expect(tester.takeException(), isNull);
+    expect(find.text('点击浏览器的图标安装扩展：'), findsOneWidget);
     expect(find.text('Chrome'), findsOneWidget);
+    expect(find.text('Edge'), findsOneWidget);
+    expect(find.text('Firefox'), findsOneWidget);
+    expect(find.text('Safari'), findsNothing);
+    expect(find.textContaining('Chromium'), findsWidgets);
+    // 浏览器插件页不再内嵌“读取浏览器登录状态”和 token/书签设置。
+    expect(find.text('读取浏览器登录状态'), findsNothing);
+    expect(find.textContaining('token'), findsNothing);
 
     await tester.tap(find.text('后处理').last);
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.text('自定义脚本'), findsOneWidget);
+  });
+
+  testWidgets('浏览器插件页点击 Chrome 打开安装向导弹窗', (tester) async {
+    tester.view.physicalSize = const Size(940, 630);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MacThemeData.forBrightness(Brightness.light),
+          home: const Scaffold(
+            body: SizedBox(width: 940, height: 630, child: PreferencesWindow()),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('浏览器插件').last);
+    await tester.pump();
+    await tester.tap(find.text('Chrome'));
+    await tester.pump();
+
+    expect(find.textContaining('由于 Google 的政策'), findsOneWidget);
+    expect(find.text('手动安装…'), findsOneWidget);
+    expect(find.text('继续'), findsOneWidget);
+    expect(find.text('取消'), findsOneWidget);
+
+    await tester.tap(find.text('取消'));
+    await tester.pump();
+    expect(find.textContaining('由于 Google 的政策'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

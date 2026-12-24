@@ -71,7 +71,7 @@ def _product() -> Product:
     return Product(
         id=1,
         code="downie6",
-        name="Downie6",
+        name="Downie4",
         trial_days=14,
         default_max_devices=4,
         status=1,

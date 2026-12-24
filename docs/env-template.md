@@ -77,10 +77,10 @@ SMTP_STARTTLS=false
 RELEASE_TOKEN=
 LATEST_VERSION=2.0.0
 LATEST_BUILD=1
-DOWNLOAD_URL_MACOS=https://4kdownlebucket.oss-cn-shanghai.aliyuncs.com/releases/Downie6.dmg
-DOWNLOAD_URL_WINDOWS=https://4kdownlebucket.oss-cn-shanghai.aliyuncs.com/releases/Downie6-Windows-Setup.exe
+DOWNLOAD_URL_MACOS=https://4kdownlebucket.oss-cn-shanghai.aliyuncs.com/releases/Downie4.dmg
+DOWNLOAD_URL_WINDOWS=https://4kdownlebucket.oss-cn-shanghai.aliyuncs.com/releases/Downie4-Windows-Setup.exe
 # 可选但强烈建议：填了以后客户端下载完会校验 SHA-256，防止 OSS 包被替换/下载损坏。
-# 发版时在 CI 产物上执行 `shasum -a 256 Downie6.dmg` / `certutil -hashfile ... SHA256` 后填入。
+# 发版时在 CI 产物上执行 `shasum -a 256 Downie4.dmg` / `certutil -hashfile ... SHA256` 后填入。
 DOWNLOAD_SHA256_MACOS=
 DOWNLOAD_SHA256_WINDOWS=
 CHANGELOG=

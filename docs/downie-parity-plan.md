@@ -1,7 +1,7 @@
 # Downie 4 功能 1:1 复刻执行计划
 
 - **基线**：Downie 4 v4.13.3（`com.charliemonroe.Downie-4`，build 4000）
-- **当前产品**：Downie6 2.0.39+40（Flutter，macOS + Windows）
+- **当前产品**：Downie4 2.0.39+40（Flutter，macOS + Windows）
 - **分析方式**：REA + Mach-O 符号 / 字符串 / Swift 元数据 / 内置 Help Book / Localizable.strings；不做源码复制
 - **站点全量表**：[site-coverage.md](site-coverage.md)（786 行） / [site-coverage.csv](site-coverage.csv)
 - **更新日期**：2026-10-31
@@ -173,7 +173,7 @@ Downie 的关键长尾能力是 **Custom Integrations**（社区 JS 规则） + 
 | 19 | 自定义集成 | 注册表/提交/控制台/JS 执行 | 无 | P2 | S3 |
 | 20 | 多窗口 | 历史/调试/UGE/Quick Look 独立窗 | 单窗口浮层 | P2 | 用户已接受浮层，暂不做真多窗 |
 | 21 | 菜单/快捷键 | File/Edit/Browser/Window/Help + 快捷键 | 2.0.20 原生菜单；2.0.21 浏览器菜单；2.0.29 编辑菜单（剪切/复制/粘贴/全选） | P1 | 菜单快捷键未重复绑定（沿用 Flutter 文本框快捷键） |
-| 22 | 自动化/AppleScript | URL scheme、Services、Intents、自动化模式 | 2.0.22 下载 `downie6://`、open -a/命令行；2.0.30 授权 `downie-license://` 激活/反激活；自动化模式 | P2 | AppleScript/Services/Intents 待做 |
+| 22 | 自动化/AppleScript | URL scheme、Services、Intents、自动化模式 | 2.0.22 下载 `downie4://`、open -a/命令行；2.0.30 授权 `downie-license://` 激活/反激活；自动化模式 | P2 | AppleScript/Services/Intents 待做 |
 | 23 | iCloud 历史 | 同步历史 | 无 | P3 | 不做（跨端复杂度高） |
 
 真正还未完成、且会影响使用体验的只剩：授权 v2（安全加固，不是下载功能）、自定义集成（JS 沙箱）、Top Downloads（需要服务端）、编辑菜单/完整快捷键、多浏览器扩展、AppleScript Services/Intents。多窗口、iCloud、Permute、签名/公证已明确不做。下载、队列、画质、后处理、字幕/音轨、目的地、调试、自动化主链路均已落地。

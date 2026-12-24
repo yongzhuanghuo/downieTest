@@ -29,8 +29,8 @@
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER).url</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>downie6</string>
-				<string>downie6-license</string>
+				<string>downie4</string>
+				<string>downie4-license</string>
 			</array>
 		</dict>
 	</array>
