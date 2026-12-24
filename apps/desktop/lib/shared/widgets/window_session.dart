@@ -193,15 +193,10 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       _registerMenuBarHandlers();
     }
     if (Platform.isWindows) {
-      _instanceSub = SingleInstance.incoming.listen((args) {
-        AutomationQueue.seed(args);
-        for (final licenseRequest in AutomationQueue.drainLicenses()) {
-          unawaited(_handleLicenseAutomation(licenseRequest));
-        }
-        for (final request in AutomationQueue.drain()) {
-          unawaited(_handleAutomation(request));
-        }
-      });
+      _instanceSub = SingleInstance.incoming.listen(_handleIncomingArgs);
+      for (final args in SingleInstance.takePendingIncoming()) {
+        _handleIncomingArgs(args);
+      }
     }
     unawaited(_initTrial());
     unawaited(ref.read(licenseNotifierProvider.notifier).verifyCurrentDevice());
@@ -640,10 +635,21 @@ mixin WindowSession<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     return '${value.toStringAsFixed(unit == 0 ? 0 : 1)}${units[unit]}';
   }
 
+  void _handleIncomingArgs(List<String> args) {
+    AutomationQueue.seed(args);
+    for (final licenseRequest in AutomationQueue.drainLicenses()) {
+      unawaited(_handleLicenseAutomation(licenseRequest));
+    }
+    for (final request in AutomationQueue.drain()) {
+      unawaited(_handleAutomation(request));
+    }
+  }
+
   void disposeWindowSession() {
     _licenseCheckTimer?.cancel();
     _linkChannel.setMethodCallHandler(null);
     _instanceSub?.cancel();
+    _instanceSub = null;
     if (Platform.isMacOS || Platform.isWindows) {
       for (final name in const [
         'help.support',

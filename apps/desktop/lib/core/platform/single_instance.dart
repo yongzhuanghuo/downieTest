@@ -16,12 +16,30 @@ class SingleInstance {
   static const String _appTag = 'downie4-ipc-v1';
 
   static ServerSocket? _server;
-  // 单订阅控制器会缓冲监听前到达的事件（主实例启动早期可能收到转发）。
+  // 广播控制器：Windows 激活后主窗口壳会重新挂载，必须允许再次 listen。
   static final StreamController<List<String>> _incoming =
-      StreamController<List<String>>();
+      StreamController<List<String>>.broadcast(sync: true);
+  static final List<List<String>> _pendingIncoming = [];
 
   /// 已有实例转发的命令行参数。
   static Stream<List<String>> get incoming => _incoming.stream;
+
+  /// 取出监听器挂载前缓存的转发参数（主实例启动早期可能先收到转发）。
+  static List<List<String>> takePendingIncoming() {
+    if (_pendingIncoming.isEmpty) return const <List<String>>[];
+    final pending = List<List<String>>.of(_pendingIncoming);
+    _pendingIncoming.clear();
+    return pending;
+  }
+
+  static void _emitIncoming(List<String> args) {
+    if (args.isEmpty) return;
+    if (_incoming.hasListener) {
+      _incoming.add(args);
+    } else {
+      _pendingIncoming.add(args);
+    }
+  }
 
   /// 返回 true：参数已转交给已有实例，本进程应退出。
   /// 返回 false：本进程是主实例（或无法建立 IPC，继续正常启动）。
@@ -88,7 +106,7 @@ class SingleInstance {
                     ?.whereType<String>()
                     .toList() ??
                 const <String>[];
-            if (args.isNotEmpty) _incoming.add(args);
+            _emitIncoming(args);
             socket.write('OK\n');
             unawaited(socket.flush().then((_) => socket.destroy()));
             return;

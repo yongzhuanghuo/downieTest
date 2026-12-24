@@ -5,7 +5,7 @@
 #define MyAppName "Downie4"
 ; 安装目录使用 Downie4；旧版 4KDownle 的目录不会被自动迁移
 #define MyAppDirName "Downie4"
-#define MyAppVersion "4.0.22"
+#define MyAppVersion "4.0.23"
 #define MyAppExeName "Downie4.exe"
 
 [Setup]
