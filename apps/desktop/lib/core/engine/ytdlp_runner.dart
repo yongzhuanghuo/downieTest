@@ -39,7 +39,12 @@ bool _isYouTubeUrl(String url) {
 /// Downie 对 YouTube 固定用 10 MiB 分块来绕开这种限速（普通 HTTP 用 2 MB）。
 /// 这里只对 YouTube 自动启用；用户显式设置了分块大小时以用户设置为准。
 @visibleForTesting
-int effectiveHttpChunkSizeMb(String url, int configuredMb) {
+int effectiveHttpChunkSizeMb(
+  String url,
+  int configuredMb, {
+  bool enabled = true,
+}) {
+  if (!enabled) return 0;
   if (configuredMb > 0) return configuredMb;
   return _isYouTubeUrl(url) ? 10 : 0;
 }
@@ -532,7 +537,15 @@ class YtDlpRunner {
         : settings.connectionsPerDownload;
     final effectiveSubtitleLangs = (subtitleLangs ?? settings.subtitleLangs)
         .replaceAll(RegExp(r'\s+'), '');
-    final chunkSizeMb = effectiveHttpChunkSizeMb(url, settings.chunkSizeMb);
+    final forceReencode = settings.effectiveForceHlsReencodeFor(url);
+    final useNativeHls = settings.effectiveUseNativeHlsFor(url);
+    final includeAutoSubtitles =
+        settings.effectiveIncludeGeneratedSubtitlesFor(url);
+    final chunkSizeMb = effectiveHttpChunkSizeMb(
+      url,
+      settings.chunkSizeMb,
+      enabled: settings.effectiveChunkedDownloadsFor(url),
+    );
 
     // YouTube 的整文件直链优先走多连接 Range 下载；HLS/DASH 分片、
     // 字幕/封面/重编码等仍交给 yt-dlp 子进程。
@@ -540,7 +553,7 @@ class YtDlpRunner {
         !audioOnly &&
         !downloadSubtitles &&
         !downloadCover &&
-        !settings.forceReencode &&
+        !forceReencode &&
         !settings.saveMetadataJson) {
       try {
         final chunked = await _tryChunkedYouTubeDownload(
@@ -612,13 +625,13 @@ class YtDlpRunner {
         '${throttleKbps > 0 ? throttleKbps : settings.throttleKbps}K',
       ],
       if (settings.saveMetadataJson) '--write-info-json',
-      if (settings.forceReencode) ...['--recode-video', 'mp4'],
-      if (settings.nativeHlsEngine) '--hls-prefer-native',
+      if (forceReencode) ...['--recode-video', 'mp4'],
+      if (useNativeHls) '--hls-prefer-native',
       if (audioOnly) ...['-x', '--audio-format', settings.preferredAudioFormat],
       if (!audioOnly) ...['--merge-output-format', 'mp4'],
       if (downloadSubtitles) ...[
         '--write-subs',
-        if (settings.includeAutoSubtitles) '--write-auto-subs',
+        if (includeAutoSubtitles) '--write-auto-subs',
         if (!settings.keepSubtitleFormat) ...['--convert-subs', 'srt'],
         if (effectiveSubtitleLangs.isNotEmpty) ...[
           '--sub-langs',

@@ -41,11 +41,28 @@ void main() {
     );
     expect(calls.any((c) => c.method == 'prefsReady'), isTrue);
 
-    // 切到代理服务器页，修改输入框后应通过 prefs.save 转发给主引擎。
+    // 切到代理服务器页：旧版 proxy 地址会还原为 HTTPS 主机/端口字段。
     await tester.tap(find.text('代理服务器').last);
     await tester.pumpAndSettle();
-    final proxyField = find.byType(TextFormField).first;
-    await tester.enterText(proxyField, 'socks5://127.0.0.1:7891');
+    expect(find.text('使用代理服务器'), findsOneWidget);
+    final hostField = find.descendant(
+      of: find.byKey(const ValueKey('proxy-host')),
+      matching: find.byType(TextField),
+    );
+    expect(hostField, findsOneWidget);
+    expect(tester.widget<TextField>(hostField).controller?.text, '127.0.0.1');
+    // 切换为 SOCKS 并修改端口，通过 prefs.save 同步给主引擎。
+    await tester.tap(find.text('HTTPS'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SOCKS').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('proxy-port')),
+        matching: find.byType(TextField),
+      ),
+      '7891',
+    );
     await tester.pumpAndSettle();
     final save = calls.lastWhere((c) {
       if (c.method != 'callMain') return false;
@@ -55,6 +72,10 @@ void main() {
     final saveArgs = Map<String, dynamic>.from(save.arguments as Map);
     final payload = Map<String, dynamic>.from(saveArgs['payload'] as Map);
     expect(payload['proxy'], 'socks5://127.0.0.1:7891');
+    expect(payload['proxyEnabled'], isTrue);
+    expect(payload['proxyType'], 'socks');
+    expect(payload['proxyHost'], '127.0.0.1');
+    expect(payload['proxyPort'], '7891');
     expect(payload['maxConcurrent'], 5);
 
     // 再次打开（复用隐藏窗口）应重新拉取主引擎设置。

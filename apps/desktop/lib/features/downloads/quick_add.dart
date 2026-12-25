@@ -355,18 +355,19 @@ Future<QuickAddResult> _enqueueInfo(
   if (!context.mounted) return QuickAddResult.failed;
 
   FormatOption? format;
+  final siteQuality = settings.effectiveQualityPreferenceFor(info.url);
   final videoFormats = info.formats
       .where((f) => !f.audioOnly)
       .toList(growable: false);
   if (!settings.automatedMode &&
-      settings.qualityPreference == 1 &&
+      siteQuality == 1 &&
       videoFormats.length > 1) {
     onPrompt?.call();
     format = await QualityPickerDialog.show(context, info);
   } else {
     format = selectFormatForDownload(
       info,
-      qualityPreference: settings.qualityPreference,
+      qualityPreference: siteQuality,
       preferMp4: settings.preferMp4,
       forceMp4: settings.forceMp4,
     );

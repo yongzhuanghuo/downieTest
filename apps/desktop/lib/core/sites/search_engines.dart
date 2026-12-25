@@ -60,3 +60,18 @@ String resolveAddressInput(String input, {required int engineId}) {
   }
   return searchEngineById(engineId).build(value);
 }
+
+/// 主窗口站点搜索（对应 Downie 4 的「搜索引擎」设置页）。
+class SiteSearchEngine {
+  final String id;
+  final String name;
+
+  const SiteSearchEngine({required this.id, required this.name});
+}
+
+const List<SiteSearchEngine> kSiteSearchEngines = [
+  SiteSearchEngine(id: 'soundcloud', name: 'Soundcloud'),
+  SiteSearchEngine(id: 'ted', name: 'TED'),
+  SiteSearchEngine(id: 'vimeo', name: 'Vimeo'),
+  SiteSearchEngine(id: 'youtube', name: 'YouTube'),
+];

@@ -14,6 +14,7 @@ import 'core/platform/binary_initializer.dart';
 import 'core/platform/binary_locator.dart';
 import 'core/platform/single_instance.dart';
 import 'core/sites/custom_integration.dart';
+import 'core/sites/site_catalog.dart';
 import 'core/storage/legacy_data_migration.dart';
 import 'core/storage/settings_storage.dart';
 import 'features/license/license_provider.dart';
@@ -52,6 +53,7 @@ void main(List<String> args) async {
   );
   await LicenseStorage.instance.init();
   await CustomIntegrationsStore.instance.load();
+  await SiteCatalogCache.load();
 
   // 文件日志：把 debugPrint 同时写到日志文件，打包版双击启动也能排查
   await _setupFileLogging();

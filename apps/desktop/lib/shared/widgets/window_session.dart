@@ -30,6 +30,7 @@ import '../../data/models/download_task.dart';
 import '../../features/history/history_entry.dart';
 import '../../features/history/history_page.dart';
 import '../../features/history/history_window.dart';
+import '../../features/preferences/custom_integrations_pane.dart';
 import '../../features/help/help_content.dart';
 import '../../features/help/support_dialog.dart';
 import '../../features/help/support_report.dart';

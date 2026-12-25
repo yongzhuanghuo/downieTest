@@ -20,6 +20,15 @@ class FFmpegException implements Exception {
 ///
 /// 用于音视频流合并、转码、字幕嵌入等后处理操作。
 /// 通常由 YtDlpRunner 自动调用，也可单独使用。
+/// 归一化音频后处理目标格式：mp3 / m4a / opus。
+String normalizeAudioFormat(String raw) {
+  return switch (raw.trim().toLowerCase()) {
+    'm4a' || 'aac' => 'm4a',
+    'opus' => 'opus',
+    _ => 'mp3',
+  };
+}
+
 class FFmpegRunner {
   FFmpegRunner._();
 
@@ -151,32 +160,51 @@ class FFmpegRunner {
     return outputPath;
   }
 
-  /// 转换音频为 MP3
-  ///
-  /// [inputPath] 输入文件（任何音视频格式）
-  /// [outputPath] 输出 .mp3 文件
-  /// [bitrate] 比特率，如 "192"、"320"
+  /// 转换音频为 MP3（兼容旧调用）。
   static Future<String> convertToMp3({
     required String inputPath,
     required String outputPath,
     String bitrate = '192',
+  }) {
+    return convertToAudio(
+      inputPath: inputPath,
+      outputPath: outputPath,
+      format: 'mp3',
+      bitrate: bitrate,
+    );
+  }
+
+  /// 转换音频为目标格式：mp3 / m4a / opus。
+  ///
+  /// [inputPath] 输入文件（任何音视频格式）
+  /// [outputPath] 输出文件，扩展名应与 [format] 一致
+  static Future<String> convertToAudio({
+    required String inputPath,
+    required String outputPath,
+    String format = 'mp3',
+    String bitrate = '192',
   }) async {
     final ffmpegPath = await BinaryLocator.getFFmpegPath();
-
+    final normalized = normalizeAudioFormat(format);
     final args = <String>[
       '-y',
       '-i', inputPath,
       '-vn', // 去掉视频
-      '-ar', '44100', // 采样率
-      '-ac', '2', // 双声道
-      '-b:a', '${bitrate}k',
+      if (normalized == 'mp3') ...['-ar', '44100', '-ac', '2'],
+      if (normalized == 'mp3' || normalized == 'm4a') ...[
+        if (normalized == 'm4a') ...['-c:a', 'aac'],
+        '-b:a', '${bitrate}k',
+      ],
+      if (normalized == 'm4a') '-movflags', '+faststart',
+      if (normalized == 'opus') ...['-c:a', 'libopus', '-b:a', '128k'],
       outputPath,
     ];
 
     final result = await Process.run(ffmpegPath, args);
     if (result.exitCode != 0) {
+      final label = normalized == 'm4a' ? 'M4A' : normalized.toUpperCase();
       throw FFmpegException(
-        'MP3 转换失败: ${result.stderr}',
+        '$label 转换失败: ${result.stderr}',
         exitCode: result.exitCode,
       );
     }

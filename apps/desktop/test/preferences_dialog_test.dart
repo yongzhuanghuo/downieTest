@@ -73,7 +73,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('设置'), findsOneWidget);
-    expect(find.text('家长控制与隐私'), findsOneWidget);
+    expect(find.text('字幕、音频与封面'), findsOneWidget);
 
     await tester.tap(find.text('浏览器插件').last);
     await tester.pump();
@@ -89,7 +89,7 @@ void main() {
     expect(find.text('读取浏览器登录状态'), findsNothing);
     expect(find.textContaining('token'), findsNothing);
 
-    await tester.tap(find.text('后处理').last);
+    await tester.tap(find.text('后期处理').last);
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(find.text('自定义脚本'), findsOneWidget);

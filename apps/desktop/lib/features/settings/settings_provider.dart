@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform/auto_start.dart';
 import '../../core/server/browser_bridge.dart';
+import '../../core/sites/site_catalog.dart';
+import '../../core/storage/proxy_config.dart';
 import '../../core/storage/settings_storage.dart';
 
 /// 设置状态 Notifier
@@ -47,6 +49,19 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
 
   Future<void> setProxy(String value) async {
     final next = state.copyWith(proxy: value.trim());
+    await SettingsStorage.instance.save(next);
+    state = next;
+  }
+
+  Future<void> setProxyConfig(ProxyConfig config) async {
+    final next = state.copyWith(
+      proxyEnabled: config.enabled,
+      proxyType: config.normalizedType,
+      proxyHost: config.host.trim(),
+      proxyPort: config.port.trim(),
+      proxyUsername: config.username.trim(),
+      proxyPassword: config.password,
+    );
     await SettingsStorage.instance.save(next);
     state = next;
   }
@@ -175,6 +190,12 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
 
   Future<void> setChunkSizeMb(int value) async {
     final next = state.copyWith(chunkSizeMb: value.clamp(0, 32));
+    await SettingsStorage.instance.save(next);
+    state = next;
+  }
+
+  Future<void> setChunkedDownloads(bool value) async {
+    final next = state.copyWith(chunkedDownloads: value);
     await SettingsStorage.instance.save(next);
     state = next;
   }
@@ -382,6 +403,39 @@ class SettingsNotifier extends StateNotifier<AppSettings> {
 
   Future<void> setSearchEngine(int id) async {
     final next = state.copyWith(searchEngine: id.clamp(0, 3));
+    await SettingsStorage.instance.save(next);
+    state = next;
+  }
+
+  Future<void> setSearchEngineEnabled(String id, bool enabled) async {
+    final nextSet = state.disabledSearchEngines.toSet();
+    if (enabled) {
+      nextSet.remove(id);
+    } else {
+      nextSet.add(id);
+    }
+    final next = state.copyWith(
+      disabledSearchEngines: List.unmodifiable(nextSet),
+    );
+    await SettingsStorage.instance.save(next);
+    state = next;
+  }
+
+  /// 更新某个站点的覆盖选项；传入 null 的字段沿用全局默认。
+  Future<void> updateSiteOptions(
+    String siteKey,
+    SiteDownloadOptions Function(SiteDownloadOptions current) update,
+  ) async {
+    final current =
+        state.siteOptions[siteKey] ?? const SiteDownloadOptions();
+    final nextOptions = update(current);
+    final map = Map<String, SiteDownloadOptions>.of(state.siteOptions);
+    if (nextOptions.isEmpty) {
+      map.remove(siteKey);
+    } else {
+      map[siteKey] = nextOptions;
+    }
+    final next = state.copyWith(siteOptions: Map.unmodifiable(map));
     await SettingsStorage.instance.save(next);
     state = next;
   }

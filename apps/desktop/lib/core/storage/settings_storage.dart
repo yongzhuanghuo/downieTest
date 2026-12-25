@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../sites/site_catalog.dart';
+import 'proxy_config.dart';
+
 /// 应用设置（不可变值对象）
 ///
 /// 所有字段都有默认值，首次启动时使用默认值并写入 Hive。
@@ -26,8 +29,19 @@ class AppSettings {
   /// 下载完成后自动打开文件夹
   final bool autoOpenFolder;
 
-  /// 代理服务器地址（空=不使用）；支持 http://、https://、socks5://
+  /// 代理服务器地址（空=不使用）；由下方结构化代理配置自动生成。
   final String proxy;
+
+  /// 是否启用代理服务器
+  final bool proxyEnabled;
+
+  /// 代理类型：https（HTTP/HTTPS 代理）或 socks（SOCKS5 代理）
+  final String proxyType;
+
+  final String proxyHost;
+  final String proxyPort;
+  final String proxyUsername;
+  final String proxyPassword;
 
   /// 新任务默认后处理：0=无, 1=MP4, 2=仅音频
   final int defaultPostprocessing;
@@ -43,6 +57,12 @@ class AppSettings {
 
   /// 用户自定义视频提取地址栏的搜索引擎（0=Google, 1=Bing, 2=百度, 3=DuckDuckGo）
   final int searchEngine;
+
+  /// 在「搜索引擎」设置页中关闭的站点搜索引擎 id。
+  final List<String> disabledSearchEngines;
+
+  /// 按站点保存的下载选项覆盖（key = SiteCatalogEntry.key）。
+  final Map<String, SiteDownloadOptions> siteOptions;
 
   /// 从哪个本机浏览器读取登录 cookie（空=不读取）
   final String cookiesFromBrowser;
@@ -101,6 +121,9 @@ class AppSettings {
 
   /// HTTP 分块大小（MB，0=不分块）
   final int chunkSizeMb;
+
+  /// 启用分块下载（可被站点单独覆盖）
+  final bool chunkedDownloads;
 
   /// yt-dlp 全局限速（kB/s，0=不限）
   final int throttleKbps;
@@ -184,11 +207,19 @@ class AppSettings {
     required this.autoStart,
     required this.autoOpenFolder,
     this.proxy = '',
+    this.proxyEnabled = false,
+    this.proxyType = 'https',
+    this.proxyHost = '',
+    this.proxyPort = '',
+    this.proxyUsername = '',
+    this.proxyPassword = '',
     this.defaultPostprocessing = 0,
     this.defaultDownloadSubtitles = false,
     this.defaultDownloadCover = false,
     this.historyDays = 0,
     this.searchEngine = 1,
+    this.disabledSearchEngines = const [],
+    this.siteOptions = const {},
     this.cookiesFromBrowser = '',
     this.browserBridgeEnabled = false,
     this.browserBridgeToken = '',
@@ -208,6 +239,7 @@ class AppSettings {
     this.quitWhenDone = false,
     this.connectionsPerDownload = 4,
     this.chunkSizeMb = 0,
+    this.chunkedDownloads = true,
     this.throttleKbps = 0,
     this.saveMetadataJson = false,
     this.playSounds = true,
@@ -242,11 +274,19 @@ class AppSettings {
     autoStart: false,
     autoOpenFolder: false,
     proxy: '',
+    proxyEnabled: false,
+    proxyType: 'https',
+    proxyHost: '',
+    proxyPort: '',
+    proxyUsername: '',
+    proxyPassword: '',
     defaultPostprocessing: 0,
     defaultDownloadSubtitles: false,
     defaultDownloadCover: false,
     historyDays: 0,
     searchEngine: 1,
+    disabledSearchEngines: [],
+    siteOptions: {},
     cookiesFromBrowser: '',
     browserBridgeEnabled: false,
     browserBridgeToken: '',
@@ -266,6 +306,7 @@ class AppSettings {
     quitWhenDone: false,
     connectionsPerDownload: 4,
     chunkSizeMb: 0,
+    chunkedDownloads: true,
     throttleKbps: 0,
     saveMetadataJson: false,
     playSounds: true,
@@ -300,11 +341,19 @@ class AppSettings {
     bool? autoStart,
     bool? autoOpenFolder,
     String? proxy,
+    bool? proxyEnabled,
+    String? proxyType,
+    String? proxyHost,
+    String? proxyPort,
+    String? proxyUsername,
+    String? proxyPassword,
     int? defaultPostprocessing,
     bool? defaultDownloadSubtitles,
     bool? defaultDownloadCover,
     int? historyDays,
     int? searchEngine,
+    List<String>? disabledSearchEngines,
+    Map<String, SiteDownloadOptions>? siteOptions,
     String? cookiesFromBrowser,
     bool? browserBridgeEnabled,
     String? browserBridgeToken,
@@ -324,6 +373,7 @@ class AppSettings {
     bool? quitWhenDone,
     int? connectionsPerDownload,
     int? chunkSizeMb,
+    bool? chunkedDownloads,
     int? throttleKbps,
     bool? saveMetadataJson,
     bool? playSounds,
@@ -350,13 +400,54 @@ class AppSettings {
     bool? hideLicenseCode,
     String? preferredAudioFormat,
   }) {
+    final structuredProxyChanged =
+        proxyEnabled != null ||
+        proxyType != null ||
+        proxyHost != null ||
+        proxyPort != null ||
+        proxyUsername != null ||
+        proxyPassword != null;
+    final parsedLegacy = (proxy != null && !structuredProxyChanged)
+        ? parseProxyUrl(proxy)
+        : null;
+    final nextProxyEnabled =
+        proxyEnabled ?? parsedLegacy?.enabled ?? this.proxyEnabled;
+    final nextProxyType =
+        proxyType ?? parsedLegacy?.type ?? this.proxyType;
+    final nextProxyHost = proxyHost ?? parsedLegacy?.host ?? this.proxyHost;
+    final nextProxyPort = proxyPort ?? parsedLegacy?.port ?? this.proxyPort;
+    final nextProxyUsername =
+        proxyUsername ?? parsedLegacy?.username ?? this.proxyUsername;
+    final nextProxyPassword =
+        proxyPassword ?? parsedLegacy?.password ?? this.proxyPassword;
+    final String nextProxy;
+    if (proxy != null && !structuredProxyChanged) {
+      nextProxy = proxy;
+    } else if (structuredProxyChanged) {
+      nextProxy = buildProxyUrl(
+        enabled: nextProxyEnabled,
+        type: nextProxyType,
+        host: nextProxyHost,
+        port: nextProxyPort,
+        username: nextProxyUsername,
+        password: nextProxyPassword,
+      );
+    } else {
+      nextProxy = this.proxy;
+    }
     return AppSettings(
       downloadDir: downloadDir ?? this.downloadDir,
       maxConcurrent: maxConcurrent ?? this.maxConcurrent,
       themeMode: themeMode ?? this.themeMode,
       autoStart: autoStart ?? this.autoStart,
       autoOpenFolder: autoOpenFolder ?? this.autoOpenFolder,
-      proxy: proxy ?? this.proxy,
+      proxy: nextProxy,
+      proxyEnabled: nextProxyEnabled,
+      proxyType: nextProxyType,
+      proxyHost: nextProxyHost,
+      proxyPort: nextProxyPort,
+      proxyUsername: nextProxyUsername,
+      proxyPassword: nextProxyPassword,
       defaultPostprocessing:
           defaultPostprocessing ?? this.defaultPostprocessing,
       defaultDownloadSubtitles:
@@ -364,6 +455,10 @@ class AppSettings {
       defaultDownloadCover: defaultDownloadCover ?? this.defaultDownloadCover,
       historyDays: historyDays ?? this.historyDays,
       searchEngine: searchEngine ?? this.searchEngine,
+      disabledSearchEngines: List.unmodifiable(
+        disabledSearchEngines ?? this.disabledSearchEngines,
+      ),
+      siteOptions: Map.unmodifiable(siteOptions ?? this.siteOptions),
       cookiesFromBrowser: cookiesFromBrowser ?? this.cookiesFromBrowser,
       browserBridgeEnabled: browserBridgeEnabled ?? this.browserBridgeEnabled,
       browserBridgeToken: browserBridgeToken ?? this.browserBridgeToken,
@@ -384,6 +479,7 @@ class AppSettings {
       connectionsPerDownload:
           connectionsPerDownload ?? this.connectionsPerDownload,
       chunkSizeMb: chunkSizeMb ?? this.chunkSizeMb,
+      chunkedDownloads: chunkedDownloads ?? this.chunkedDownloads,
       throttleKbps: throttleKbps ?? this.throttleKbps,
       saveMetadataJson: saveMetadataJson ?? this.saveMetadataJson,
       playSounds: playSounds ?? this.playSounds,
@@ -419,13 +515,71 @@ class AppSettings {
     final playSounds = raw['playSoundsConfigured'] == true
         ? ((raw['playSounds'] as bool?) ?? true)
         : true;
+    final rawProxy = (raw['proxy'] as String?) ?? '';
+    final hasStructuredProxy = raw.containsKey('proxyHost');
+    final legacyProxy = hasStructuredProxy ? null : parseProxyUrl(rawProxy);
+    final proxyEnabled = hasStructuredProxy
+        ? (raw['proxyEnabled'] as bool?) ?? false
+        : (legacyProxy?.enabled ?? false);
+    final proxyType = hasStructuredProxy
+        ? ((raw['proxyType'] as String?) ?? 'https')
+        : (legacyProxy?.type ?? 'https');
+    final proxyHost = hasStructuredProxy
+        ? ((raw['proxyHost'] as String?) ?? '')
+        : (legacyProxy?.host ?? '');
+    final proxyPort = hasStructuredProxy
+        ? ((raw['proxyPort'] as String?) ?? '')
+        : (legacyProxy?.port ?? '');
+    final proxyUsername = hasStructuredProxy
+        ? ((raw['proxyUsername'] as String?) ?? '')
+        : (legacyProxy?.username ?? '');
+    final proxyPassword = hasStructuredProxy
+        ? ((raw['proxyPassword'] as String?) ?? '')
+        : (legacyProxy?.password ?? '');
+    final parsedProxy = hasStructuredProxy
+        ? buildProxyUrl(
+            enabled: proxyEnabled,
+            type: proxyType,
+            host: proxyHost,
+            port: proxyPort,
+            username: proxyUsername,
+            password: proxyPassword,
+          )
+        : rawProxy;
+    final disabledSearchEngines = <String>[];
+    final rawDisabled = raw['disabledSearchEngines'];
+    if (rawDisabled is List) {
+      for (final id in rawDisabled) {
+        final value = id?.toString().trim() ?? '';
+        if (value.isNotEmpty) disabledSearchEngines.add(value);
+      }
+    }
+    final siteOptions = <String, SiteDownloadOptions>{};
+    final rawSiteOptions = raw['siteOptions'];
+    if (rawSiteOptions is Map) {
+      rawSiteOptions.forEach((key, value) {
+        if (key is! String || key.isEmpty) return;
+        if (value is Map) {
+          final parsed = SiteDownloadOptions.fromMap(
+            Map<String, dynamic>.from(value),
+          );
+          if (!parsed.isEmpty) siteOptions[key] = parsed;
+        }
+      });
+    }
     return AppSettings(
       downloadDir: (raw['downloadDir'] as String?) ?? '',
       maxConcurrent: (raw['maxConcurrent'] as num?)?.toInt() ?? 3,
       themeMode: (raw['themeMode'] as num?)?.toInt() ?? 0,
       autoStart: (raw['autoStart'] as bool?) ?? false,
       autoOpenFolder: (raw['autoOpenFolder'] as bool?) ?? false,
-      proxy: (raw['proxy'] as String?) ?? '',
+      proxy: parsedProxy,
+      proxyEnabled: proxyEnabled,
+      proxyType: proxyType,
+      proxyHost: proxyHost,
+      proxyPort: proxyPort,
+      proxyUsername: proxyUsername,
+      proxyPassword: proxyPassword,
       defaultPostprocessing:
           (raw['defaultPostprocessing'] as num?)?.toInt() ?? 0,
       defaultDownloadSubtitles:
@@ -433,6 +587,8 @@ class AppSettings {
       defaultDownloadCover: (raw['defaultDownloadCover'] as bool?) ?? false,
       historyDays: (raw['historyDays'] as num?)?.toInt() ?? 0,
       searchEngine: (raw['searchEngine'] as num?)?.toInt() ?? 1,
+      disabledSearchEngines: List.unmodifiable(disabledSearchEngines),
+      siteOptions: Map.unmodifiable(siteOptions),
       cookiesFromBrowser: (raw['cookiesFromBrowser'] as String?) ?? '',
       browserBridgeEnabled: (raw['browserBridgeEnabled'] as bool?) ?? false,
       browserBridgeToken: (raw['browserBridgeToken'] as String?) ?? '',
@@ -453,6 +609,7 @@ class AppSettings {
       connectionsPerDownload:
           (raw['connectionsPerDownload'] as num?)?.toInt() ?? 4,
       chunkSizeMb: (raw['chunkSizeMb'] as num?)?.toInt() ?? 0,
+      chunkedDownloads: (raw['chunkedDownloads'] as bool?) ?? true,
       throttleKbps: (raw['throttleKbps'] as num?)?.toInt() ?? 0,
       saveMetadataJson: (raw['saveMetadataJson'] as bool?) ?? false,
       playSounds: playSounds,
@@ -489,11 +646,21 @@ class AppSettings {
     'autoStart': autoStart,
     'autoOpenFolder': autoOpenFolder,
     'proxy': proxy,
+    'proxyEnabled': proxyEnabled,
+    'proxyType': proxyType,
+    'proxyHost': proxyHost,
+    'proxyPort': proxyPort,
+    'proxyUsername': proxyUsername,
+    'proxyPassword': proxyPassword,
     'defaultPostprocessing': defaultPostprocessing,
     'defaultDownloadSubtitles': defaultDownloadSubtitles,
     'defaultDownloadCover': defaultDownloadCover,
     'historyDays': historyDays,
     'searchEngine': searchEngine,
+    'disabledSearchEngines': disabledSearchEngines,
+    'siteOptions': {
+      for (final entry in siteOptions.entries) entry.key: entry.value.toMap(),
+    },
     'cookiesFromBrowser': cookiesFromBrowser,
     'browserBridgeEnabled': browserBridgeEnabled,
     'browserBridgeToken': browserBridgeToken,
@@ -513,6 +680,7 @@ class AppSettings {
     'quitWhenDone': quitWhenDone,
     'connectionsPerDownload': connectionsPerDownload,
     'chunkSizeMb': chunkSizeMb,
+    'chunkedDownloads': chunkedDownloads,
     'throttleKbps': throttleKbps,
     'saveMetadataJson': saveMetadataJson,
     'playSounds': playSounds,
@@ -540,6 +708,47 @@ class AppSettings {
     'hideLicenseCode': hideLicenseCode,
     'preferredAudioFormat': preferredAudioFormat,
   };
+
+  /// 代理配置（从结构化字段生成；兼容旧版 [proxy] 地址）。
+  ProxyConfig get proxyConfig => ProxyConfig(
+    enabled: proxyEnabled,
+    type: proxyType,
+    host: proxyHost,
+    port: proxyPort,
+    username: proxyUsername,
+    password: proxyPassword,
+  );
+
+  /// 某个 URL 对应的站点覆盖项。
+  SiteDownloadOptions? siteOptionsForUrl(String url) {
+    final catalog = SiteCatalogCache.data;
+    if (catalog == null) return null;
+    final site = catalog.findForUrl(url);
+    if (site == null) return null;
+    return siteOptions[site.key];
+  }
+
+  bool effectiveDownloadSubtitlesFor(String url) =>
+      siteOptionsForUrl(url)?.downloadSubtitles ?? defaultDownloadSubtitles;
+
+  bool effectiveIncludeGeneratedSubtitlesFor(String url) =>
+      siteOptionsForUrl(url)?.includeGeneratedSubtitles ??
+      includeAutoSubtitles;
+
+  bool effectiveForceHlsReencodeFor(String url) =>
+      siteOptionsForUrl(url)?.forceHlsReencode ?? forceReencode;
+
+  bool effectiveUseNativeHlsFor(String url) =>
+      siteOptionsForUrl(url)?.useNativeHls ?? nativeHlsEngine;
+
+  bool effectiveChunkedDownloadsFor(String url) =>
+      siteOptionsForUrl(url)?.chunkedDownloads ?? chunkedDownloads;
+
+  int effectiveMaxConcurrentFor(String url) =>
+      siteOptionsForUrl(url)?.maxConcurrent ?? maxConcurrent;
+
+  int effectiveQualityPreferenceFor(String url) =>
+      siteOptionsForUrl(url)?.qualityPreference ?? qualityPreference;
 
   /// 实际生效的下载目录（空则取系统默认）
   Future<String> resolveDownloadDir() async {

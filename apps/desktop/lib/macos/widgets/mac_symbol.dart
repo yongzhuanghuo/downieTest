@@ -106,18 +106,59 @@ class _MacSymbolState extends State<MacSymbol> {
         gaplessPlayback: true,
       );
     }
-    return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: _resolved
-          ? Icon(
-              _fallbackIcon(widget.name),
-              size: widget.size,
-              color: widget.color,
-            )
-          : null,
-    );
+    Widget? fallback;
+    if (_resolved) {
+      // Windows/Linux 没有 SF Symbol：圆内三点需要自绘，否则只剩三个点。
+      if (widget.name == 'ellipsis.circle') {
+        fallback = CustomPaint(
+          key: const ValueKey('ellipsis-circle-fallback'),
+          size: Size.square(widget.size),
+          painter: _EllipsisCirclePainter(widget.color),
+        );
+      } else {
+        fallback = Icon(
+          _fallbackIcon(widget.name),
+          size: widget.size,
+          color: widget.color,
+        );
+      }
+    }
+    return SizedBox(width: widget.size, height: widget.size, child: fallback);
   }
+}
+
+/// 非 macOS 平台复刻 SF Symbol `ellipsis.circle`：细圆环 + 三个圆点。
+class _EllipsisCirclePainter extends CustomPainter {
+  final Color color;
+
+  const _EllipsisCirclePainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final strokeWidth = size.width * 0.072;
+    final ringRadius = size.width / 2 - strokeWidth * 0.85;
+    final ring = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..isAntiAlias = true;
+    canvas.drawCircle(center, ringRadius, ring);
+
+    final dotRadius = size.width * 0.068;
+    final dotGap = size.width * 0.255;
+    final dots = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    for (final dx in [-dotGap, 0.0, dotGap]) {
+      canvas.drawCircle(center + Offset(dx, 0), dotRadius, dots);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _EllipsisCirclePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _SymbolKey {

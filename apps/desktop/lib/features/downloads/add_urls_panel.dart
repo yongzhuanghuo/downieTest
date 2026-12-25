@@ -306,7 +306,7 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
     final settings = ref.read(settingsProvider);
     final format = selectFormatForDownload(
       info,
-      qualityPreference: settings.qualityPreference,
+      qualityPreference: settings.effectiveQualityPreferenceFor(info.url),
       preferMp4: settings.preferMp4,
       forceMp4: settings.forceMp4,
     );

@@ -28,7 +28,7 @@ enum IntegrationExecutionType {
 /// 资源检测匹配范围。
 enum ResourceDetectionScope {
   fullURL('fullURL', '完整 URL'),
-  lastPathComponent('lastPathComponent', '最后路径');
+  lastPathComponent('lastPathComponent', '最后一个路径部分');
 
   final String id;
   final String label;
@@ -44,8 +44,8 @@ enum ResourceDetectionScope {
 
 /// 资源检测匹配方式。
 enum ResourceDetectionMatching {
-  literal('literal', '字面匹配'),
-  regex('regex', '正则匹配');
+  literal('literal', '字面文本'),
+  regex('regex', 'Regex');
 
   final String id;
   final String label;
@@ -275,7 +275,9 @@ class CustomIntegration {
       name: json['name']?.toString() ?? '未命名集成',
       urlRegex: json['urlRegex']?.toString() ?? '',
       userAgent: json['userAgent']?.toString() ?? '',
-      postLoadDelayMs: (json['postLoadDelayMs'] as num?)?.toInt() ?? 0,
+      postLoadDelayMs:
+          (json['postLoadDelayMs'] as num?)?.toInt() ??
+          (((json['postLoadDelay'] as num?)?.toInt() ?? 0) * 1000),
       js: (json['js'] ?? json['code'])?.toString() ?? '',
       enabled: json['enabled'] as bool? ?? true,
       updatedAt: (json['updatedAt'] as num?)?.toInt() ?? 0,

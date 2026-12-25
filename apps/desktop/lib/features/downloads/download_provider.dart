@@ -16,6 +16,7 @@ import '../../core/platform/download_sounds.dart';
 import '../../core/platform/file_reveal.dart';
 import '../../core/platform/notifications.dart';
 import '../../core/sites/plugin_registry.dart';
+import '../../core/sites/site_catalog.dart';
 import '../../core/sites/site_plugin.dart';
 import '../../core/storage/downloads_dao.dart';
 import '../../core/storage/file_naming.dart';
@@ -65,6 +66,14 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
 
   /// 当前并发上限（实时从设置读取）
   int get _maxConcurrent => SettingsStorage.instance.current.maxConcurrent;
+
+  /// 站点级并发分组：优先匹配支持站点目录条目，回退到域名。
+  String _concurrencyGroupForUrl(String url) {
+    final entry = SiteCatalogCache.data?.findForUrl(url);
+    if (entry != null) return entry.key;
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host.isEmpty ? url : host;
+  }
 
   void _cancelRestart(String id) {
     _restartTimers.remove(id)?.cancel();
@@ -214,12 +223,26 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
       _manualStartAll = false;
       return;
     }
-    final available = _maxConcurrent - _activeIds.length;
-    if (available > 0 && pending.isNotEmpty) {
-      final toStart = pending.take(available);
-      for (final t in toStart) {
-        unawaited(_executeTask(t));
-      }
+    var available = _maxConcurrent - _activeIds.length;
+    if (available <= 0 || pending.isEmpty) return;
+    final activePerSite = <String, int>{};
+    for (final t in state) {
+      if (!_activeIds.contains(t.id)) continue;
+      final group = _concurrencyGroupForUrl(t.url);
+      activePerSite[group] = (activePerSite[group] ?? 0) + 1;
+    }
+    final startedPerSite = <String, int>{};
+    for (final t in pending) {
+      if (available <= 0) break;
+      final group = _concurrencyGroupForUrl(t.url);
+      final limit = SettingsStorage.instance.current.effectiveMaxConcurrentFor(
+        t.url,
+      );
+      final active = (activePerSite[group] ?? 0) + (startedPerSite[group] ?? 0);
+      if (active >= limit) continue;
+      startedPerSite[group] = (startedPerSite[group] ?? 0) + 1;
+      available--;
+      unawaited(_executeTask(t));
     }
   }
 
@@ -1461,30 +1484,39 @@ class DownloadListNotifier extends StateNotifier<List<DownloadTask>> {
     final ext = _extensionOf(inputPath);
 
     if (task.postprocessing == PostprocessingMode.audio) {
-      if (ext == 'mp3' || ext == 'm4a') return inputPath;
-      final output = _replaceExtension(inputPath, 'mp3');
+      final audioFormat = normalizeAudioFormat(
+        SettingsStorage.instance.current.preferredAudioFormat,
+      );
+      final audioLabel = audioFormat.toUpperCase();
+      if (ext == audioFormat) return inputPath;
+      final output = _replaceExtension(inputPath, audioFormat);
       await _apply(
         id,
         (t) => t.copyWith(
           status: DownloadStatus.merging,
-          progress: const DownloadProgress(
+          progress: DownloadProgress(
             downloadedBytes: 0,
             speed: 0,
             stage: DownloadStage.postProcessing,
-            detail: '转换为 MP3',
+            detail: '转换为 $audioLabel',
           ),
         ),
       );
-      final converted = await FFmpegRunner.convertToMp3(
+      final converted = await FFmpegRunner.convertToAudio(
         inputPath: inputPath,
         outputPath: output,
+        format: audioFormat,
       );
       if (SettingsStorage.instance.current.deleteOriginalAfterConversion) {
         await _deleteQuietly(inputPath);
       }
       await _apply(
         id,
-        (t) => t.copyWith(ext: 'mp3', formatLabel: 'MP3', audioOnly: true),
+        (t) => t.copyWith(
+          ext: audioFormat,
+          formatLabel: audioLabel,
+          audioOnly: true,
+        ),
       );
       return converted;
     }
