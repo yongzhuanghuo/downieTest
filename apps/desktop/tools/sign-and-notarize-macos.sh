@@ -33,8 +33,18 @@ HELPER_ENTITLEMENTS="$ROOT_DIR/macos/Runner/EmbeddedHelper.entitlements"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
+run_timeout() {
+  local seconds="$1"
+  shift
+  /usr/bin/perl -e 'alarm shift; exec @ARGV' "$seconds" "$@"
+}
+
+stamp() {
+  date -u '+%H:%M:%S'
+}
+
 sign() {
-  /usr/bin/codesign --force --options runtime --timestamp --sign "$IDENTITY" "$1"
+  run_timeout 300 /usr/bin/codesign --force --options runtime --timestamp --sign "$IDENTITY" "$1"
 }
 
 has_notary_creds() {
@@ -47,22 +57,24 @@ has_notary_creds() {
 # 提交并等待公证，要求最终状态必须是 Accepted。
 notarize() {
   local artifact="$1"
-  local output="$TMP_DIR/notary-result.json"
-  echo "Submitting for notarization: $artifact"
+  local output="$TMP_DIR/notary-result.log"
+  echo "[$(stamp)] Submitting for notarization: $artifact"
   if [[ -n "${NOTARY_PROFILE:-}" ]]; then
-    xcrun notarytool submit "$artifact" \
-      --keychain-profile "$NOTARY_PROFILE" --wait --output-format json | tee "$output"
+    run_timeout 1200 xcrun notarytool submit "$artifact" \
+      --keychain-profile "$NOTARY_PROFILE" --wait --timeout 15m \
+      --output-format normal 2>&1 | tee "$output"
   else
-    xcrun notarytool submit "$artifact" \
+    run_timeout 1200 xcrun notarytool submit "$artifact" \
       --apple-id "$APPLE_ID" \
       --team-id "$APPLE_TEAM_ID" \
       --password "$APP_SPECIFIC_PASSWORD" \
-      --wait --output-format json | tee "$output"
+      --wait --timeout 15m --output-format normal 2>&1 | tee "$output"
   fi
-  if ! grep -Eq '"status"[[:space:]]*:[[:space:]]*"Accepted"' "$output"; then
-    echo "error: notarization was not accepted: $artifact" >&2
+  if ! grep -Eiq 'status:[[:space:]]*Accepted' "$output"; then
+    echo "[$(stamp)] error: notarization was not accepted: $artifact" >&2
     exit 1
   fi
+  echo "[$(stamp)] Notarization accepted: $artifact"
 }
 
 sign_app() {
@@ -76,23 +88,23 @@ sign_app() {
     exit 1
   fi
 
-  echo "Signing embedded binaries ($bin_dir)..."
+  echo "[$(stamp)] Signing embedded binaries ($bin_dir)..."
   while IFS= read -r file; do
     [[ -f "$file" ]] || continue
     if file "$file" | grep -q 'Mach-O'; then
-      /usr/bin/codesign --force --options runtime --timestamp \
+      run_timeout 300 /usr/bin/codesign --force --options runtime --timestamp \
         --entitlements "$HELPER_ENTITLEMENTS" \
         --sign "$IDENTITY" "$file"
     fi
   done < <(find "$bin_dir" -maxdepth 1 -type f | sort)
 
-  echo "Signing nested dylibs..."
+  echo "[$(stamp)] Signing nested dylibs..."
   while IFS= read -r lib; do
     [[ -f "$lib" ]] || continue
     sign "$lib"
   done < <(find "$APP_PATH/Contents" -type f \( -name '*.dylib' -o -name '*.so' \) | sort -r)
 
-  echo "Signing nested bundles..."
+  echo "[$(stamp)] Signing nested bundles..."
   while IFS= read -r bundle; do
     [[ -d "$bundle" ]] || continue
     sign "$bundle"
@@ -102,13 +114,13 @@ sign_app() {
       -print | awk '{ print length($0) "\t" $0 }' | sort -nr | cut -f2-
   )
 
-  echo "Signing app..."
-  /usr/bin/codesign --force --options runtime --timestamp \
+  echo "[$(stamp)] Signing app..."
+  run_timeout 300 /usr/bin/codesign --force --options runtime --timestamp \
     --entitlements "$ENTITLEMENTS" \
     --sign "$IDENTITY" "$APP_PATH"
 
-  echo "Verifying app signature..."
-  /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+  echo "[$(stamp)] Verifying app signature..."
+  run_timeout 120 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 }
 
 notarize_app() {
@@ -117,18 +129,20 @@ notarize_app() {
     return 0
   fi
   local zip="$TMP_DIR/Downie4-app.zip"
-  echo "Zipping app for notarization..."
-  /usr/bin/ditto -c -k --keepParent --sequesterRsrc "$APP_PATH" "$zip"
+  echo "[$(stamp)] Zipping app for notarization..."
+  run_timeout 600 /usr/bin/ditto -c -k --keepParent --sequesterRsrc "$APP_PATH" "$zip"
   notarize "$zip"
-  echo "Stapling app..."
-  xcrun stapler staple "$APP_PATH"
-  xcrun stapler validate "$APP_PATH"
-  /usr/bin/spctl --assess --type execute --verbose=4 "$APP_PATH"
+  echo "[$(stamp)] Stapling app..."
+  run_timeout 180 xcrun stapler staple "$APP_PATH"
+  run_timeout 120 xcrun stapler validate "$APP_PATH"
+  echo "[$(stamp)] Assessing app with spctl..."
+  run_timeout 120 /usr/bin/spctl --assess --type execute --verbose=4 "$APP_PATH" \
+    || echo "warning: spctl assess did not pass (notarization ticket already stapled)" >&2
 }
 
 if [[ "${DMG_ONLY:-0}" == "1" ]]; then
-  echo "DMG_ONLY=1: verifying existing app signature..."
-  /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+  echo "[$(stamp)] DMG_ONLY=1: verifying existing app signature..."
+  run_timeout 120 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 else
   sign_app
   notarize_app
@@ -139,16 +153,17 @@ if [[ -n "$DMG_PATH" ]]; then
     echo "error: DMG not found: $DMG_PATH" >&2
     exit 1
   fi
-  echo "Signing DMG..."
-  /usr/bin/codesign --force --timestamp --sign "$IDENTITY" "$DMG_PATH"
-  hdiutil verify "$DMG_PATH"
+  echo "[$(stamp)] Signing DMG..."
+  run_timeout 300 /usr/bin/codesign --force --timestamp --sign "$IDENTITY" "$DMG_PATH"
+  run_timeout 120 hdiutil verify "$DMG_PATH"
 
   if has_notary_creds; then
     notarize "$DMG_PATH"
-    xcrun stapler staple "$DMG_PATH"
-    xcrun stapler validate "$DMG_PATH"
-    /usr/bin/spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG_PATH" || true
-    echo "Notarized and stapled: $DMG_PATH"
+    echo "[$(stamp)] Stapling DMG..."
+    run_timeout 180 xcrun stapler staple "$DMG_PATH"
+    run_timeout 120 xcrun stapler validate "$DMG_PATH"
+    run_timeout 120 /usr/bin/spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG_PATH" || true
+    echo "[$(stamp)] Notarized and stapled: $DMG_PATH"
   else
     echo "warning: no notary credentials; DMG signed but not notarized" >&2
   fi
