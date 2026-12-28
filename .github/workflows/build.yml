@@ -229,18 +229,15 @@ jobs:
             done
           fi || true
 
-      - name: 签名/公证 DMG（可选）
-        timeout-minutes: 90
+      - name: 签名 DMG（可选）
+        timeout-minutes: 10
         env:
           DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_SPECIFIC_PASSWORD: ${{ secrets.APP_SPECIFIC_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
           DMG_ONLY: '1'
         run: |
           if [ -z "$DEVELOPER_ID_APPLICATION" ]; then
-            echo "DEVELOPER_ID_APPLICATION 未配置，跳过 DMG 签名/公证"
+            echo "DEVELOPER_ID_APPLICATION 未配置，跳过 DMG 签名"
             exit 0
           fi
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
@@ -249,12 +246,53 @@ jobs:
             build/macos/Build/Products/Release/Downie.app \
             Downie4.dmg
 
-      - name: 上传产物
+      - name: 上传待公证 DMG
+        timeout-minutes: 10
+        uses: actions/upload-artifact@v4
+        with:
+          name: Downie4-signed-macos
+          path: apps/desktop/Downie4.dmg
+          retention-days: 30
+
+  # ==================== macOS 公证（独立 job，可单独重跑，不用重新打包） ====================
+  notarize-macos:
+    needs: [build-macos]
+    runs-on: macos-15-intel
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Downie4-signed-macos
+          path: apps/desktop/dist/Downie4-pro-macos
+
+      - name: 公证并 staple DMG
+        timeout-minutes: 120
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_SPECIFIC_PASSWORD: ${{ secrets.APP_SPECIFIC_PASSWORD }}
+        run: |
+          set -o pipefail
+          DMG=dist/Downie4-pro-macos/Downie4.dmg
+          test -f "$DMG"
+          xcrun notarytool submit "$DMG" \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APP_SPECIFIC_PASSWORD" \
+            --wait --timeout 90m --output-format normal 2>&1 | tee notary.log
+          grep -Eiq 'status:[[:space:]]*Accepted' notary.log
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+          /usr/bin/spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG" || true
+
+      - name: 上传已公证 DMG
         timeout-minutes: 10
         uses: actions/upload-artifact@v4
         with:
           name: Downie4-pro-macos
-          path: apps/desktop/Downie4.dmg
+          path: apps/desktop/dist/Downie4-pro-macos/Downie4.dmg
           retention-days: 30
 
   # ==================== Windows ====================
@@ -406,7 +444,7 @@ jobs:
   release:
     # -ci 标签只跑构建和测试，不覆盖 OSS 正式包
     if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-ci')
-    needs: [build-macos, build-windows]
+    needs: [build-windows, notarize-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
