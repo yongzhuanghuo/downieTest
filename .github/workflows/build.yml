@@ -44,7 +44,7 @@ jobs:
   build-macos:
     needs: [build-ytdlp-macos-x64]
     if: always()
-    runs-on: xcode-27
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: apps/desktop
@@ -107,6 +107,12 @@ jobs:
         with:
           name: ytdlp-macos-x64
           path: apps/desktop/assets/bin/macos
+
+      - name: 下载 arm64 SABR yt-dlp（Intel runner 交叉打包用）
+        run: |
+          curl -fL --retry 3 --retry-delay 2 -o assets/bin/macos/yt-dlp_arm64 \
+            https://www.downle.com.cn/assets/yt-dlp_arm64
+          chmod +x assets/bin/macos/yt-dlp_arm64
 
       - name: 构建 SABR 版 yt-dlp（YouTube 1080p）
         # 失败不阻断构建：App 会回退到上面的官方 universal yt-dlp
