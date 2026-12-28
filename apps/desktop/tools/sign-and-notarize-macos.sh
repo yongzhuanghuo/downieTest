@@ -9,9 +9,9 @@
 #   1. APPLE_ID / APPLE_TEAM_ID / APP_SPECIFIC_PASSWORD
 #   2. NOTARY_PROFILE（xcrun notarytool store-credentials 保存的 profile）
 #
-# 分两步发布时：
-#   第一次只传 app：签名 app，并在有公证凭据时公证 + staple app
-#   组装 DMG 后传 app + DMG，并设置 DMG_ONLY=1：只签名/公证/staple DMG
+# 发布流程：
+#   1. 先只传 app：只做 Developer ID 签名（不单独公证 app，避免大包两次公证）
+#   2. 组装 DMG 后传 app + DMG，并设置 DMG_ONLY=1：签名 DMG，整体公证并 staple DMG
 set -euo pipefail
 
 APP_PATH="${1:-}"
@@ -60,15 +60,15 @@ notarize() {
   local output="$TMP_DIR/notary-result.log"
   echo "[$(stamp)] Submitting for notarization: $artifact"
   if [[ -n "${NOTARY_PROFILE:-}" ]]; then
-    run_timeout 1200 xcrun notarytool submit "$artifact" \
-      --keychain-profile "$NOTARY_PROFILE" --wait --timeout 15m \
+    run_timeout 4200 xcrun notarytool submit "$artifact" \
+      --keychain-profile "$NOTARY_PROFILE" --wait --timeout 60m \
       --output-format normal 2>&1 | tee "$output"
   else
-    run_timeout 1200 xcrun notarytool submit "$artifact" \
+    run_timeout 4200 xcrun notarytool submit "$artifact" \
       --apple-id "$APPLE_ID" \
       --team-id "$APPLE_TEAM_ID" \
       --password "$APP_SPECIFIC_PASSWORD" \
-      --wait --timeout 15m --output-format normal 2>&1 | tee "$output"
+      --wait --timeout 60m --output-format normal 2>&1 | tee "$output"
   fi
   if ! grep -Eiq 'status:[[:space:]]*Accepted' "$output"; then
     echo "[$(stamp)] error: notarization was not accepted: $artifact" >&2
@@ -145,7 +145,9 @@ if [[ "${DMG_ONLY:-0}" == "1" ]]; then
   run_timeout 120 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 else
   sign_app
-  notarize_app
+  if [[ "${NOTARIZE_APP:-0}" == "1" ]]; then
+    notarize_app
+  fi
 fi
 
 if [[ -n "$DMG_PATH" ]]; then
