@@ -179,13 +179,10 @@ jobs:
             done
           fi || true
 
-      - name: Developer ID 签名并公证 app（可选）
-        timeout-minutes: 25
+      - name: Developer ID 签名 app（可选）
+        timeout-minutes: 15
         env:
           DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APP_SPECIFIC_PASSWORD: ${{ secrets.APP_SPECIFIC_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
           if [ -z "$DEVELOPER_ID_APPLICATION" ]; then
@@ -233,7 +230,7 @@ jobs:
           fi || true
 
       - name: 签名/公证 DMG（可选）
-        timeout-minutes: 25
+        timeout-minutes: 90
         env:
           DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
