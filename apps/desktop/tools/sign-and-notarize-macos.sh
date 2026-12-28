@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# 给 4KDownle.app 做 Developer ID 签名 + 公证（可选，发布正式包时用）。
+# 给 Downie.app 做 Developer ID 签名 + 公证（可选，发布正式包时用）。
 #
 # 用法：
 #   DEVELOPER_ID_APPLICATION="Developer ID Application: Your Name (TEAMID)" \
-#   NOTARY_PROFILE="4kdownle-notary" \
-#   tools/sign-and-notarize-macos.sh <4KDownle.app> [Downie4.dmg]
+#   tools/sign-and-notarize-macos.sh <Downie.app> [Downie4.dmg]
 #
-# 如果不用 keychain profile，也可以提供：
-#   APPLE_ID / APPLE_TEAM_ID / APP_SPECIFIC_PASSWORD
+# 公证凭据（二选一）：
+#   1. APPLE_ID / APPLE_TEAM_ID / APP_SPECIFIC_PASSWORD
+#   2. NOTARY_PROFILE（xcrun notarytool store-credentials 保存的 profile）
+#
+# 分两步发布时：
+#   第一次只传 app：签名 app，并在有公证凭据时公证 + staple app
+#   组装 DMG 后传 app + DMG，并设置 DMG_ONLY=1：只签名/公证/staple DMG
 set -euo pipefail
 
 APP_PATH="${1:-}"
@@ -15,7 +19,7 @@ DMG_PATH="${2:-}"
 IDENTITY="${DEVELOPER_ID_APPLICATION:-}"
 
 if [[ -z "$APP_PATH" || ! -d "$APP_PATH" ]]; then
-  echo "usage: $0 <4KDownle.app> [Downie4.dmg]" >&2
+  echo "usage: $0 <Downie.app> [Downie4.dmg]" >&2
   exit 2
 fi
 if [[ -z "$IDENTITY" ]]; then
@@ -25,46 +29,110 @@ fi
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 ENTITLEMENTS="$ROOT_DIR/macos/Runner/Release.entitlements"
+HELPER_ENTITLEMENTS="$ROOT_DIR/macos/Runner/EmbeddedHelper.entitlements"
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
 
 sign() {
   /usr/bin/codesign --force --options runtime --timestamp --sign "$IDENTITY" "$1"
 }
 
-echo "Signing embedded binaries..."
-BIN_DIR="$APP_PATH/Contents/Resources/flutter_assets/assets/bin/macos"
-for name in ffmpeg yt-dlp yt-dlp_arm64 yt-dlp_x86_64 node node_arm64 node_x86_64; do
-  file="$BIN_DIR/$name"
-  if [[ -f "$file" ]]; then
-    sign "$file"
+has_notary_creds() {
+  if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+    return 0
   fi
-done
+  [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APP_SPECIFIC_PASSWORD:-}" ]]
+}
 
-echo "Signing frameworks..."
-find "$APP_PATH/Contents/Frameworks" -maxdepth 1 -type d -name "*.framework" -print0 |
-  while IFS= read -r -d '' framework; do
-    name="$(basename "$framework" .framework)"
-    bin="$framework/Versions/A/$name"
-    [[ -f "$bin" ]] || bin="$framework/$name"
-    if [[ -f "$bin" ]]; then
-      sign "$bin"
+# 提交并等待公证，要求最终状态必须是 Accepted。
+notarize() {
+  local artifact="$1"
+  local output="$TMP_DIR/notary-result.json"
+  echo "Submitting for notarization: $artifact"
+  if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+    xcrun notarytool submit "$artifact" \
+      --keychain-profile "$NOTARY_PROFILE" --wait --output-format json | tee "$output"
+  else
+    xcrun notarytool submit "$artifact" \
+      --apple-id "$APPLE_ID" \
+      --team-id "$APPLE_TEAM_ID" \
+      --password "$APP_SPECIFIC_PASSWORD" \
+      --wait --output-format json | tee "$output"
+  fi
+  if ! grep -Eq '"status"[[:space:]]*:[[:space:]]*"Accepted"' "$output"; then
+    echo "error: notarization was not accepted: $artifact" >&2
+    exit 1
+  fi
+}
+
+sign_app() {
+  local bin_dir="$APP_PATH/Contents/Frameworks/App.framework/Versions/A/Resources/flutter_assets/assets/bin/macos"
+  if [[ ! -d "$bin_dir" ]]; then
+    # 兼容旧版 Flutter 资源布局。
+    bin_dir="$APP_PATH/Contents/Resources/flutter_assets/assets/bin/macos"
+  fi
+  if [[ ! -d "$bin_dir" ]]; then
+    echo "error: embedded binaries directory not found: $bin_dir" >&2
+    exit 1
+  fi
+
+  echo "Signing embedded binaries ($bin_dir)..."
+  while IFS= read -r file; do
+    [[ -f "$file" ]] || continue
+    if file "$file" | grep -q 'Mach-O'; then
+      /usr/bin/codesign --force --options runtime --timestamp \
+        --entitlements "$HELPER_ENTITLEMENTS" \
+        --sign "$IDENTITY" "$file"
     fi
-    sign "$framework"
-  done
+  done < <(find "$bin_dir" -maxdepth 1 -type f | sort)
 
-echo "Signing nested dylibs..."
-find "$APP_PATH/Contents" -type f \( -name "*.dylib" -o -name "*.so" \) -print0 |
-  while IFS= read -r -d '' lib; do
+  echo "Signing nested dylibs..."
+  while IFS= read -r lib; do
+    [[ -f "$lib" ]] || continue
     sign "$lib"
-  done
+  done < <(find "$APP_PATH/Contents" -type f \( -name '*.dylib' -o -name '*.so' \) | sort -r)
 
-echo "Signing app..."
-/usr/bin/codesign --force --options runtime --timestamp \
-  --entitlements "$ENTITLEMENTS" \
-  --sign "$IDENTITY" "$APP_PATH"
+  echo "Signing nested bundles..."
+  while IFS= read -r bundle; do
+    [[ -d "$bundle" ]] || continue
+    sign "$bundle"
+  done < <(
+    find "$APP_PATH/Contents" -type d \
+      \( -name '*.framework' -o -name '*.appex' -o -name '*.xpc' -o -name '*.app' \) \
+      -print | awk '{ print length($0) "\t" $0 }' | sort -nr | cut -f2-
+  )
 
-echo "Verifying signature..."
-/usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_PATH"
-/usr/bin/spctl --assess --type execute --verbose=4 "$APP_PATH" || true
+  echo "Signing app..."
+  /usr/bin/codesign --force --options runtime --timestamp \
+    --entitlements "$ENTITLEMENTS" \
+    --sign "$IDENTITY" "$APP_PATH"
+
+  echo "Verifying app signature..."
+  /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+}
+
+notarize_app() {
+  if ! has_notary_creds; then
+    echo "warning: no notary credentials; app signed but not notarized" >&2
+    return 0
+  fi
+  local zip="$TMP_DIR/Downie4-app.zip"
+  echo "Zipping app for notarization..."
+  /usr/bin/ditto -c -k --keepParent --sequesterRsrc "$APP_PATH" "$zip"
+  notarize "$zip"
+  echo "Stapling app..."
+  xcrun stapler staple "$APP_PATH"
+  xcrun stapler validate "$APP_PATH"
+  /usr/bin/spctl --assess --type execute --verbose=4 "$APP_PATH"
+}
+
+if [[ "${DMG_ONLY:-0}" == "1" ]]; then
+  echo "DMG_ONLY=1: verifying existing app signature..."
+  /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+else
+  sign_app
+  notarize_app
+fi
 
 if [[ -n "$DMG_PATH" ]]; then
   if [[ ! -f "$DMG_PATH" ]]; then
@@ -72,26 +140,18 @@ if [[ -n "$DMG_PATH" ]]; then
     exit 1
   fi
   echo "Signing DMG..."
-  sign "$DMG_PATH"
+  /usr/bin/codesign --force --timestamp --sign "$IDENTITY" "$DMG_PATH"
   hdiutil verify "$DMG_PATH"
 
-  echo "Submitting DMG for notarization..."
-  if [[ -n "${NOTARY_PROFILE:-}" ]]; then
-    xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
-  elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APP_SPECIFIC_PASSWORD:-}" ]]; then
-    xcrun notarytool submit "$DMG_PATH" \
-      --apple-id "$APPLE_ID" \
-      --team-id "$APPLE_TEAM_ID" \
-      --password "$APP_SPECIFIC_PASSWORD" \
-      --wait
+  if has_notary_creds; then
+    notarize "$DMG_PATH"
+    xcrun stapler staple "$DMG_PATH"
+    xcrun stapler validate "$DMG_PATH"
+    /usr/bin/spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG_PATH" || true
+    echo "Notarized and stapled: $DMG_PATH"
   else
     echo "warning: no notary credentials; DMG signed but not notarized" >&2
-    exit 0
   fi
-
-  xcrun stapler staple "$DMG_PATH"
-  xcrun stapler validate "$DMG_PATH"
-  echo "Notarized and stapled: $DMG_PATH"
 fi
 
 echo "Done."

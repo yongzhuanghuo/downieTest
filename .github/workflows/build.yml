@@ -44,7 +44,7 @@ jobs:
   build-macos:
     needs: [build-ytdlp-macos-x64]
     if: always()
-    runs-on: macos-latest
+    runs-on: xcode-27
     defaults:
       run:
         working-directory: apps/desktop
@@ -65,26 +65,16 @@ jobs:
           security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
           security default-keychain -s build.keychain
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security list-keychains -d user -s build.keychain
           security import /tmp/build-certificate.p12 -k build.keychain \
             -P "$BUILD_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          # 部分 macOS 环境没有预装 Developer ID G2 中间证书，显式导入
+          security import macos/DeveloperIDG2CA.der -k build.keychain \
+            -f x509 -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: \
             -s -k "$KEYCHAIN_PASSWORD" build.keychain
           rm -f /tmp/build-certificate.p12
-
-      - name: 配置公证凭据（可选）
-        env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APP_SPECIFIC_PASSWORD: ${{ secrets.APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          if [ -z "$APPLE_ID" ] || [ -z "$APP_SPECIFIC_PASSWORD" ]; then
-            echo "APPLE_ID/APP_SPECIFIC_PASSWORD 未配置，跳过公证"
-            exit 0
-          fi
-          xcrun notarytool store-credentials "4kdownle-notary" \
-            --apple-id "$APPLE_ID" \
-            --team-id "${APPLE_TEAM_ID:-D4KD8XCCL6}" \
-            --password "$APP_SPECIFIC_PASSWORD"
+          security find-identity -v -p codesigning
 
       - name: 安装 Flutter
         uses: subosito/flutter-action@v2
@@ -181,9 +171,12 @@ jobs:
             done
           fi || true
 
-      - name: Developer ID 签名 app（可选）
+      - name: Developer ID 签名并公证 app（可选）
         env:
           DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_SPECIFIC_PASSWORD: ${{ secrets.APP_SPECIFIC_PASSWORD }}
         run: |
           if [ -z "$DEVELOPER_ID_APPLICATION" ]; then
             echo "DEVELOPER_ID_APPLICATION 未配置，跳过签名"
@@ -191,7 +184,7 @@ jobs:
           fi
           tools/sign-and-notarize-macos.sh build/macos/Build/Products/Release/Downie.app
 
-      - name: 组装 DMG（.app + 安装说明）
+      - name: 组装 DMG（.app + 应用程序快捷方式）
         run: |
           set -o pipefail
           {
@@ -200,17 +193,15 @@ jobs:
             # 在 bash -e 下会直接中断 DMG 打包。
             df -h || true
             APP_DIR="dist/Downie4-macos"
-            rm -rf "$APP_DIR" && mkdir -p "$APP_DIR/.background"
+            rm -rf "$APP_DIR" && mkdir -p "$APP_DIR"
             echo "=== Release contents ==="
             ls -ld build/macos/Build/Products/Release/*.app || true
             APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print | head -1)
             echo "APP_PATH=$APP_PATH"
             test -n "$APP_PATH"
             test -d "$APP_PATH"
-            cp -R "$APP_PATH" "$APP_DIR/Downie4.app"
-            cp macos/installer/install-guide.png "$APP_DIR/安装说明.png"
+            /usr/bin/ditto "$APP_PATH" "$APP_DIR/Downie4.app"
             cp macos/installer/dmg-layout/.DS_Store "$APP_DIR/.DS_Store"
-            cp macos/installer/dmg-layout/.background/background.png "$APP_DIR/.background/background.png"
             ln -s /Applications "$APP_DIR/Applications"
             rm -f Downie4.dmg
             du -sh "$APP_DIR"
@@ -233,6 +224,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APP_SPECIFIC_PASSWORD: ${{ secrets.APP_SPECIFIC_PASSWORD }}
+          DMG_ONLY: '1'
         run: |
           if [ -z "$DEVELOPER_ID_APPLICATION" ]; then
             echo "DEVELOPER_ID_APPLICATION 未配置，跳过 DMG 签名/公证"
