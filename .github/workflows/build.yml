@@ -161,6 +161,7 @@ jobs:
           fi || true
 
       - name: 打包 macOS
+        timeout-minutes: 25
         run: |
           set -o pipefail
           flutter build macos --release --dart-define=API_BASE=http://8.153.99.239:3000 --dart-define=YTDLP_BUILD=sabr-886098f-ejs-${{ github.sha }} 2>&1 | tee build_macos.log
@@ -178,6 +179,7 @@ jobs:
           fi || true
 
       - name: Developer ID 签名并公证 app（可选）
+        timeout-minutes: 25
         env:
           DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -191,6 +193,7 @@ jobs:
           tools/sign-and-notarize-macos.sh build/macos/Build/Products/Release/Downie.app
 
       - name: 组装 DMG（.app + 应用程序快捷方式）
+        timeout-minutes: 10
         run: |
           set -o pipefail
           {
@@ -225,6 +228,7 @@ jobs:
           fi || true
 
       - name: 签名/公证 DMG（可选）
+        timeout-minutes: 25
         env:
           DEVELOPER_ID_APPLICATION: ${{ secrets.DEVELOPER_ID_APPLICATION }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -241,6 +245,7 @@ jobs:
             Downie4.dmg
 
       - name: 上传产物
+        timeout-minutes: 10
         uses: actions/upload-artifact@v4
         with:
           name: Downie4-pro-macos
