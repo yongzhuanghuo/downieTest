@@ -6,50 +6,18 @@ on:
   workflow_dispatch:
 
 jobs:
-  status:
+  log:
     runs-on: macos-15-intel
     steps:
-      - name: Download signed DMG artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: Downie4-signed-macos
-          path: dist
-          run-id: 52407940439
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Check notary history and try staple
+      - name: Fetch notary logs
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APP_SPECIFIC_PASSWORD: ${{ secrets.APP_SPECIFIC_PASSWORD }}
         run: |
-          ls -lh dist
-          xcrun notarytool history \
-            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
-            --password "$APP_SPECIFIC_PASSWORD" --output-format json > history.json || true
-          python3 - <<'PY'
-          import json
-          try:
-              d=json.load(open('history.json'))
-              for h in d.get('history',[])[:20]:
-                  print(h.get('id'), h.get('status'), h.get('name'), h.get('createdDate'))
-          except Exception as e:
-              print('parse error', e)
-              print(open('history.json').read()[:2000])
-          PY
           for id in c42f8dbd-1f87-4a1e-abac-dbd7e8d6dd1f 1bd5e757-e30b-48a3-af71-8eed985cd1e6 960a6d91-3b89-4ef7-8eb5-5e92bb5c7619; do
-            echo "== $id"
-            xcrun notarytool info "$id" \
+            echo "===== $id"
+            xcrun notarytool log "$id" \
               --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
               --password "$APP_SPECIFIC_PASSWORD" || true
           done
-          echo "== trying staple"
-          xcrun stapler staple dist/Downie4.dmg && xcrun stapler validate dist/Downie4.dmg && echo STAPLE_OK || echo STAPLE_FAILED
-
-      - name: Upload stapled DMG if successful
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Downie4-stapled-check
-          path: dist/Downie4.dmg
-          retention-days: 7
