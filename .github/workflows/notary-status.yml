@@ -1,0 +1,37 @@
+name: Notary status
+
+on:
+  workflow_dispatch:
+
+jobs:
+  status:
+    runs-on: macos-15-intel
+    steps:
+      - name: Check notary history
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_SPECIFIC_PASSWORD: ${{ secrets.APP_SPECIFIC_PASSWORD }}
+        run: |
+          xcrun notarytool history \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APP_SPECIFIC_PASSWORD" \
+            --output-format json > history.json || true
+          python3 - <<'PY'
+          import json
+          try:
+              d=json.load(open('history.json'))
+              for h in d.get('history',[])[:20]:
+                  print(h.get('id'), h.get('status'), h.get('name'), h.get('createdDate'))
+          except Exception as e:
+              print('parse error', e)
+              print(open('history.json').read()[:2000])
+          PY
+          for id in c42f8dbd-1f87-4a1e-abac-dbd7e8d6dd1f 1bd5e757-e30b-48a3-af71-8eed985cd1e6 960a6d91-3b89-4ef7-8eb5-5e92bb5c7619; do
+            echo "== $id"
+            xcrun notarytool info "$id" \
+              --apple-id "$APPLE_ID" \
+              --team-id "$APPLE_TEAM_ID" \
+              --password "$APP_SPECIFIC_PASSWORD" || true
+          done
