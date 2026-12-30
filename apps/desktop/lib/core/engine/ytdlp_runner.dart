@@ -1416,14 +1416,19 @@ class YtDlpRunner {
   }
 
   @visibleForTesting
-  static List<FormatOption> parseFormatsForTest(Map<String, dynamic> json) =>
-      _parseFormats(json);
+  static List<FormatOption> parseFormatsForTest(
+    Map<String, dynamic> json, {
+    String? preferredAudioTrack,
+  }) => _parseFormats(json, preferredAudioTrackOverride: preferredAudioTrack);
 
   /// 从 JSON 解析格式列表
   ///
   /// 为每个视频流自动配对最佳音频流，生成组合 formatId（如 "137+140"）。
   /// 过滤掉 storyboard / m3u8 等无效格式。
-  static List<FormatOption> _parseFormats(Map<String, dynamic> json) {
+  static List<FormatOption> _parseFormats(
+    Map<String, dynamic> json, {
+    String? preferredAudioTrackOverride,
+  }) {
     final rawFormats = json['formats'] as List? ?? [];
 
     // 第一轮：分类收集
@@ -1473,25 +1478,19 @@ class YtDlpRunner {
       }
     }
 
-    // 按音频质量排序（码率越高越好）。
-    // -drc 是实验性动态范围压缩音轨，不同 player client 下时有时无；
-    // 配对时优先普通音轨，避免生成下载时可能消失的 formatId。
-    audioStreams.sort((a, b) {
-      final idA = a['format_id']?.toString() ?? '';
-      final idB = b['format_id']?.toString() ?? '';
-      final drcA = idA.contains('-drc');
-      final drcB = idB.contains('-drc');
-      if (drcA != drcB) return drcA ? 1 : -1;
-      final abrA = (a['abr'] as num?)?.toInt() ?? 0;
-      final abrB = (b['abr'] as num?)?.toInt() ?? 0;
-      return abrB.compareTo(abrA);
-    });
+    final preferredTracks = _preferredAudioTracks(
+      preferredAudioTrackOverride ??
+          SettingsStorage.instance.current.preferredAudioTrack,
+    );
 
-    final preferredTracks = SettingsStorage.instance.current.preferredAudioTrack
-        .split(',')
-        .map((value) => value.trim().toLowerCase())
-        .where((value) => value.isNotEmpty)
-        .toList();
+    // 音频选择优先级（对齐 Downie 4 的 AudioTrackInformation.preference）：
+    // 1. 用户偏好音轨列表命中（按列表顺序，命中后其它语言靠后）
+    // 2. 原声（yt-dlp：language_preference > 0 或 format_note/format 带 original）
+    // 3. language_preference 更高
+    // 4. 非 -drc（实验性动态范围压缩音轨，不同 client 下时有时无）
+    // 5. 码率 abr 更高
+    // 6. format_id 兜底，保证结果稳定
+    audioStreams.sort((a, b) => compareAudioTracks(a, b, preferredTracks));
 
     // 提取最佳 m4a 和 webm 音频流（用于配对）；优先匹配用户指定音轨。
     String? bestM4aAudioId;
@@ -1578,12 +1577,27 @@ class YtDlpRunner {
     }
 
     // 第三轮：处理组合格式（自带音视频）
+    //
+    // 多语言视频的 HLS 组合流也是每语言一条（如 96-0 意大利语、96-21
+    // 英语原声），同分辨率+容器不能简单保留第一条，要按同样的音频优先级
+    // 选代表（原声/用户偏好优先）。
+    final combinedByVariant = <String, Map<String, dynamic>>{};
     for (final c in combinedStreams) {
       final height = (c['height'] as num?)?.toInt() ?? 0;
       if (height <= 0) continue;
-
       final ext = c['ext']?.toString() ?? 'mp4';
       final variantKey = '$height|${ext.toLowerCase()}';
+      final existing = combinedByVariant[variantKey];
+      if (existing == null ||
+          _compareCombinedAudio(c, existing, preferredTracks) < 0) {
+        combinedByVariant[variantKey] = c;
+      }
+    }
+    for (final entry in combinedByVariant.entries) {
+      final variantKey = entry.key;
+      final c = entry.value;
+      final height = (c['height'] as num?)?.toInt() ?? 0;
+      final ext = c['ext']?.toString() ?? 'mp4';
       // 已有同分辨率同容器的自适应流时不再重复列组合流（画质更好且
       // 不会触发 yt-dlp 新视频 HLS 格式检测的临时文件写入）。
       if (!seenVariants.add(variantKey)) continue;
@@ -1616,11 +1630,8 @@ class YtDlpRunner {
 
     // 第四轮：纯音频选项
     if (audioStreams.isNotEmpty) {
-      // 优先使用指定音轨，否则取最佳 m4a 音频作为 MP3 选项
-      final bestAudio = audioStreams.firstWhere(
-        (a) => _audioMatches(a, preferredTracks),
-        orElse: () => audioStreams.first,
-      );
+      // audioStreams 已按「用户偏好 → 原声 → 码率」排序，直接取第一条。
+      final bestAudio = audioStreams.first;
       final audioId = bestAudio['format_id']?.toString() ?? '';
       final fileSize =
           (bestAudio['filesize'] as num?)?.toInt() ??
@@ -1652,18 +1663,112 @@ class YtDlpRunner {
     return options;
   }
 
-  static bool _audioMatches(
+  static List<String> _preferredAudioTracks(String raw) => raw
+      .split(',')
+      .map((value) => value.trim().toLowerCase())
+      .where((value) => value.isNotEmpty)
+      .toList();
+
+  /// 音轨是否原声：yt-dlp 对原声设置 language_preference > 0（通常 10），
+  /// 配音为 -1；部分组合流只有 format_note/format 里的 original 标记。
+  static bool _isOriginalAudio(Map<String, dynamic> audio) {
+    final preference = (audio['language_preference'] as num?)?.toInt() ?? 0;
+    if (preference > 0) return true;
+    final note = (audio['format_note']?.toString() ?? '').toLowerCase();
+    if (note.contains('original')) return true;
+    final format = (audio['format']?.toString() ?? '').toLowerCase();
+    return format.contains('original');
+  }
+
+  /// 用户偏好音轨命中的列表下标（越小越优先），未命中返回 null。
+  static int? _audioPreferenceIndex(
     Map<String, dynamic> audio,
     List<String> preferredTracks,
   ) {
-    if (preferredTracks.isEmpty) return false;
+    if (preferredTracks.isEmpty) return null;
     final haystack = [
       audio['language'],
       audio['format_note'],
       audio['format_id'],
       audio['format'],
     ].whereType<Object>().join(' ').toLowerCase();
-    return preferredTracks.any(haystack.contains);
+    for (var i = 0; i < preferredTracks.length; i++) {
+      if (haystack.contains(preferredTracks[i])) return i;
+    }
+    return null;
+  }
+
+  static bool _audioMatches(
+    Map<String, dynamic> audio,
+    List<String> preferredTracks,
+  ) => _audioPreferenceIndex(audio, preferredTracks) != null;
+
+  /// 音频流排序：用户偏好 > 原声 > language_preference > 非 DRC > 码率。
+  @visibleForTesting
+  static int compareAudioTracks(
+    Map<String, dynamic> a,
+    Map<String, dynamic> b, [
+    List<String> preferredTracks = const [],
+  ]) {
+    final prefA = _audioPreferenceIndex(a, preferredTracks) ?? 1 << 30;
+    final prefB = _audioPreferenceIndex(b, preferredTracks) ?? 1 << 30;
+    if (prefA != prefB) return prefA.compareTo(prefB);
+
+    final originalA = _isOriginalAudio(a);
+    final originalB = _isOriginalAudio(b);
+    if (originalA != originalB) return originalA ? -1 : 1;
+
+    final langA = (a['language_preference'] as num?)?.toInt() ?? 0;
+    final langB = (b['language_preference'] as num?)?.toInt() ?? 0;
+    if (langA != langB) return langB.compareTo(langA);
+
+    final idA = a['format_id']?.toString() ?? '';
+    final idB = b['format_id']?.toString() ?? '';
+    final drcA = idA.contains('-drc');
+    final drcB = idB.contains('-drc');
+    if (drcA != drcB) return drcA ? 1 : -1;
+
+    final abrA = (a['abr'] as num?)?.toInt() ?? 0;
+    final abrB = (b['abr'] as num?)?.toInt() ?? 0;
+    if (abrA != abrB) return abrB.compareTo(abrA);
+
+    return idA.compareTo(idB);
+  }
+
+  /// 组合流（自带音视频）同分辨率+容器候选之间的优先级。
+  static int _compareCombinedAudio(
+    Map<String, dynamic> a,
+    Map<String, dynamic> b,
+    List<String> preferredTracks,
+  ) {
+    final prefA = _audioPreferenceIndex(a, preferredTracks) ?? 1 << 30;
+    final prefB = _audioPreferenceIndex(b, preferredTracks) ?? 1 << 30;
+    if (prefA != prefB) return prefA.compareTo(prefB);
+
+    final originalA = _isOriginalAudio(a);
+    final originalB = _isOriginalAudio(b);
+    if (originalA != originalB) return originalA ? -1 : 1;
+
+    final langA = (a['language_preference'] as num?)?.toInt() ?? 0;
+    final langB = (b['language_preference'] as num?)?.toInt() ?? 0;
+    if (langA != langB) return langB.compareTo(langA);
+
+    // 同语言/同优先级：直链优先于 m3u8，文件更大者优先。
+    final protoA = a['protocol']?.toString() ?? '';
+    final protoB = b['protocol']?.toString() ?? '';
+    final hlsA = protoA.startsWith('m3u8');
+    final hlsB = protoB.startsWith('m3u8');
+    if (hlsA != hlsB) return hlsA ? 1 : -1;
+
+    final sizeA =
+        (a['filesize'] as num?)?.toInt() ??
+        (a['filesize_approx'] as num?)?.toInt() ??
+        0;
+    final sizeB =
+        (b['filesize'] as num?)?.toInt() ??
+        (b['filesize_approx'] as num?)?.toInt() ??
+        0;
+    return sizeB.compareTo(sizeA);
   }
 
   /// 解析可用字幕语言
