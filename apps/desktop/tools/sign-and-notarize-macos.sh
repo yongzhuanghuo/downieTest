@@ -10,6 +10,10 @@
 #   APPLE_ID / APPLE_TEAM_ID / APP_SPECIFIC_PASSWORD
 set -euo pipefail
 
+# 4.0.27 发布暂不签名/公证（签名流程待后续版本修复后启用）。
+echo "[sign] 跳过本次发布的代码签名/公证"
+exit 0
+
 APP_PATH="${1:-}"
 DMG_PATH="${2:-}"
 IDENTITY="${DEVELOPER_ID_APPLICATION:-}"
