@@ -419,120 +419,6 @@ void ChildWindowManager::Initialize(flutter::BinaryMessenger* main_messenger,
                  result) { HandleMainCall(call, std::move(result)); });
 }
 
-void ChildWindowManager::PrewarmUge() {
-  if (shutting_down_ || main_window_ == nullptr) return;
-  if (!prewarmed_uge_window_id_.empty()) {
-    auto it = windows_.find(prewarmed_uge_window_id_);
-    if (it != windows_.end() && it->second && it->second->is_prewarmed()) {
-      return;
-    }
-    prewarmed_uge_window_id_.clear();
-  }
-  for (const auto& entry : windows_) {
-    if (entry.second && entry.second->type() == "uge" &&
-        !entry.second->is_prewarmed()) {
-      return;
-    }
-  }
-  flutter::EncodableMap args;
-  args[flutter::EncodableValue("sessionId")] = flutter::EncodableValue("");
-  args[flutter::EncodableValue("type")] = flutter::EncodableValue("uge");
-  args[flutter::EncodableValue("title")] =
-      flutter::EncodableValue("用户自定义视频提取");
-  args[flutter::EncodableValue("width")] = flutter::EncodableValue(1010.0);
-  args[flutter::EncodableValue("height")] = flutter::EncodableValue(584.0);
-  args[flutter::EncodableValue("payload")] = flutter::EncodableValue(
-      "{\"type\":\"uge\",\"url\":\"\",\"auto\":false}");
-  std::string error;
-  const std::string id = CreateChildWindow(args, &error, true);
-  if (!id.empty()) prewarmed_uge_window_id_ = id;
-}
-
-void ChildWindowManager::PrewarmHelp() {
-  if (shutting_down_ || main_window_ == nullptr) return;
-  if (!prewarmed_help_window_id_.empty()) {
-    auto it = windows_.find(prewarmed_help_window_id_);
-    if (it != windows_.end() && it->second && it->second->is_prewarmed()) {
-      return;
-    }
-    prewarmed_help_window_id_.clear();
-  }
-  for (const auto& entry : windows_) {
-    if (entry.second && entry.second->type() == "help" &&
-        !entry.second->is_prewarmed()) {
-      return;
-    }
-  }
-  flutter::EncodableMap args;
-  args[flutter::EncodableValue("sessionId")] = flutter::EncodableValue("");
-  args[flutter::EncodableValue("type")] = flutter::EncodableValue("help");
-  args[flutter::EncodableValue("title")] = flutter::EncodableValue("帮助");
-  args[flutter::EncodableValue("width")] = flutter::EncodableValue(920.0);
-  args[flutter::EncodableValue("height")] = flutter::EncodableValue(620.0);
-  args[flutter::EncodableValue("payload")] =
-      flutter::EncodableValue("{\"type\":\"help\"}");
-  std::string error;
-  const std::string id = CreateChildWindow(args, &error, true);
-  if (!id.empty()) prewarmed_help_window_id_ = id;
-}
-
-void ChildWindowManager::PrewarmPreferences() {
-  if (shutting_down_ || main_window_ == nullptr) return;
-  if (!prewarmed_preferences_window_id_.empty()) {
-    auto it = windows_.find(prewarmed_preferences_window_id_);
-    if (it != windows_.end() && it->second && it->second->is_prewarmed()) {
-      return;
-    }
-    prewarmed_preferences_window_id_.clear();
-  }
-  for (const auto& entry : windows_) {
-    if (entry.second && entry.second->type() == "preferences" &&
-        !entry.second->is_prewarmed()) {
-      return;
-    }
-  }
-  flutter::EncodableMap args;
-  args[flutter::EncodableValue("sessionId")] = flutter::EncodableValue("");
-  args[flutter::EncodableValue("type")] =
-      flutter::EncodableValue("preferences");
-  args[flutter::EncodableValue("title")] = flutter::EncodableValue("偏好设置");
-  args[flutter::EncodableValue("width")] = flutter::EncodableValue(940.0);
-  args[flutter::EncodableValue("height")] = flutter::EncodableValue(630.0);
-  args[flutter::EncodableValue("payload")] =
-      flutter::EncodableValue("{\"type\":\"preferences\"}");
-  std::string error;
-  const std::string id = CreateChildWindow(args, &error, true);
-  if (!id.empty()) prewarmed_preferences_window_id_ = id;
-}
-
-void ChildWindowManager::PrewarmHistory() {
-  if (shutting_down_ || main_window_ == nullptr) return;
-  if (!prewarmed_history_window_id_.empty()) {
-    auto it = windows_.find(prewarmed_history_window_id_);
-    if (it != windows_.end() && it->second && it->second->is_prewarmed()) {
-      return;
-    }
-    prewarmed_history_window_id_.clear();
-  }
-  for (const auto& entry : windows_) {
-    if (entry.second && entry.second->type() == "history" &&
-        !entry.second->is_prewarmed()) {
-      return;
-    }
-  }
-  flutter::EncodableMap args;
-  args[flutter::EncodableValue("sessionId")] = flutter::EncodableValue("");
-  args[flutter::EncodableValue("type")] = flutter::EncodableValue("history");
-  args[flutter::EncodableValue("title")] = flutter::EncodableValue("历史记录");
-  args[flutter::EncodableValue("width")] = flutter::EncodableValue(940.0);
-  args[flutter::EncodableValue("height")] = flutter::EncodableValue(600.0);
-  args[flutter::EncodableValue("payload")] =
-      flutter::EncodableValue("{\"type\":\"history\"}");
-  std::string error;
-  const std::string id = CreateChildWindow(args, &error, true);
-  if (!id.empty()) prewarmed_history_window_id_ = id;
-}
-
 bool ChildWindowManager::RecycleChild(const std::string& window_id) {
   auto it = windows_.find(window_id);
   if (it == windows_.end() || !it->second) return false;
@@ -639,7 +525,6 @@ void ChildWindowManager::OnChildDestroyed(const std::string& window_id,
   }
   if (main_window_ != nullptr) {
     PostMessage(main_window_, kChildWindowClosedMessage, 0, 0);
-    PostMessage(main_window_, kChildWindowSchedulePrewarmMessage, 0, 0);
   }
   if (main_channel_) {
     flutter::EncodableMap args;

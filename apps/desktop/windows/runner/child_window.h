@@ -16,13 +16,6 @@
 
 // 子窗口销毁后通知主窗口在消息循环里清理 Manager 的 entries。
 constexpr UINT kChildWindowClosedMessage = WM_APP + 0x51;
-// 子窗口关闭后通知主窗口重新预热空闲的自定义提取窗口。
-constexpr UINT kChildWindowSchedulePrewarmMessage = WM_APP + 0x52;
-// 主窗口定时器：延迟预热，避免抢占主窗口首帧。
-constexpr UINT kChildWindowPrewarmTimer = 0x52;
-constexpr UINT kChildWindowPrewarmHelpTimer = 0x53;
-constexpr UINT kChildWindowPrewarmPreferencesTimer = 0x54;
-constexpr UINT kChildWindowPrewarmHistoryTimer = 0x55;
 
 class ChildWindowManager;
 
@@ -96,10 +89,6 @@ class ChildWindowManager {
   void Initialize(flutter::BinaryMessenger* main_messenger, HWND main_window);
   void Shutdown();
   void CleanupClosedWindows();
-  void PrewarmUge();
-  void PrewarmHelp();
-  void PrewarmPreferences();
-  void PrewarmHistory();
   bool RecycleChild(const std::string& window_id);
   void NotifyRecycled(const std::string& window_id,
                       const std::string& old_session_id);

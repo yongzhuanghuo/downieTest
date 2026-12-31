@@ -38,11 +38,9 @@ bool FlutterWindow::OnCreate() {
   // registered. The following call ensures a frame is pending to ensure the
   // window is shown. It is a no-op if the first frame hasn't completed yet.
   flutter_controller_->ForceRedraw();
-  // 主窗口显示后错峰预热隐藏的自定义提取/帮助/偏好设置窗口，使打开几乎无延迟。
-  SetTimer(GetHandle(), kChildWindowPrewarmTimer, 1500, nullptr);
-  SetTimer(GetHandle(), kChildWindowPrewarmHelpTimer, 2600, nullptr);
-  SetTimer(GetHandle(), kChildWindowPrewarmPreferencesTimer, 3600, nullptr);
-  SetTimer(GetHandle(), kChildWindowPrewarmHistoryTimer, 4400, nullptr);
+  // 不在启动时自动预热子窗口：每个隐藏子窗口都会创建一个独立 Flutter 引擎，
+  // UGE 还会初始化 WebView2；在部分 Windows 11 显卡/低内存机器上会闪退。
+  // 子窗口改为首次打开时按需创建，关闭后仍通过隐藏窗口复用。
 
   return true;
 }
@@ -62,34 +60,6 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   if (message == kChildWindowClosedMessage) {
     ChildWindowManager::GetInstance().CleanupClosedWindows();
-    return 0;
-  }
-  if (message == kChildWindowSchedulePrewarmMessage) {
-    // 只有窗口被真正销毁时才补预热；正常关闭会隐藏并复用原窗口。
-    SetTimer(hwnd, kChildWindowPrewarmTimer, 900, nullptr);
-    SetTimer(hwnd, kChildWindowPrewarmHelpTimer, 1700, nullptr);
-    SetTimer(hwnd, kChildWindowPrewarmPreferencesTimer, 2500, nullptr);
-    SetTimer(hwnd, kChildWindowPrewarmHistoryTimer, 3300, nullptr);
-    return 0;
-  }
-  if (message == WM_TIMER && wparam == kChildWindowPrewarmTimer) {
-    KillTimer(hwnd, kChildWindowPrewarmTimer);
-    ChildWindowManager::GetInstance().PrewarmUge();
-    return 0;
-  }
-  if (message == WM_TIMER && wparam == kChildWindowPrewarmHelpTimer) {
-    KillTimer(hwnd, kChildWindowPrewarmHelpTimer);
-    ChildWindowManager::GetInstance().PrewarmHelp();
-    return 0;
-  }
-  if (message == WM_TIMER && wparam == kChildWindowPrewarmPreferencesTimer) {
-    KillTimer(hwnd, kChildWindowPrewarmPreferencesTimer);
-    ChildWindowManager::GetInstance().PrewarmPreferences();
-    return 0;
-  }
-  if (message == WM_TIMER && wparam == kChildWindowPrewarmHistoryTimer) {
-    KillTimer(hwnd, kChildWindowPrewarmHistoryTimer);
-    ChildWindowManager::GetInstance().PrewarmHistory();
     return 0;
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.
