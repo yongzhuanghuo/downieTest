@@ -188,6 +188,9 @@ class _CapturedItem {
   String? filename;
   UgeHlsManifest? manifest;
 
+  /// 探测阶段解析出的可下载地址（例如 OSS 预览代理）；为空时用 [url]。
+  String? downloadUrl;
+
   /// 用户手动改过媒体类型后，探测结果不再覆盖 kind。
   bool kindOverridden = false;
   bool probeRequested = false;
@@ -1204,12 +1207,27 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       return;
     }
     final probed = result.kind ?? '';
+    if (probed.isEmpty &&
+        result.htmlResponse &&
+        !current.kindOverridden &&
+        current.kind != 'image' &&
+        current.kind != 'subtitle') {
+      // 服务器明确返回 HTML（SPA 回退页/登录页），不是媒体：丢弃该项，
+      // 避免把 index.html 当成 mp4 下载。
+      _removeItemSilently(current);
+      return;
+    }
     var skipManifestFetch = false;
     setState(() {
       final ct = result!.contentType;
       if (ct.isNotEmpty) current.contentType = ct;
       if (result.contentLength != null && result.contentLength! > 0) {
         current.bytes = result.contentLength;
+      }
+      if (probed.isNotEmpty &&
+          result.url.isNotEmpty &&
+          result.url != current.url) {
+        current.downloadUrl = result.url;
       }
       if (result.filename != null &&
           result.filename!.trim().isNotEmpty &&
@@ -1266,15 +1284,16 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
     final pageUrl = item.pageUrl.isNotEmpty
         ? item.pageUrl
         : (_pageUrl.isNotEmpty ? _pageUrl : widget.url);
-    final mediaHost = Uri.tryParse(item.url)?.host ?? '';
+    final mediaUrl = item.downloadUrl ?? item.url;
+    final mediaHost = Uri.tryParse(mediaUrl)?.host ?? '';
     final pageHost = Uri.tryParse(pageUrl)?.host ?? '';
-    var cookie = await _cookieHeaderFor(item.url);
+    var cookie = await _cookieHeaderFor(mediaUrl);
     if (mediaHost.isEmpty || mediaHost == pageHost) {
       cookie = _mergeCookies(await _cookieHeaderFor(pageUrl), cookie);
     }
     final host = pageHost.isNotEmpty ? pageHost : item.host;
     return CapturedMedia(
-      url: item.url,
+      url: mediaUrl,
       kind: item.kind == 'unknown' ? 'direct' : item.kind,
       pageUrl: pageUrl,
       title: item.displayTitle.isNotEmpty ? item.displayTitle : host,
@@ -1407,7 +1426,9 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
               children: [
                 TextButton.icon(
                   onPressed: () {
-                    Clipboard.setData(ClipboardData(text: item.url));
+                    Clipboard.setData(
+                      ClipboardData(text: item.downloadUrl ?? item.url),
+                    );
                     _closePopover();
                     _toast('链接已复制');
                   },
@@ -1725,7 +1746,9 @@ class _WebCaptureDialogState extends ConsumerState<WebCaptureDialog> {
       if (!mounted) return;
       final ok = _added.contains(best.url) ||
           (widget.onAdd == null &&
-              _pending.any((media) => media.url == best.url));
+              _pending.any(
+                (media) => media.url == (best.downloadUrl ?? best.url),
+              ));
       if (ok) {
         _suppressCloseWarning = true;
         _finishClose();
@@ -3947,7 +3970,9 @@ class _UgeRowState extends State<_UgeRow> {
         widget.onInfo(context);
         break;
       case 'copy':
-        await Clipboard.setData(ClipboardData(text: widget.item.url));
+        await Clipboard.setData(
+          ClipboardData(text: widget.item.downloadUrl ?? widget.item.url),
+        );
         break;
       case 'remove':
         widget.onRemove();

@@ -49,10 +49,11 @@ class ParseState {
 /// yt-dlp 只会干等十几秒再报 Unsupported URL。直接提示，和 Downie 一致。
 bool _needsCustomExtraction(String url) {
   final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
-  return host == 'xiaoeknow.com' ||
-      host.endsWith('.xiaoeknow.com') ||
-      host == 'xiaoe-tech.com' ||
-      host.endsWith('.xiaoe-tech.com');
+  bool isHost(String domain) => host == domain || host.endsWith('.$domain');
+  return isHost('xiaoeknow.com') ||
+      isHost('xiaoe-tech.com') ||
+      isHost('wwgd888.com') ||
+      isHost('wwjrxx.com');
 }
 
 /// 解析 Notifier

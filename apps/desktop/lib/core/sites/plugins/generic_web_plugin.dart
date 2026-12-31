@@ -11,6 +11,7 @@ import '../../ffmpeg/ffmpeg_runner.dart';
 import '../../platform/system_proxy.dart';
 import '../../storage/settings_storage.dart';
 import '../site_plugin.dart';
+import '../uge_media_probe.dart';
 
 /// 判断嗅探到的 URL 属于哪种媒体类型。
 /// 返回 `hls` / `dash` / `direct` / `audio`；不是媒体返回 null。
@@ -158,9 +159,8 @@ class GenericWebPlugin extends SitePlugin {
     final kind = spec['kind']?.toString() ?? '';
     final userAgent = capturedUa.isEmpty ? _ua : capturedUa;
 
-    final lowerUrl = url.toLowerCase();
-    final isHls = kind == 'hls' || lowerUrl.contains('.m3u8');
-    final isDash = kind == 'dash' || lowerUrl.contains('.mpd');
+    var downloadUrl = url;
+    var effectiveKind = kind;
     final headers = <String, String>{
       if (referer != null && referer.isNotEmpty) 'Referer': referer,
       'User-Agent': userAgent,
@@ -184,9 +184,6 @@ class GenericWebPlugin extends SitePlugin {
     final hlsConnections = connectionLimit != null && connectionLimit > 0
         ? connectionLimit
         : (configuredConnections < 16 ? 16 : configuredConnections);
-    // 小鹅通 CDN 在国内；系统代理通常是给 YouTube 用的。走代理反而可能
-    // 被 TLS 拦截/绕路（Windows 上已出现 HandshakeException），优先直连。
-    final hlsProxy = _isDomesticHlsHost(url) ? null : proxy;
 
     // 从 YouTube 页面捕获到的 googlevideo 清单/直链：改走原页面地址和
     // 正常 YouTube 下载管线（重新签名、音视频合并、YouTube 专用参数），
@@ -217,6 +214,49 @@ class GenericWebPlugin extends SitePlugin {
       }
     }
 
+    // 直链下载前先探测一次：SPA 站点的 `.mp4` 可能返回 index.html；
+    // 命中 OSS 预览代理时 probe 会给出可用的真实媒体地址，避免把网页存成 mp4。
+    final initialLower = downloadUrl.toLowerCase();
+    final initiallyHls =
+        effectiveKind == 'hls' || initialLower.contains('.m3u8');
+    final initiallyDash =
+        effectiveKind == 'dash' || initialLower.contains('.mpd');
+    if (!initiallyHls && !initiallyDash) {
+      try {
+        final probed = await UgeMediaProbe.probe(
+          url,
+          headers: headers,
+          proxy: proxy,
+        );
+        if (probed != null) {
+          if (probed.kind == null && probed.htmlResponse) {
+            throw const SitePluginException(
+              '该链接返回的是网页而不是视频，请在「用户自定义视频提取」中重新打开页面后再试',
+              retryable: false,
+            );
+          }
+          if (probed.kind != null &&
+              probed.kind != 'image' &&
+              probed.kind != 'subtitle') {
+            effectiveKind = probed.kind!;
+          }
+          if (probed.kind != null && probed.url.isNotEmpty) {
+            downloadUrl = probed.url;
+          }
+        }
+      } on SitePluginException {
+        rethrow;
+      } catch (e) {
+        debugPrint('[GenericWeb] 下载前探测失败，按原地址继续: $e');
+      }
+    }
+    final lowerUrl = downloadUrl.toLowerCase();
+    final isHls = effectiveKind == 'hls' || lowerUrl.contains('.m3u8');
+    final isDash = effectiveKind == 'dash' || lowerUrl.contains('.mpd');
+    // 小鹅通 CDN 在国内；系统代理通常是给 YouTube 用的。走代理反而可能
+    // 被 TLS 拦截/绕路（Windows 上已出现 HandshakeException），优先直连。
+    final hlsProxy = _isDomesticHlsHost(downloadUrl) ? null : proxy;
+
     // HLS：Dart 多连接拉分片 + 本地 ffmpeg 解密。
     //
     // 绝对不能再回退到「ffmpeg 直接拉网络」：ffmpeg 遇到失败分片会
@@ -224,14 +264,14 @@ class GenericWebPlugin extends SitePlugin {
     // AES 也不能交给 yt-dlp：它的纯 Python AES 实测只有 ~130 KB/s，
     // 16 个 2 秒分片要 22 秒，且 -N 加到 16 也没有提升。
     if (isHls) {
-      final hlsHost = Uri.tryParse(url)?.host ?? '';
+      final hlsHost = Uri.tryParse(downloadUrl)?.host ?? '';
       debugPrint(
         '[GenericWeb] HLS host=$hlsHost '
         'proxy=${hlsProxy == null || hlsProxy.isEmpty ? 'direct' : hlsProxy}',
       );
       try {
         final result = await HlsDownloader.download(
-          url: url,
+          url: downloadUrl,
           headers: headers,
           connections: hlsConnections,
           proxy: hlsProxy,
@@ -287,7 +327,7 @@ class GenericWebPlugin extends SitePlugin {
       // 直播 / BYTERANGE / 独立音轨等少数情况交给 yt-dlp。
       try {
         return await YtDlpRunner.download(
-          url: url,
+          url: downloadUrl,
           formatId: 'best',
           outputPath: request.outputPath,
           onProgress: request.onProgress,
@@ -309,7 +349,7 @@ class GenericWebPlugin extends SitePlugin {
     if (isDash) {
       try {
         return await YtDlpRunner.download(
-          url: url,
+          url: downloadUrl,
           formatId: 'best',
           outputPath: request.outputPath,
           onProgress: request.onProgress,
@@ -339,7 +379,7 @@ class GenericWebPlugin extends SitePlugin {
       final chunkMb = settings.chunkSizeMb > 0 ? settings.chunkSizeMb : 2;
       try {
         await ChunkedHttpDownloader.download(
-          url: url,
+          url: downloadUrl,
           outputPath: request.outputPath,
           headers: headers,
           connections: connectionCount,
@@ -371,7 +411,7 @@ class GenericWebPlugin extends SitePlugin {
 
     try {
       return await FFmpegRunner.downloadUrl(
-        url: url,
+        url: downloadUrl,
         outputPath: request.outputPath,
         referer: referer,
         cookie: cookie,

@@ -48,7 +48,8 @@ bool isCookieError(String message) {
   return kws.any(m.contains);
 }
 
-/// 是否为解析超时（网络/代理抖动），不应被当成「不支持的链接」。
+/// 是否为解析超时。YouTube 等已知站点的超时通常是网络/代理问题；
+/// 小众站点的超时由调用方按 Downie 语义引导到用户自定义提取。
 bool isParseTimeoutError(String message) {
   final m = message.toLowerCase();
   return m.contains('解析超时') || m.contains('timed out') || m.contains('timeout');

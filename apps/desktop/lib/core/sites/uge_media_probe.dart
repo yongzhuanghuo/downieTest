@@ -157,6 +157,49 @@ class UgeMediaClassifier {
     return null;
   }
 
+  /// 明确是 HTML 网页的 Content-Type（SPA 回退页、登录页等），不是媒体。
+  ///
+  /// 不少 SPA 站点对任意未知路径（包括 `/data/x.mp4`）都返回 200 + index.html，
+  /// 不能仅凭 URL 后缀把它当成视频直链。
+  static bool isHtmlContentType(String? raw) {
+    final type = normalizeContentType(raw);
+    return type == 'text/html' || type == 'application/xhtml+xml';
+  }
+
+  /// 没有 Content-Type 时，用前几 KB 判断响应体是否其实是 HTML 网页。
+  static bool looksLikeHtmlBytes(List<int> bytes) {
+    if (bytes.isEmpty) return false;
+    final n = bytes.length > 512 ? 512 : bytes.length;
+    final text =
+        String.fromCharCodes(bytes.sublist(0, n)).trimLeft().toLowerCase();
+    if (text.startsWith('<!doctype html') || text.startsWith('<html')) {
+      return true;
+    }
+    return text.startsWith('<?xml') && text.contains('<html');
+  }
+
+  /// 同源 OSS 预览代理地址：
+  /// `https://host/data/a/b.mp4` -> `https://host/cloud/api/oss/<base64(data/a/b.mp4)>/preview`
+  ///
+  /// 这类课程站把文件放在 OSS，前端拿到的是 `/data/...mp4` 路径，直接请求会被
+  /// SPA 路由回退成 index.html；站点自己的图片/视频代理接口可以 302 到带签名的
+  /// OSS 地址。探测到 HTML 回退时用它做一次兜底验证。
+  static Uri? ossPreviewUriFor(Uri uri) {
+    if (uri.scheme != 'http' && uri.scheme != 'https') return null;
+    var key = uri.path;
+    while (key.startsWith('/')) {
+      key = key.substring(1);
+    }
+    if (key.isEmpty) return null;
+    final token = base64Encode(utf8.encode(key));
+    return Uri(
+      scheme: uri.scheme,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      path: '/cloud/api/oss/$token/preview',
+    );
+  }
+
   static String? kindFromUrl(String url) {
     if (url.isEmpty) return null;
     final lower = url.toLowerCase();
@@ -577,6 +620,9 @@ class UgeProbeResult {
   final String? filename;
   final UgeHlsManifest? manifest;
 
+  /// 探测到的响应是 HTML 网页（SPA 回退/登录页）而不是媒体。
+  final bool htmlResponse;
+
   const UgeProbeResult({
     required this.url,
     required this.finalUrl,
@@ -585,6 +631,7 @@ class UgeProbeResult {
     this.contentLength,
     this.filename,
     this.manifest,
+    this.htmlResponse = false,
   });
 
   UgeProbeResult copyWith({UgeHlsManifest? manifest}) => UgeProbeResult(
@@ -595,6 +642,7 @@ class UgeProbeResult {
         contentLength: contentLength,
         filename: filename,
         manifest: manifest ?? this.manifest,
+        htmlResponse: htmlResponse,
       );
 }
 
@@ -630,6 +678,67 @@ class UgeMediaProbe {
     }
     final client = UgeProxy.createClient(proxy);
     try {
+      final result = await _probeOnce(
+        client,
+        requested,
+        headers: headers,
+        proxy: proxy,
+        fetchManifest: fetchManifest,
+      );
+      if (result == null) return null;
+
+      // 明明带 .mp4 等媒体后缀，却返回了 SPA 的 index.html：尝试同源 OSS
+      // 预览代理，验证通过后把下载地址换成代理地址（稳定、不带过期签名）。
+      final originalKind = UgeMediaClassifier.kindFromUrl(url);
+      final canUseOssFallback =
+          originalKind == 'direct' || originalKind == 'audio';
+      if (result.kind == null && result.htmlResponse && canUseOssFallback) {
+        final proxyUri = UgeMediaClassifier.ossPreviewUriFor(requested);
+        if (proxyUri != null && proxyUri.toString() != url) {
+          final resolved = await _probeOnce(
+            client,
+            proxyUri,
+            headers: headers,
+            proxy: proxy,
+            fetchManifest: fetchManifest,
+          );
+          if (resolved != null &&
+              resolved.kind != null &&
+              !resolved.htmlResponse) {
+            return UgeProbeResult(
+              url: proxyUri.toString(),
+              finalUrl: resolved.finalUrl,
+              kind: resolved.kind,
+              contentType: resolved.contentType,
+              contentLength: resolved.contentLength,
+              filename: _urlFileName(requested) ?? resolved.filename,
+              manifest: resolved.manifest,
+            );
+          }
+        }
+      }
+      return result;
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static String? _urlFileName(Uri uri) {
+    if (uri.pathSegments.isEmpty) return null;
+    final name = uri.pathSegments.last;
+    return name.isEmpty ? null : name;
+  }
+
+  static Future<UgeProbeResult?> _probeOnce(
+    HttpClient client,
+    Uri requested, {
+    required Map<String, String> headers,
+    required String? proxy,
+    required bool fetchManifest,
+  }) async {
+    try {
       _HeadInfo? head;
       try {
         head = await _head(client, requested, headers);
@@ -637,20 +746,17 @@ class UgeMediaProbe {
         head = null;
       }
 
-      var kind = UgeMediaClassifier.kindFromContentType(head?.contentType);
-      final urlKind = UgeMediaClassifier.kindFromUrl(url);
-      kind ??= urlKind;
-
-      _GetInfo? get;
-      final headType = head?.contentType ?? '';
+      final headType = UgeMediaClassifier.normalizeContentType(head?.contentType);
+      final headKind = UgeMediaClassifier.kindFromContentType(headType);
       final headUseful = head != null &&
           head.statusCode >= 200 &&
           head.statusCode < 300 &&
           (headType.isNotEmpty || head.contentLength != null);
       final needGet = !headUseful ||
-          kind == null ||
-          UgeMediaClassifier.normalizeContentType(headType) ==
-              'application/octet-stream';
+          headKind == null ||
+          headType.isEmpty ||
+          headType == 'application/octet-stream';
+      _GetInfo? get;
       if (needGet) {
         try {
           get = await _getRange(client, requested, headers);
@@ -666,17 +772,32 @@ class UgeMediaProbe {
             ? get.contentType
             : head?.contentType,
       );
-      kind ??= UgeMediaClassifier.kindFromContentType(contentType);
-      kind ??= UgeMediaClassifier.kindFromUrl(info.finalUrl.toString());
-      if (kind == null && get != null && get.bytes.isNotEmpty) {
-        kind = UgeMediaClassifier.kindFromBytes(get.bytes);
+      final bytes = get?.bytes ?? const <int>[];
+      final htmlContentType = UgeMediaClassifier.isHtmlContentType(contentType);
+      final htmlBytes =
+          bytes.isNotEmpty && UgeMediaClassifier.looksLikeHtmlBytes(bytes);
+      final ctKind = UgeMediaClassifier.kindFromContentType(contentType);
+      final byteKind =
+          bytes.isNotEmpty ? UgeMediaClassifier.kindFromBytes(bytes) : null;
+      String? kind;
+      if (ctKind != null) {
+        kind = ctKind;
+      } else if (byteKind != null) {
+        kind = byteKind;
+      } else if (!htmlContentType && !htmlBytes) {
+        // 只有响应不是明确的 HTML/文本时，才允许用 URL 后缀兜底。
+        kind = UgeMediaClassifier.kindFromUrl(info.finalUrl.toString()) ??
+            UgeMediaClassifier.kindFromUrl(requested.toString());
       }
       final filename = parseContentDispositionFilename(
         (get?.disposition.isNotEmpty ?? false)
             ? get!.disposition
             : head?.disposition,
       );
-      kind ??= UgeMediaClassifier.kindFromUrl(filename ?? '');
+      if (kind == null && !htmlContentType && !htmlBytes) {
+        kind = UgeMediaClassifier.kindFromUrl(filename ?? '');
+      }
+      final htmlResponse = kind == null && (htmlContentType || htmlBytes);
 
       final finalUrl = info.finalUrl;
       UgeHlsManifest? manifest;
@@ -695,18 +816,17 @@ class UgeMediaProbe {
         }
       }
       return UgeProbeResult(
-        url: url,
+        url: requested.toString(),
         finalUrl: finalUrl.toString(),
         kind: kind,
         contentType: contentType,
         contentLength: info.contentLength,
         filename: filename,
         manifest: manifest,
+        htmlResponse: htmlResponse,
       );
     } catch (_) {
       return null;
-    } finally {
-      client.close(force: true);
     }
   }
 

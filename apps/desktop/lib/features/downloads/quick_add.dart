@@ -142,9 +142,13 @@ Future<QuickAddResult> quickAddText(
       onParseFailed?.call();
       // 登录/风控失败不是「不支持的链接」：尤其 YouTube，进了自定义提取
       // 也下载不了，只会陷入「登录 → 失败 → 自定义提取」的循环。
+      // 已知站点（YouTube）超时也通常是网络/代理问题；但小众站点的
+      // yt-dlp 通用提取超时，按 Downie 的语义就是「识别不了这个链接」，
+      // 应直接弹不支持链接提示去自定义提取，而不是报成网络故障。
+      final timeout = isParseTimeoutError(error);
       if (isCookieError(error) ||
-          isParseTimeoutError(error) ||
-          parse.loginAttempted) {
+          parse.loginAttempted ||
+          (timeout && isYouTubeUrl(target))) {
         if (context.mounted) {
           ScaffoldMessenger.maybeOf(context)
               ?.showSnackBar(SnackBar(content: Text(error)));
@@ -153,7 +157,7 @@ Future<QuickAddResult> quickAddText(
       }
       // 与 Downie 一样：不打开「添加链接」，直接给不支持的链接提示；
       // 选自定义提取时移除失败行，其余情况保留在队列里供「报告链接…」。
-      return _handleUnsupported(
+      return handleUnsupportedLink(
         context,
         ref,
         target,
@@ -202,11 +206,13 @@ String placeholderTitleForUrl(String url) {
   return host.isEmpty ? url : host;
 }
 
-Future<QuickAddResult> _handleUnsupported(
+Future<QuickAddResult> handleUnsupportedLink(
   BuildContext context,
   WidgetRef ref,
   String target, {
   String? placeholderId,
+  bool? downloadSubtitles,
+  bool? downloadCover,
 }) async {
   final settings = ref.read(settingsProvider);
   UnsupportedResult? result;
@@ -236,7 +242,13 @@ Future<QuickAddResult> _handleUnsupported(
         target,
         auto: settings.autoUgeUnsupported,
         onAdd: (media) async {
-          final error = await enqueueCapturedMediaFromUge(context, ref, media);
+          final error = await enqueueCapturedMediaFromUge(
+            context,
+            ref,
+            media,
+            downloadSubtitles: downloadSubtitles,
+            downloadCover: downloadCover,
+          );
           if (error == null) added = true;
           return error;
         },

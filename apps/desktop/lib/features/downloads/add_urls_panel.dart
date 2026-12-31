@@ -21,12 +21,26 @@ import '../settings/settings_provider.dart';
 import 'download_provider.dart';
 import 'duplicate_prompt.dart';
 import 'quick_add.dart';
+import 'site_login_prompt.dart';
 import 'subtitle_selection_dialog.dart';
 import 'web_capture_dialog.dart';
 
 /// 关闭「添加链接」后交给调用方去打开的自定义提取请求。
 class _UgeExtractRequest {
   const _UgeExtractRequest(
+    this.url,
+    this.downloadSubtitles,
+    this.downloadCover,
+  );
+
+  final String url;
+  final bool downloadSubtitles;
+  final bool downloadCover;
+}
+
+/// 单条链接解析失败、需要走 Downie 风格的「不支持的链接」提示。
+class _UnsupportedLinkRequest {
+  const _UnsupportedLinkRequest(
     this.url,
     this.downloadSubtitles,
     this.downloadCover,
@@ -56,6 +70,19 @@ class AddUrlsPanel extends ConsumerStatefulWidget {
       barrierColor: Colors.black.withValues(alpha: 0.45),
       child: AddUrlsPanel(initialText: initialText),
     );
+    if (result is _UnsupportedLinkRequest) {
+      // 等模态遮罩淡出，避免提示框被 root barrier 挡住。
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      if (!context.mounted) return false;
+      await handleUnsupportedLink(
+        context,
+        ref,
+        result.url,
+        downloadSubtitles: result.downloadSubtitles,
+        downloadCover: result.downloadCover,
+      );
+      return true;
+    }
     if (result is! _UgeExtractRequest) return result is bool ? result : null;
 
     // 等模态遮罩淡出，避免提取面板打开后被 root barrier 挡住。
@@ -141,6 +168,7 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
     var added = 0;
     var trialBlocked = false;
     final failures = <String>[];
+    String? singleUnsupportedTarget;
 
     // 整季/播放列表条目逐个入队；返回本次成功条数。
     Future<int> enqueueEntries(List<VideoInfo> entries) async {
@@ -242,7 +270,15 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
         final parse = ref.read(parseProvider);
         final info = parse.videoInfo;
         if (parse.isError || info == null) {
-          failures.add('${_shortUrl(target)}：${parse.error ?? '解析失败'}');
+          final message = parse.error ?? '';
+          failures.add('${_shortUrl(target)}：${message.isEmpty ? '解析失败' : message}');
+          if (targets.length == 1) {
+            final timeout = isParseTimeoutError(message);
+            final loginRelated = isCookieError(message) || parse.loginAttempted;
+            if (!loginRelated && !(timeout && isYouTubeUrl(target))) {
+              singleUnsupportedTarget = target;
+            }
+          }
           continue;
         }
 
@@ -266,6 +302,20 @@ class _AddUrlsPanelState extends ConsumerState<AddUrlsPanel> {
     }
 
     if (!mounted) return;
+
+    if (added == 0 &&
+        !trialBlocked &&
+        singleUnsupportedTarget != null &&
+        failures.length == 1) {
+      Navigator.of(context).pop(
+        _UnsupportedLinkRequest(
+          singleUnsupportedTarget,
+          _downloadSubtitles,
+          _downloadCover,
+        ),
+      );
+      return;
+    }
 
     if (added > 0) {
       if (failures.isNotEmpty) {

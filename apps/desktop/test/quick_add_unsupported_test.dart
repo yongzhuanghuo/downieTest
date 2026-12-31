@@ -251,6 +251,51 @@ void main() {
     expect(downloads.events, contains('status:failed:解析失败，请检查链接是否正确'));
   });
 
+  testWidgets('非 YouTube 链接解析超时会弹不支持的链接对话框（对齐 Downie）', (tester) async {
+    late _FakeDownloads downloads;
+    late BuildContext ctx;
+    late WidgetRef ref;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          parseProvider.overrideWith(
+            (_) => _LoginFailingParse(error: '解析超时，请检查网络或代理后重试'),
+          ),
+          downloadListProvider.overrideWith((ref) {
+            downloads = _FakeDownloads(ref, const []);
+            return downloads;
+          }),
+        ],
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, r, _) {
+              ctx = context;
+              ref = r;
+              return const Scaffold(body: SizedBox.shrink());
+            },
+          ),
+        ),
+      ),
+    );
+
+    final future = quickAddText(
+      ctx,
+      ref,
+      'https://cloud.wwgd888.com/courseInfo?id=6b1126d7b0ad2c4d79595a4a&exclusiveId=0e8ogs',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('尝试使用「用户自定义提取」'), findsOneWidget);
+    expect(downloads.events, contains('status:failed:解析超时，请检查网络或代理后重试'));
+
+    await tester.tap(find.text('忽略'));
+    await tester.pumpAndSettle();
+    expect(await future, QuickAddResult.failed);
+  });
+
   testWidgets('解析超时不会弹不支持的链接对话框，也不会自动打开自定义提取', (tester) async {
     late _FakeDownloads downloads;
     late BuildContext ctx;
